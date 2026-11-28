@@ -969,8 +969,8 @@ export function App() {
 
       <header className="app-header">
         <div className="app-header-left">
-          <button type="button" className="brand" onClick={goToChildHome} aria-label="Alifbo Bosh sahifa">
-            <img src="/images/logo.webp" alt="Alifbo" className="brand-logo-img" draggable={false} />
+          <button type="button" className="brand" onClick={goToChildHome} aria-label="Zukko Kids Bosh sahifa">
+            <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
           </button>
 
           <span className="stars-pill-3d" aria-label="Jami yulduzlar">

@@ -36,7 +36,7 @@ export function WelcomeScreen({
 
       <header className="welcome-header">
         <div className="welcome-brand">
-          <img src="/images/logo.webp" alt="Alifbo" className="brand-logo-img" draggable={false} />
+          <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
         </div>
 
         <nav className="welcome-nav-links" aria-label="Asosiy ma’lumot">
@@ -269,7 +269,7 @@ export function WelcomeScreen({
                   {infoTopic === 'games'
                     ? '5 ta O‘qish Olami va O‘yinlar'
                     : infoTopic === 'about'
-                      ? 'Alifbo haqida'
+                      ? 'Zukko Kids haqida'
                       : '3 bosqichli ravon o‘qish usuli'}
                 </h2>
                 <button
@@ -301,7 +301,7 @@ export function WelcomeScreen({
 
               {infoTopic === 'about' && (
                 <p className="welcome-info-copy">
-                  Alifbo — 5–8 yoshli bolalarga 1-sinf «Alifbe» ketma-ketligida harflardan bo‘g‘inga va ravon
+                  Zukko Kids — 5–8 yoshli bolalarga 1-sinf «Alifbe» ketma-ketligida harflardan bo‘g‘inga va ravon
                   o‘qishga o‘tishda yordam beruvchi o‘zbekcha interaktiv ta’lim o‘yini.
                 </p>
               )}

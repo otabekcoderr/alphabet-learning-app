@@ -215,7 +215,7 @@ export function OnboardingSurveyPage({
         </div>
 
         <div className="survey-brand-center">
-          <img src="/images/logo.webp" alt="Alifbo" className="brand-logo-img" draggable={false} />
+          <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
           <div className="survey-progress-row" aria-label={`Bosqich ${step} dan 4`}>
             <div className="survey-dots" aria-hidden="true">
               {[1, 2, 3, 4].map((idx) => (

@@ -331,7 +331,7 @@ export function AuthScreen({
 
       <div className="fullscreen-flow-topbar">
         <div className="fullscreen-flow-brand">
-          <img src="/images/logo.webp" alt="Alifbo" className="brand-logo-img" draggable={false} />
+          <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
         </div>
         {onBackToWelcome && (
           <button

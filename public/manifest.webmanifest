@@ -1,7 +1,7 @@
 {
-  "name": "Alifbo — Bolalar uchun o‘qish o‘yini",
-  "short_name": "Alifbo",
-  "description": "O‘zbek tilida bolalar uchun harflarni, bo‘g‘inlarni va so‘zlarni o‘rgatuvchi interaktiv o‘yin.",
+  "name": "Zukko Kids — O‘zbek alifbosini o‘yin orqali o‘rganish",
+  "short_name": "Zukko Kids",
+  "description": "Zukko Kids — O‘zbek alifbosini o‘yin orqali o‘rganish: harflar, bo‘g‘inlar va so‘zlarni o‘rgatuvchi interaktiv o‘yin.",
   "lang": "uz",
   "start_url": "/",
   "scope": "/",

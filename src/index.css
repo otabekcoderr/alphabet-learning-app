@@ -267,8 +267,9 @@ h4,
 }
 
 .brand-logo-img {
-  height: clamp(2.5rem, 5.6dvh, 3.25rem);
+  height: clamp(2.75rem, 5.8dvh, 3.5rem);
   width: auto;
+  flex-shrink: 0;
   object-fit: contain;
   display: block;
 }
@@ -278,6 +279,7 @@ h4,
   background: transparent;
   padding: 0;
   min-height: 48px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
 }
@@ -5231,7 +5233,7 @@ h4,
   }
 
   .brand-logo-img {
-    height: clamp(2rem, 8.5vw, 2.65rem);
+    height: clamp(2.1rem, 8.8vw, 2.7rem);
     width: auto;
   }
 

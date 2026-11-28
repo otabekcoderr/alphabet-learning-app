@@ -68,7 +68,7 @@ export function PwaInstallBanner({ variant = 'home' }: PwaInstallBannerProps) {
         </span>
 
         <div className="pwa-install-copy">
-          <strong>Alifboni telefonga ilova sifatida o‘rnating</strong>
+          <strong>Zukko Kids’ni telefonga ilova sifatida o‘rnating</strong>
           <span>
             Tez ochiladi va dars payti brauzer oynasini yashirib, qulay to‘liq ekranda ishlaydi.
           </span>

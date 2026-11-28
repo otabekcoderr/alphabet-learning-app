@@ -414,7 +414,7 @@ export function ParentCorner({
       {/* Top Header matching Mockup 11 */}
       <header className="parent-topbar">
         <div className="parent-topbar-left">
-          <img src="/images/logo.webp" alt="Alifbo" className="brand-logo-img" draggable={false} />
+          <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
           <h1 className="parent-topbar-title">Ota-ona kuzatuvi</h1>
         </div>
 
@@ -787,7 +787,7 @@ export function ParentCorner({
 
         {activeTab === 'diagnostics' && (
           <div className="parent-tab-pane">
-            <h2 className="parent-page-heading">O‘qish Diagnostikasi (Alifbo 2.2)</h2>
+            <h2 className="parent-page-heading">O‘qish Diagnostikasi (Zukko Kids)</h2>
 
             <section className="parent-card">
               <div className="parent-analytics-grid">

@@ -605,9 +605,9 @@ export function AlphabetRecallDrawer({
             type="button"
             className="brand"
             onClick={handleClose}
-            aria-label="Alifbo — Bosh sahifaga"
+            aria-label="Zukko Kids — Bosh sahifaga"
           >
-            <img src="/images/logo.webp" alt="Alifbo" className="brand-logo-img" draggable={false} />
+            <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
           </button>
 
           <button

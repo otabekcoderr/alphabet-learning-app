@@ -1714,8 +1714,8 @@ export function LessonPlayer({
         <StorybookBackdrop />
 
         <header className="victory-topbar">
-          <button type="button" className="brand" onClick={onBack}>
-            <img src="/images/logo.webp" alt="Alifbo" className="brand-logo-img" draggable={false} />
+          <button type="button" className="brand" onClick={onBack} aria-label="Zukko Kids — Bosh sahifa">
+            <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
           </button>
           {shouldShowResultFeedbackButton(completedSessionsCount) && (
             <button
