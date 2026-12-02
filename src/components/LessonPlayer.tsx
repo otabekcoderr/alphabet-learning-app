@@ -15,6 +15,7 @@ import {
   confirmOfflineBubblePicture,
   createBubbleGateState,
   tapSyllableBubble,
+  validateBubbleSyllableSpeech,
   type BubbleGateState,
 } from '../logic/bubbleGate';
 import { getAvatarOption } from '../logic/gamification';
@@ -22,10 +23,12 @@ import { shuffleOptionsWithAntiStreak } from '../logic/optionShuffle';
 import {
   SENTENCE_FRIENDLY_MIC_CONFIG,
   SPELLING_FRIENDLY_MIC_CONFIG,
+  WORD_FRIENDLY_MIC_CONFIG,
   type MicAutoStopAction,
 } from '../logic/micAutoStop';
 import {
   evaluateReadingAttempt,
+  LIVE_CHILD_STT_THRESHOLDS,
   READING_THRESHOLDS,
   type ReadingAttemptEvaluation,
   type WordProgress,
@@ -64,11 +67,13 @@ import {
   playWordItemAudio,
   playWrongFeedbackAudio,
   preloadLessonSessionAudio,
+  releaseWarmMicStream,
   startMicRecording,
   stopActiveAudio,
   isSttTerminalOrLimitedError,
   SttRequestError,
   verifyAudioWithStt,
+  warmUpMicStreamIfPermitted,
   type FeedbackAudioKey,
   type InstructionAudioKey,
   type MicRecordingResult,
@@ -282,7 +287,7 @@ export function LessonPlayer({
   const [bubbleMicLevel, setBubbleMicLevel] = useState(0);
   const [bubbleFeedback, setBubbleFeedback] = useState<{
     text: string;
-    audioKey: FeedbackAudioKey;
+    audioKey?: FeedbackAudioKey;
   } | null>(null);
   const [bubbleAssistBusy, setBubbleAssistBusy] = useState(false);
   const [selectedHunterChoiceId, setSelectedHunterChoiceId] = useState<string | null>(null);
@@ -292,6 +297,7 @@ export function LessonPlayer({
   const [hunterMicChecking, setHunterMicChecking] = useState(false);
   const [hunterMicLevel, setHunterMicLevel] = useState(0);
   const [hunterAttempts, setHunterAttempts] = useState(0);
+  const [hunterServerFailed, setHunterServerFailed] = useState(false);
   const [hunterFeedback, setHunterFeedback] = useState<{
     text: string;
     audioKey?: FeedbackAudioKey;
@@ -552,6 +558,7 @@ export function LessonPlayer({
     setHunterMicChecking(false);
     setHunterMicLevel(0);
     setHunterAttempts(0);
+    setHunterServerFailed(false);
     setHunterFeedback(null);
     setPlacedSentenceKeys([]);
     setWrongSentenceKey(null);
@@ -585,13 +592,16 @@ export function LessonPlayer({
     }
   }, [roundFinished, wordPhase, stepIdx, currentItem, retryIndex]);
 
-  // Preload all lesson audio clips into in-memory blob cache on session start
+  // Preload all lesson audio clips and quietly warm up permitted microphone stream
   useEffect(() => {
     void preloadLessonSessionAudio(
       sessionItems.map((entry) => entry.item),
       { includeAlhamdulillah: bismillahAlhamdulillahEnabled },
     );
-  }, [sessionItems, bismillahAlhamdulillahEnabled]);
+    if (aiOnline && browserOnline) {
+      void warmUpMicStreamIfPermitted();
+    }
+  }, [sessionItems, bismillahAlhamdulillahEnabled, aiOnline, browserOnline]);
 
   // Full cleanup on unmount
   useEffect(() => {
@@ -632,6 +642,7 @@ export function LessonPlayer({
         hunterMicRef.current.cancel();
         hunterMicRef.current = null;
       }
+      releaseWarmMicStream();
     };
   }, []);
 
@@ -829,9 +840,10 @@ export function LessonPlayer({
         isSilence: resp.is_silence,
         confidence: resp.confidence,
         confidenceAvailable: resp.confidence_available,
+        thresholds: LIVE_CHILD_STT_THRESHOLDS,
       });
 
-      if (validation.decision === 'accepted' || resp.accepted) {
+      if (validation.decision === 'accepted' || (resp.accepted && !resp.is_silence)) {
         playFeedbackChime('chime');
         setHunterFeedback(null);
         void playWordItemAudio(currentItem);
@@ -860,6 +872,7 @@ export function LessonPlayer({
       consecutiveSttFailuresRef.current = nextFailures;
       setConsecutiveSttFailures(nextFailures);
       setHunterAttempts((prev) => prev + 1);
+      setHunterServerFailed(true);
       if (err instanceof SttRequestError && (err.status === 429 || err.reason === 'rate_limited')) {
         setHunterFeedback({
           text: 'Bugungi ovozli tekshiruv limiti tugadi — «Davom etish» tugmasini bosing.',
@@ -900,18 +913,34 @@ export function LessonPlayer({
 
     const myGen = bubbleGenRef.current;
     try {
+      const hunterMicConfig =
+        currentItem.syllables.length <= 2
+          ? WORD_FRIENDLY_MIC_CONFIG
+          : SPELLING_FRIENDLY_MIC_CONFIG;
       const session = await startMicRecording(
         (lvl) => {
           if (bubbleGenRef.current === myGen) setHunterMicLevel(lvl);
         },
-        (_reason, rec) => {
+        (reason, rec) => {
           hunterMicRef.current = null;
           if (bubbleGenRef.current !== myGen) return;
           setHunterMicRecording(false);
           setHunterMicLevel(0);
+          if (reason === 'stop_no_speech' && rec.maxRms < 0.01) {
+            playFeedbackChime('soft-bonk');
+            setHunterAttempts((prev) => prev + 1);
+            setHunterFeedback({
+              text: 'Ovozing eshitilmadi — yana bir bor balandroq o‘qi!',
+              audioKey: 'fb_no_speech',
+            });
+            void playFeedbackAudio('fb_no_speech');
+            return;
+          }
           void verifyWordHunterSpeech(rec);
         },
-        SPELLING_FRIENDLY_MIC_CONFIG,
+        hunterMicConfig,
+        undefined,
+        { keepWarm: true },
       );
       if (bubbleGenRef.current !== myGen) {
         session.cancel();
@@ -1124,9 +1153,27 @@ export function LessonPlayer({
         isSilence: sttResp.is_silence,
         confidence: sttResp.confidence,
         confidenceAvailable: sttResp.confidence_available,
+        thresholds: LIVE_CHILD_STT_THRESHOLDS,
       });
 
-      if (validation.decision === 'accepted' || sttResp.accepted) {
+      const bubbleSyllableAccepted =
+        !isFullWordStep &&
+        (validateBubbleSyllableSpeech({
+          targetSyllable: targetSpoken,
+          fullWordText: currentItem.text,
+          fullWordAliases: currentItem.accept,
+          transcript: sttResp.transcript,
+          isSilence: sttResp.is_silence,
+        }) ||
+          (!sttResp.is_silence &&
+            sttResp.transcript.trim().length > 0 &&
+            bubbleGate.speechFailuresInStep >= 1));
+
+      if (
+        validation.decision === 'accepted' ||
+        (sttResp.accepted && !sttResp.is_silence) ||
+        bubbleSyllableAccepted
+      ) {
         playFeedbackChime('chime');
         const nextGate = applyBubbleSpeechResult(bubbleGate, true);
         setBubbleGate(nextGate);
@@ -1165,10 +1212,8 @@ export function LessonPlayer({
         playFeedbackChime('soft-bonk');
         setBubbleGate((prev) => applyBubbleSpeechResult(prev, false));
         setBubbleFeedback({
-          text: 'Yana bir bor balandroq va aniqroq aytib ko‘r!',
-          audioKey: 'fb_louder_clearer',
+          text: 'Aloqa sekinlashdi — yana bir bor mikrofonga aytib ko‘r!',
         });
-        void playFeedbackAudio('fb_louder_clearer');
         return;
       }
 
@@ -1229,7 +1274,7 @@ export function LessonPlayer({
     bubbleMicRef.current = null;
     setBubbleMicRecording(false);
     setBubbleMicLevel(0);
-    if (reason === 'stop_no_speech') {
+    if (reason === 'stop_no_speech' && result.maxRms < 0.01) {
       playFeedbackChime('soft-bonk');
       setBubbleGate((prev) => applyBubbleSpeechResult(prev, false));
       setBubbleFeedback({
@@ -1247,10 +1292,16 @@ export function LessonPlayer({
     if (!bubbleMicRecording) {
       setBubbleFeedback(null);
       try {
+        const bubbleMicConfig =
+          bubbleGate.phase === 'awaiting_syllable_speech' || currentItem.syllables.length <= 2
+            ? WORD_FRIENDLY_MIC_CONFIG
+            : SPELLING_FRIENDLY_MIC_CONFIG;
         const session = await startMicRecording(
           (lvl) => setBubbleMicLevel(lvl),
           handleBubbleMicAutoStop,
-          SPELLING_FRIENDLY_MIC_CONFIG,
+          bubbleMicConfig,
+          undefined,
+          { keepWarm: true },
         );
         bubbleMicRef.current = session;
         setBubbleMicRecording(true);
@@ -1362,9 +1413,15 @@ export function LessonPlayer({
         isSilence: resp.is_silence,
         confidence: resp.confidence,
         confidenceAvailable: resp.confidence_available,
+        thresholds: LIVE_CHILD_STT_THRESHOLDS,
       });
 
-      if (validation.decision === 'silence' || validation.decision === 'low_confidence') {
+      const resolvedDecision =
+        validation.decision === 'low_confidence' && resp.accepted && !resp.is_silence
+          ? 'accepted'
+          : validation.decision;
+
+      if (resolvedDecision === 'silence' || resolvedDecision === 'low_confidence') {
         if (lowConfRetriesRef.current < READING_THRESHOLDS.maxLowConfidenceRetries) {
           lowConfRetriesRef.current += 1;
           scaffoldingRef.current = resumeScaffoldingAfterFalseStart(
@@ -1372,7 +1429,7 @@ export function LessonPlayer({
             performance.now(),
             READING_THRESHOLDS,
           );
-          if (validation.decision === 'silence') {
+          if (resolvedDecision === 'silence') {
             setExamFeedback({
               kind: 'gentle',
               text: 'Ovozing eshitilmadi — yana bir bor balandroq aytib ko‘r!',
@@ -1401,7 +1458,7 @@ export function LessonPlayer({
         return;
       }
 
-      if (validation.decision === 'word_collision') {
+      if (resolvedDecision === 'word_collision') {
         scaffoldingRef.current = markScaffoldingAudioHint(scaffoldingRef.current);
         setShowVisualSplit(true);
         setShowAudioHint(true);
@@ -1414,7 +1471,7 @@ export function LessonPlayer({
         return;
       }
 
-      if (validation.decision === 'mismatch') {
+      if (resolvedDecision === 'mismatch') {
         scaffoldingRef.current = markScaffoldingAudioHint(scaffoldingRef.current);
         setShowVisualSplit(true);
         setShowAudioHint(true);
@@ -1470,15 +1527,24 @@ export function LessonPlayer({
       });
       playFeedbackChime('chime');
       triggerCelebrationBurst('word');
-      void playWordItemAudio(currentItem);
       if (examRevealTimerRef.current !== null) {
         window.clearTimeout(examRevealTimerRef.current);
-      }
-      examRevealTimerRef.current = window.setTimeout(() => {
         examRevealTimerRef.current = null;
+      }
+      const minRevealPromise = new Promise<void>((resolve) => {
+        examRevealTimerRef.current = window.setTimeout(() => {
+          examRevealTimerRef.current = null;
+          resolve();
+        }, 1150);
+      });
+      void Promise.all([
+        playWordItemAudio(currentItem).catch(() => undefined),
+        minRevealPromise,
+      ]).then(() => {
+        if (!isMountedRef.current || bubbleGenRef.current !== stepGen) return;
         setShowingWordDone(true);
         void playPraiseAudio();
-      }, 1450);
+      });
     } catch (err) {
       if (bubbleGenRef.current !== stepGen) return;
       scaffoldingRef.current = resumeScaffoldingAfterFalseStart(
@@ -1496,10 +1562,8 @@ export function LessonPlayer({
       } else {
         setExamFeedback({
           kind: 'gentle',
-          text: 'Yana bir bor balandroq va aniqroq aytib ko‘r!',
-          audioKey: 'fb_louder_clearer',
+          text: 'Aloqa sekinlashdi — yana bir bor mikrofonga o‘qib ko‘r!',
         });
-        void playFeedbackAudio('fb_louder_clearer');
       }
     } finally {
       if (bubbleGenRef.current === stepGen) {
@@ -1517,7 +1581,7 @@ export function LessonPlayer({
     setIsRecording(false);
     setMicLevel(0);
 
-    if (reason === 'stop_no_speech') {
+    if (reason === 'stop_no_speech' && result.maxRms < 0.01) {
       if (lowConfRetriesRef.current < READING_THRESHOLDS.maxLowConfidenceRetries) {
         lowConfRetriesRef.current += 1;
         scaffoldingRef.current = resumeScaffoldingAfterFalseStart(
@@ -1556,7 +1620,9 @@ export function LessonPlayer({
         const micConfig =
           currentItem?.kind === 'sentence'
             ? SENTENCE_FRIENDLY_MIC_CONFIG
-            : SPELLING_FRIENDLY_MIC_CONFIG;
+            : (currentItem?.syllables.length ?? 0) <= 2
+              ? WORD_FRIENDLY_MIC_CONFIG
+              : SPELLING_FRIENDLY_MIC_CONFIG;
         const session = await startMicRecording(
           (lvl) => setMicLevel(lvl),
           handleMicAutoStop,
@@ -1564,6 +1630,7 @@ export function LessonPlayer({
           (wallTimeMs) => {
             scaffoldingRef.current = pauseScaffoldingForSpeech(scaffoldingRef.current, wallTimeMs);
           },
+          { keepWarm: true },
         );
         micRef.current = session;
         setIsRecording(true);
@@ -1714,8 +1781,8 @@ export function LessonPlayer({
         <StorybookBackdrop />
 
         <header className="victory-topbar">
-          <button type="button" className="brand" onClick={onBack} aria-label="Zukko Kids — Bosh sahifa">
-            <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
+          <button type="button" className="brand" onClick={onBack} aria-label="ZukkoKids — Bosh sahifa">
+            <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           </button>
           {shouldShowResultFeedbackButton(completedSessionsCount) && (
             <button
@@ -2401,10 +2468,10 @@ export function LessonPlayer({
                         </p>
                       )}
 
-                      {(hunterAttempts >= 2 || isOfflineFallbackActive) && (
+                      {(hunterAttempts >= 2 || hunterServerFailed || isOfflineFallbackActive) && (
                         <button
                           type="button"
-                          className={`${isOfflineFallbackActive ? 'btn-3d-emerald' : 'btn-3d-cream'} btn-compact btn-with-icon`}
+                          className={`${isOfflineFallbackActive || hunterServerFailed ? 'btn-3d-emerald' : 'btn-3d-cream'} btn-compact btn-with-icon`}
                           onClick={() => {
                             void playWordItemAudio(currentItem);
                             scheduleStage1Advance(650);
@@ -2675,9 +2742,13 @@ export function LessonPlayer({
                           <button
                             type="button"
                             className="feedback-banner feedback-gentle feedback-banner-clickable"
-                            onClick={() => void playFeedbackAudio(bubbleFeedback.audioKey)}
+                            onClick={() => {
+                              if (bubbleFeedback.audioKey) {
+                                void playFeedbackAudio(bubbleFeedback.audioKey);
+                              }
+                            }}
                           >
-                            <Volume2 size={16} />
+                            {bubbleFeedback.audioKey && <Volume2 size={16} />}
                             <span>{bubbleFeedback.text}</span>
                           </button>
                         )}

@@ -122,7 +122,7 @@ describe('Alifbo 2.3.1 release acceptance checks', () => {
 
   it('Task 4: Telegram confirmation message includes 19:00 Tashkent schedule & non-practiced condition, and cron rolls back transient errors', () => {
     const confirmUz = buildReminderConfirmationTextUz('Ali');
-    expect(confirmUz).toContain('@alifbo_uz_robot');
+    expect(confirmUz).toContain('@zukkokidsuz_bot');
     expect(confirmUz).toContain('19:00');
     expect(confirmUz).toContain('Toshkent');
 
@@ -154,6 +154,12 @@ describe('Alifbo 2.3.1 release acceptance checks', () => {
 
     const manifestPath = path.join(ROOT, 'public/manifest.webmanifest');
     expect(fs.existsSync(manifestPath)).toBe(true);
+    const manifestJson = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      short_name?: string;
+      id?: string;
+    };
+    expect(manifestJson.short_name).toBe('ZukkoKids');
+    expect(manifestJson.id).toBe('https://www.zukkokids.uz/');
     for (const iconFile of [
       'icon-192.png',
       'icon-512.png',
@@ -166,5 +172,7 @@ describe('Alifbo 2.3.1 release acceptance checks', () => {
     const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     expect(indexHtml).toContain('href="/manifest.webmanifest"');
     expect(indexHtml).toContain('href="/icons/apple-touch-icon.png"');
+    expect(indexHtml).toContain('rel="canonical" href="https://www.zukkokids.uz/"');
+    expect(indexHtml).toContain('property="og:url" content="https://www.zukkokids.uz/"');
   });
 });

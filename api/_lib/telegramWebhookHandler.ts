@@ -22,6 +22,9 @@ import {
   hashTelegramLoginToken,
   isPublicHttpsOrigin,
   resolvePublicAppOrigin,
+  resolveTelegramBotUsername,
+  resolveTelegramBotUsernameAsync,
+  sanitizeBotUsername,
   sendTelegramMessage,
   verifyTelegramLoginToken,
   type TelegramInlineButton,
@@ -77,13 +80,17 @@ function parseCommandAndArg(text: string): { command: string; arg: string } {
   };
 }
 
-export function buildReminderConfirmationTextUz(childName?: string | null): string {
+export function buildReminderConfirmationTextUz(
+  childName?: string | null,
+  botUsername?: string,
+): string {
   const child = (childName || '').trim();
+  const cleanBot = sanitizeBotUsername(botUsername) || resolveTelegramBotUsername();
   const statusLine = child
     ? `<b>${escapeHtml(child)}</b> uchun kunlik mashq bildirishnomalari muvaffaqiyatli yoqildi!`
     : 'Kunlik mashq bildirishnomalari muvaffaqiyatli yoqildi!';
   return (
-    `✅ <b>@alifbo_uz_robot</b> ulandi — ${statusLine}\n\n` +
+    `✅ <b>@${escapeHtml(cleanBot)}</b> ulandi — ${statusLine}\n\n` +
     '⏰ Har kuni Toshkent vaqti bilan soat <b>19:00</b> da (agar o‘sha kuni mashq qilinmagan bo‘lsa) eslatma yuboraman.\n\n' +
     'Boshqarish: /eslatma · O‘chirish: /eslatma_off'
   );
@@ -142,7 +149,7 @@ async function handleDeepLinkLogin(
     [{ text: '🔕 Eslatmani o‘chirish', callback_data: 'rem_off' }],
   ];
   if (isPublicHttpsOrigin(appOrigin)) {
-    keyboard.unshift([{ text: '🌐 Alifbo saytiga qaytish', url: appOrigin }]);
+    keyboard.unshift([{ text: '🌐 ZukkoKids saytiga qaytish', url: appOrigin }]);
   }
 
   await sendTelegramMessage(
@@ -165,7 +172,7 @@ async function issueCodeForUser(
     await sendTelegramMessage(
       botToken,
       chatId,
-      "Uzr, Alifbo ma'lumotlar bazasi hali ulanmagan. Keyinroq urinib ko‘ring.",
+      "Uzr, ZukkoKids ma'lumotlar bazasi hali ulanmagan. Keyinroq urinib ko‘ring.",
     );
     return;
   }
@@ -247,7 +254,7 @@ async function issueCodeForUser(
   const msg = [
     `Assalomu alaykum, <b>${greetingName}</b>!`,
     '',
-    'Alifbo ilovasiga kirish uchun bir martalik kodingiz:',
+    'ZukkoKids (Alifbo) ilovasiga kirish uchun bir martalik kodingiz:',
     `🔐 <code>${issuedCode}</code>`,
     '',
     'Ushbu 6 xonali kodni saytdagi Telegram maydoniga 5 daqiqa ichida kiriting.',
@@ -260,7 +267,7 @@ async function issueCodeForUser(
     [{ text: '🔄 Yangi kod olish', callback_data: 'new_code' }],
   ];
   if (isPublicHttpsOrigin(appOrigin)) {
-    keyboard.push([{ text: '🌐 Alifbo saytiga qaytish', url: appOrigin }]);
+    keyboard.push([{ text: '🌐 ZukkoKids saytiga qaytish', url: appOrigin }]);
   }
 
   await sendTelegramMessage(botToken, chatId, msg, keyboard);
@@ -291,7 +298,7 @@ async function handleIdCommand(
     await sendTelegramMessage(
       botToken,
       chatId,
-      'Sizda hali Alifbo hisobi ulanmagan. Saytdan «Telegram orqali kirish» tugmasini bosing yoki /kod buyrug‘i bilan kiring.',
+      'Sizda hali ZukkoKids hisobi ulanmagan. Saytdan «Telegram orqali kirish» tugmasini bosing yoki /kod buyrug‘i bilan kiring.',
     );
     return;
   }
@@ -300,7 +307,7 @@ async function handleIdCommand(
   await sendTelegramMessage(
     botToken,
     chatId,
-    `Sizning Alifbo hisob ID raqamingiz:\n🆔 <code>${escapeHtml(formatAccountPublicId(ensured.public_id))}</code>`,
+    `Sizning ZukkoKids hisob ID raqamingiz:\n🆔 <code>${escapeHtml(formatAccountPublicId(ensured.public_id))}</code>`,
   );
 }
 
@@ -379,7 +386,7 @@ async function handleDeepLinkReminderConnect(
     await sendTelegramMessage(
       botToken,
       chatId,
-      'Bu Telegram profili allaqachon boshqa Alifbo hisobiga ulangan. O‘sha hisobga Telegram orqali kirishingiz mumkin.',
+      'Bu Telegram profili allaqachon boshqa ZukkoKids hisobiga ulangan. O‘sha hisobga Telegram orqali kirishingiz mumkin.',
     );
     return;
   }
@@ -407,6 +414,9 @@ async function handleDeepLinkReminderConnect(
     return;
   }
 
+  const botUsername = await resolveTelegramBotUsernameAsync(botToken);
+  const notifBody = `@${botUsername} orqali kunlik mashq eslatmalari faollashtirildi.`;
+
   await sql`
     INSERT INTO parent_notifications (id, user_id, kind, title_uz, body_uz)
     VALUES (
@@ -414,7 +424,7 @@ async function handleDeepLinkReminderConnect(
       ${consumed.userId},
       'telegram_linked',
       'Telegram eslatmalari ulandi',
-      '@alifbo_uz_robot orqali kunlik mashq eslatmalari faollashtirildi.'
+      ${notifBody}
     )
   `;
 
@@ -422,13 +432,13 @@ async function handleDeepLinkReminderConnect(
     [{ text: '🔕 Eslatmani o‘chirish', callback_data: 'rem_off' }],
   ];
   if (isPublicHttpsOrigin(appOrigin)) {
-    keyboard.unshift([{ text: '🌐 Alifbo saytiga qaytish', url: appOrigin }]);
+    keyboard.unshift([{ text: '🌐 ZukkoKids saytiga qaytish', url: appOrigin }]);
   }
 
   await sendTelegramMessage(
     botToken,
     chatId,
-    buildReminderConfirmationTextUz(updated[0].child_name),
+    buildReminderConfirmationTextUz(updated[0].child_name, botUsername),
     keyboard,
   );
 }
@@ -469,10 +479,11 @@ async function handleReminderCommandOrAction(
 
   const user = existing[0];
   if (!user) {
+    const botUsername = await resolveTelegramBotUsernameAsync(botToken);
     await sendTelegramMessage(
       botToken,
       chatId,
-      'Sizda hali Alifbo hisobi ulanmagan. Avval saytda «Telegram orqali kirish» yoki «Bildirishnomalar → @alifbo_uz_robot ni ulash» tugmasini bosing.',
+      `Sizda hali ZukkoKids hisobi ulanmagan. Avval saytda «Telegram orqali kirish» yoki «Bildirishnomalar → @${escapeHtml(botUsername)} ni ulash» tugmasini bosing.`,
     );
     return;
   }
@@ -561,16 +572,17 @@ async function handlePlainStartCommand(
           updated_at = NOW()
         WHERE id = ${linked[0].id}
       `;
+      const botUsername = await resolveTelegramBotUsernameAsync(botToken);
       const keyboard: TelegramInlineButton[][] = [
         [{ text: '🔕 Eslatmani o‘chirish', callback_data: 'rem_off' }],
       ];
       if (isPublicHttpsOrigin(appOrigin)) {
-        keyboard.unshift([{ text: '🌐 Alifbo saytiga qaytish', url: appOrigin }]);
+        keyboard.unshift([{ text: '🌐 ZukkoKids saytiga qaytish', url: appOrigin }]);
       }
       await sendTelegramMessage(
         botToken,
         chatId,
-        buildReminderConfirmationTextUz(linked[0].child_name),
+        buildReminderConfirmationTextUz(linked[0].child_name, botUsername),
         keyboard,
       );
       return;
@@ -657,7 +669,7 @@ export async function handleTelegramWebhook(request: Request): Promise<Response>
         await sendTelegramMessage(
           botToken,
           msg.chat.id,
-          'Alifbo boti buyruqlari:\n• Saytdagi «Telegram orqali kirish» tugmasini bosing\n• /kod — bir martalik 6 xonali kod olish\n• /id — Alifbo hisob ID raqamini ko‘rish\n• /eslatma — kunlik mashq eslatmasini sozlash',
+          'ZukkoKids boti buyruqlari:\n• Saytdagi «Telegram orqali kirish» tugmasini bosing\n• /kod — bir martalik 6 xonali kod olish\n• /id — ZukkoKids hisob ID raqamini ko‘rish\n• /eslatma — kunlik mashq eslatmasini sozlash',
         );
       }
     }

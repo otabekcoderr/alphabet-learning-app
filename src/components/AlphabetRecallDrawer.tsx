@@ -7,8 +7,9 @@ import {
   type LetterMasteryEntry,
 } from '../logic/alphabetReview';
 import { getAvatarOption } from '../logic/gamification';
-import { MIC_AUTO_STOP_CONFIG, type MicAutoStopAction } from '../logic/micAutoStop';
+import { WORD_FRIENDLY_MIC_CONFIG, type MicAutoStopAction } from '../logic/micAutoStop';
 import { fisherYatesShuffle } from '../logic/optionShuffle';
+import { LIVE_CHILD_STT_THRESHOLDS } from '../logic/pedagogy';
 import { validateSttReading } from '../logic/sttValidator';
 import {
   playFeedbackAudio,
@@ -19,9 +20,11 @@ import {
   playPraiseAudio,
   playWrongFeedbackAudio,
   preloadAlphabetAudio,
+  releaseWarmMicStream,
   startMicRecording,
   stopActiveAudio,
   verifyAudioWithStt,
+  warmUpMicStreamIfPermitted,
   type FeedbackAudioKey,
   type MicRecordingResult,
   type MicSession,
@@ -152,7 +155,10 @@ export function AlphabetRecallDrawer({
 
   useEffect(() => {
     void preloadAlphabetAudio();
-  }, []);
+    if (aiOnline) {
+      void warmUpMicStreamIfPermitted();
+    }
+  }, [aiOnline]);
   const slotHistoryRef = useRef<{
     lastOverallIdx: number | null;
     lastByStep: Record<'listen_pick' | 'picture_match', number | null>;
@@ -247,6 +253,7 @@ export function AlphabetRecallDrawer({
   useEffect(() => {
     return () => {
       cancelOngoingMedia();
+      releaseWarmMicStream();
     };
   }, []);
 
@@ -468,9 +475,10 @@ export function AlphabetRecallDrawer({
         isSilence: sttRes.is_silence,
         confidence: sttRes.confidence,
         confidenceAvailable: sttRes.confidence_available,
+        thresholds: LIVE_CHILD_STT_THRESHOLDS,
       });
 
-      if (validation.decision === 'accepted') {
+      if (validation.decision === 'accepted' || (sttRes.accepted && !sttRes.is_silence)) {
         finishCurrentLetter(true);
         return;
       }
@@ -505,7 +513,7 @@ export function AlphabetRecallDrawer({
     micRef.current = null;
     setIsRecording(false);
     setMicLevel(0);
-    if (reason === 'stop_no_speech') {
+    if (reason === 'stop_no_speech' && result.maxRms < 0.01) {
       playFeedbackChime('soft-bonk');
       setVoiceMsg({
         text: 'Ovozing eshitilmadi — yana bir bor balandroq aytib ko‘r!',
@@ -525,7 +533,9 @@ export function AlphabetRecallDrawer({
         const session = await startMicRecording(
           (lvl) => setMicLevel(lvl),
           handleMicAutoStop,
-          MIC_AUTO_STOP_CONFIG,
+          WORD_FRIENDLY_MIC_CONFIG,
+          undefined,
+          { keepWarm: true },
         );
         micRef.current = session;
         setIsRecording(true);
@@ -605,9 +615,9 @@ export function AlphabetRecallDrawer({
             type="button"
             className="brand"
             onClick={handleClose}
-            aria-label="Zukko Kids — Bosh sahifaga"
+            aria-label="ZukkoKids — Bosh sahifaga"
           >
-            <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
+            <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           </button>
 
           <button

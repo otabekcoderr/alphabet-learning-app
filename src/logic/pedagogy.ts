@@ -849,6 +849,15 @@ export const READING_THRESHOLDS: ReadingThresholds = {
   problemLetterErrorRateThreshold: 0.4,
 } as const;
 
+/**
+ * Gentler confidence floor for live children's voices (higher fundamental pitch
+ * often scores 0.22–0.44 subword logprobs even on exact FastConformer transcripts).
+ */
+export const LIVE_CHILD_STT_THRESHOLDS: ReadingThresholds = {
+  ...READING_THRESHOLDS,
+  minSttConfidence: 0.2,
+} as const;
+
 export type MasteryStatus = 'new' | 'assisted' | 'syllable' | 'mastered';
 export type SpokenCadence = 'fluent' | 'syllable' | 'spelled_out';
 

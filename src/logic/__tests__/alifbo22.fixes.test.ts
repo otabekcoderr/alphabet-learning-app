@@ -41,6 +41,7 @@ interface NodeDirEntry {
 interface NodeFsSubset {
   existsSync(path: URL): boolean;
   statSync(path: URL): { size: number };
+  readFileSync(path: URL): Uint8Array;
   readFileSync(path: URL, encoding: 'utf8'): string;
   readdirSync(path: URL, options: { withFileTypes: true }): NodeDirEntry[];
 }
@@ -61,6 +62,28 @@ function readSvgOnDisk(fs: NodeFsSubset, publicRelPath: string): string {
   const content = fs.readFileSync(absUrl, 'utf8');
   expect(content).toContain('<svg');
   return content;
+}
+
+function assertValidWebpOnDisk(fs: NodeFsSubset, publicRelPath: string): void {
+  expect(publicRelPath.endsWith('.webp'), `Expected .webp path, got ${publicRelPath}`).toBe(true);
+  const rel = publicRelPath.replace(/^\//, '');
+  const absUrl = new URL(rel, PUBLIC_DIR_URL);
+  expect(fs.existsSync(absUrl), `Missing WebP asset on disk: ${absUrl.href}`).toBe(true);
+  expect(fs.statSync(absUrl).size, `Empty or too small WebP asset: ${rel}`).toBeGreaterThan(1000);
+  const bytes = fs.readFileSync(absUrl);
+  const riff = String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0, bytes[2] ?? 0, bytes[3] ?? 0);
+  const webp = String.fromCharCode(bytes[8] ?? 0, bytes[9] ?? 0, bytes[10] ?? 0, bytes[11] ?? 0);
+  expect(riff, `Invalid RIFF header in ${rel}`).toBe('RIFF');
+  expect(webp, `Invalid WEBP signature in ${rel}`).toBe('WEBP');
+}
+
+function assertValidVisualOnDisk(fs: NodeFsSubset, publicRelPath: string): void {
+  if (publicRelPath.endsWith('.webp')) {
+    assertValidWebpOnDisk(fs, publicRelPath);
+    return;
+  }
+  expect(publicRelPath.endsWith('.svg'), `Expected .webp or .svg path, got ${publicRelPath}`).toBe(true);
+  readSvgOnDisk(fs, publicRelPath);
 }
 
 describe('Alifbo 2.2 Live Test Fixes: Mascot, Visuals, Audio, Bubble Gate & Security', () => {
@@ -94,44 +117,39 @@ describe('Alifbo 2.2 Live Test Fixes: Mascot, Visuals, Audio, Bubble Gate & Secu
     expect(new Set(AVATAR_OPTIONS.map((a) => a.mascotName)).size).toBe(8);
   });
 
-  it('audits all 138 words, distractors, 30 letters, 5 worlds & 8 avatars to valid local SVG files', async () => {
+  it('audits all 138 words (WebP) and distractors, 30 letters, 5 worlds & 8 avatars (WebP/SVG) to valid local files', async () => {
     const fs = await getNodeFs();
 
     for (const item of DYNAMIC_WORD_POOL) {
       const targetSrc = resolveVisualSrc({ emoji: item.emoji, wordId: item.id });
-      expect(targetSrc.endsWith('.svg')).toBe(true);
-      readSvgOnDisk(fs, targetSrc);
+      assertValidWebpOnDisk(fs, targetSrc);
 
       for (const distEmoji of item.distractorEmojis) {
         const distSrc = resolveVisualSrc({ emoji: distEmoji });
-        expect(distSrc.endsWith('.svg')).toBe(true);
-        readSvgOnDisk(fs, distSrc);
+        assertValidVisualOnDisk(fs, distSrc);
       }
     }
 
     for (const entry of ALIFBE_LETTERS_29) {
       const letterSrc = resolveVisualSrc({ emoji: entry.exampleEmoji, letter: entry.letter });
-      expect(letterSrc.endsWith('.svg')).toBe(true);
-      readSvgOnDisk(fs, letterSrc);
+      assertValidVisualOnDisk(fs, letterSrc);
     }
 
     for (const world of READING_WORLDS) {
       const worldSrc = resolveVisualSrc({ emoji: world.icon });
-      expect(worldSrc.endsWith('.svg')).toBe(true);
-      readSvgOnDisk(fs, worldSrc);
+      assertValidVisualOnDisk(fs, worldSrc);
     }
 
     for (const av of AVATAR_OPTIONS) {
       const avSrc = resolveVisualSrc({ emoji: av.emoji });
-      expect(avSrc.endsWith('.svg')).toBe(true);
-      readSvgOnDisk(fs, avSrc);
+      assertValidVisualOnDisk(fs, avSrc);
     }
 
     // Specific fixes required from live testing
     const doska = DYNAMIC_WORD_POOL.find((w) => w.id === 'doska')!;
     expect(doska.emoji).not.toBe('🧑‍🏫');
     expect(resolveVisualSrc({ emoji: doska.emoji, wordId: doska.id })).toBe(
-      '/images/words/doska.svg',
+      '/images/words/doska.webp',
     );
 
     const anor = DYNAMIC_WORD_POOL.find((w) => w.id === 'anor')!;
@@ -139,15 +157,15 @@ describe('Alifbo 2.2 Live Test Fixes: Mascot, Visuals, Audio, Bubble Gate & Secu
     expect(anor.emoji).not.toBe('🫐');
     expect(letterA.exampleEmoji).not.toBe('🫐');
     expect(resolveVisualSrc({ emoji: anor.emoji, wordId: anor.id })).toBe(
-      '/images/words/anor.svg',
+      '/images/words/anor.webp',
     );
     expect(resolveVisualSrc({ emoji: letterA.exampleEmoji, letter: 'A' })).toBe(
-      '/images/words/anor.svg',
+      '/images/words/anor.webp',
     );
 
     const dasturxon = DYNAMIC_WORD_POOL.find((w) => w.id === 'dasturxon')!;
     expect(resolveVisualSrc({ emoji: dasturxon.emoji, wordId: dasturxon.id })).toBe(
-      '/images/words/dasturxon.svg',
+      '/images/words/dasturxon.webp',
     );
     const dasturxon3 = [dasturxon.emoji, ...dasturxon.distractorEmojis];
     expect(dasturxon3).toContain(dasturxon.emoji);
@@ -156,12 +174,12 @@ describe('Alifbo 2.2 Live Test Fixes: Mascot, Visuals, Audio, Bubble Gate & Secu
     expect(dasturxon4).toContain(dasturxon.emoji);
 
     const expectedCustomPaths: Array<[string, string]> = [
-      ['malina', '/images/words/malina.svg'],
-      ['paxta', '/images/words/paxta.svg'],
-      ['ninachi', '/images/words/ninachi.svg'],
-      ['qalamdon', '/images/words/qalamdon.svg'],
-      ['kitobxon', '/images/words/kitobxon.svg'],
-      ['orik', '/images/words/orik.svg'],
+      ['malina', '/images/words/malina.webp'],
+      ['paxta', '/images/words/paxta.webp'],
+      ['ninachi', '/images/words/ninachi.webp'],
+      ['qalamdon', '/images/words/qalamdon.webp'],
+      ['kitobxon', '/images/words/kitobxon.webp'],
+      ['orik', '/images/words/orik.webp'],
     ];
     for (const [id, expectedPath] of expectedCustomPaths) {
       const item = DYNAMIC_WORD_POOL.find((w) => w.id === id)!;

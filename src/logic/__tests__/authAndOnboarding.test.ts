@@ -231,18 +231,18 @@ describe('Auth, Onboarding & VoiceLab Lison v2 fixes', () => {
   });
 
   it('sanitizes Telegram bot username, builds auth deep link, normalizes OTP, and generates 8-digit numeric public IDs + UUIDs', () => {
-    expect(sanitizeTelegramBotUsername('  @alifbo_uz_robot ')).toBe('alifbo_uz_robot');
-    expect(sanitizeTelegramBotUsername('alifbo_uz_robot')).toBe('alifbo_uz_robot');
+    expect(sanitizeTelegramBotUsername('  @zukkokidsuz_bot ')).toBe('zukkokidsuz_bot');
+    expect(sanitizeTelegramBotUsername('zukkokidsuz_bot')).toBe('zukkokidsuz_bot');
     expect(sanitizeTelegramBotUsername(null)).toBe('');
 
-    expect(buildTelegramBotDeepLink('@alifbo_uz_robot', 'signup')).toBe(
-      'https://t.me/alifbo_uz_robot?start=signup',
+    expect(buildTelegramBotDeepLink('@zukkokidsuz_bot', 'signup')).toBe(
+      'https://t.me/zukkokidsuz_bot?start=signup',
     );
-    expect(buildTelegramBotDeepLink('alifbo_uz_robot')).toBe(
-      'https://t.me/alifbo_uz_robot?start=login',
+    expect(buildTelegramBotDeepLink('zukkokidsuz_bot')).toBe(
+      'https://t.me/zukkokidsuz_bot?start=login',
     );
-    expect(buildTelegramAuthDeepLink('@alifbo_uz_robot', 'tok_123')).toBe(
-      'https://t.me/alifbo_uz_robot?start=auth_tok_123',
+    expect(buildTelegramAuthDeepLink('@zukkokidsuz_bot', 'tok_123')).toBe(
+      'https://t.me/zukkokidsuz_bot?start=auth_tok_123',
     );
 
     expect(normalizeTelegramAuthCode(' 12-34 5678 ')).toBe('123456');

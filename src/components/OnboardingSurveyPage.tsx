@@ -215,7 +215,7 @@ export function OnboardingSurveyPage({
         </div>
 
         <div className="survey-brand-center">
-          <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
+          <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           <div className="survey-progress-row" aria-label={`Bosqich ${step} dan 4`}>
             <div className="survey-dots" aria-hidden="true">
               {[1, 2, 3, 4].map((idx) => (
@@ -421,21 +421,52 @@ export function OnboardingSurveyPage({
 
             <div className="survey-cta-footer">
               {step < 4 ? (
-                canAdvanceCurrentStep &&
-                !isAdvancing && (
-                  <button
-                    type="button"
-                    className="btn-3d-emerald survey-next-btn btn-with-icon"
-                    onClick={() => {
-                      clearAutoAdvance();
-                      playFeedbackChime('pop');
-                      setStep((prev) => (prev === 1 ? 2 : prev === 2 ? 3 : 4));
-                    }}
-                  >
-                    <span>Keyingi</span>
-                    <ArrowRight size={20} strokeWidth={2.6} />
-                  </button>
-                )
+                <div className="survey-step4-actions">
+                  {canAdvanceCurrentStep && !isAdvancing && (
+                    <button
+                      type="button"
+                      className="btn-3d-emerald survey-next-btn btn-with-icon"
+                      onClick={() => {
+                        clearAutoAdvance();
+                        playFeedbackChime('pop');
+                        setStep((prev) => (prev === 1 ? 2 : prev === 2 ? 3 : 4));
+                      }}
+                    >
+                      <span>Keyingi</span>
+                      <ArrowRight size={20} strokeWidth={2.6} />
+                    </button>
+                  )}
+                  {!initialSurvey && (
+                    <button
+                      type="button"
+                      className="btn-3d-cream survey-skip-btn"
+                      onClick={() => {
+                        if (submittedRef.current) return;
+                        submittedRef.current = true;
+                        clearAutoAdvance();
+                        playFeedbackChime('pop');
+                        const completedAt = new Date().toISOString();
+                        const resolvedStage = childStage ?? 'knows_letters_not_words';
+                        const resolvedAttempt = previousAttempt ?? 'not_started_seriously';
+                        const resolvedDiff = biggestDifficulty ?? 'cannot_blend_letters';
+                        const answers: StrategicOnboardingAnswers = {
+                          completedAt,
+                          childStage: resolvedStage,
+                          previousAttempt: resolvedAttempt,
+                          biggestDifficulty: resolvedDiff,
+                          contact: '',
+                        };
+                        saveStrategicOnboardingAnswers(answers);
+                        onComplete({
+                          surveyData: buildSurveyDataFromStrategic(answers, initialSurvey),
+                          recommendedWorldId: resolveRecommendedWorldFromStage(resolvedStage),
+                        });
+                      }}
+                    >
+                      1-olamdan darhol boshlash (O‘tkazib yuborish)
+                    </button>
+                  )}
+                </div>
               ) : (
                 <div className="survey-step4-actions">
                   <button

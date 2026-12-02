@@ -119,7 +119,7 @@ export interface AuthProvidersStatus {
   telegramBotId: string | null;
 }
 
-export const DEFAULT_TELEGRAM_BOT_USERNAME = 'alifbo_uz_robot';
+export const DEFAULT_TELEGRAM_BOT_USERNAME = 'zukkokidsuz_bot';
 export const ACCOUNT_PUBLIC_ID_REGEX = /^\d{8}$/;
 
 /** Generate a random 8-digit numeric public ID (no leading zero). */

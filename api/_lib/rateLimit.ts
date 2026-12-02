@@ -58,7 +58,18 @@ export function isAllowedAppOrigin(
   if (reqOrigin) allowedOrigins.add(reqOrigin);
 
   const publicUrl = tryExtractOrigin(process.env.PUBLIC_APP_URL?.trim() || null);
-  if (publicUrl) allowedOrigins.add(publicUrl);
+  if (publicUrl) {
+    allowedOrigins.add(publicUrl);
+    try {
+      const parsed = new URL(publicUrl);
+      const siblingHost = parsed.hostname.startsWith('www.')
+        ? parsed.hostname.slice(4)
+        : `www.${parsed.hostname}`;
+      allowedOrigins.add(`${parsed.protocol}//${siblingHost}${parsed.port ? `:${parsed.port}` : ''}`);
+    } catch {
+      // Ignore malformed PUBLIC_APP_URL sibling derivation
+    }
+  }
 
   if (!process.env.VERCEL) {
     allowedOrigins.add('http://localhost:5173');
@@ -181,7 +192,7 @@ async function sendBudgetAdminAlert(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: adminChatId,
-        text: `⚠️ ALIFBO XARAJAT OGOHLANTIRUVI: Bugungi (${todayUz}) ${service.toUpperCase()} so‘rovlari 80% chegaradan oshdi (${count}/${dailyCap}).`,
+        text: `⚠️ ZUKKO KIDS XARAJAT OGOHLANTIRUVI: Bugungi (${todayUz}) ${service.toUpperCase()} so‘rovlari 80% chegaradan oshdi (${count}/${dailyCap}).`,
         disable_web_page_preview: true,
       }),
       signal: AbortSignal.timeout(4000),

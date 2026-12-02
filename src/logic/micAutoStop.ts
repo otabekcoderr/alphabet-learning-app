@@ -24,6 +24,16 @@ export type MicAutoStopConfig = {
   readonly noiseMultiplier: number;
 };
 
+export const WORD_FRIENDLY_MIC_CONFIG: MicAutoStopConfig = {
+  calibrationMs: 240,
+  silenceAfterSpeechMs: 1200,
+  noSpeechTimeoutMs: 5500,
+  maxDurationMs: 8000,
+  minSpeechThreshold: 0.01,
+  maxSpeechThreshold: 0.22,
+  noiseMultiplier: 2.8,
+};
+
 /**
  * Extended silence patience for 1st-grade children spelling out syllables
  * aloud (e.g., "k... i... ki... t... o... b... tob... kitob").
@@ -78,6 +88,8 @@ export function createMicAutoStopState(config: MicAutoStopConfig = MIC_AUTO_STOP
   };
 }
 
+const EARLY_SPEECH_BREAKTHROUGH_RMS = 0.045;
+
 export function stepMicAutoStop(
   state: MicAutoStopState,
   frameRms: number,
@@ -89,6 +101,18 @@ export function stepMicAutoStop(
   }
 
   if (elapsedMs < config.calibrationMs) {
+    // If child starts speaking immediately upon tap, do NOT poison noise calibration!
+    if (frameRms >= EARLY_SPEECH_BREAKTHROUGH_RMS) {
+      return {
+        state: {
+          ...state,
+          speechStarted: true,
+          firstSpeechMs: state.firstSpeechMs ?? elapsedMs,
+          lastSpeechMs: elapsedMs,
+        },
+        action: 'continue',
+      };
+    }
     const noiseSum = state.noiseSum + frameRms;
     const noiseCount = state.noiseCount + 1;
     const noiseMean = noiseSum / noiseCount;
@@ -107,7 +131,11 @@ export function stepMicAutoStop(
     };
   }
 
-  if (frameRms >= state.speechThreshold) {
+  const activeThreshold = state.speechStarted
+    ? Math.min(state.speechThreshold, 0.085)
+    : state.speechThreshold;
+
+  if (frameRms >= activeThreshold) {
     return {
       state: {
         ...state,

@@ -169,6 +169,24 @@ export function buildSurveyDataFromStrategic(
   };
 }
 
+/**
+ * Create default World 1 survey data for instant 1-tap Guest starts so new visitors
+ * land straight on ChildHome without a mandatory 4-step survey wall.
+ */
+export function createGuestInstantSurveyData(
+  nowIso: string = new Date().toISOString(),
+  existing?: SurveyData | null,
+): SurveyData {
+  if (existing) return existing;
+  return buildSurveyDataFromStrategic({
+    completedAt: nowIso,
+    childStage: 'knows_letters_not_words',
+    previousAttempt: 'not_started_seriously',
+    biggestDifficulty: 'cannot_blend_letters',
+    contact: '',
+  });
+}
+
 function getStorageSafe(): Storage | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {

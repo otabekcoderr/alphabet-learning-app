@@ -47,7 +47,7 @@ function createMockLocalStorage(): Storage {
   };
 }
 
-describe('Alifbo 2.3 Phase 1 — Guest Trial ID, CRDT Merge, Notifications & @alifbo_uz_robot Reminders', () => {
+describe('ZukkoKids (Alifbo 2.3 Phase 1) — Guest Trial ID, CRDT Merge, Notifications & @zukkokidsuz_bot Reminders', () => {
   const originalEnv = {
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
     TELEGRAM_ADMIN_CHAT_ID: process.env.TELEGRAM_ADMIN_CHAT_ID,
@@ -361,7 +361,7 @@ describe('Alifbo 2.3 Phase 1 — Guest Trial ID, CRDT Merge, Notifications & @al
         reminderEnabled: true,
         reminderHour: 19,
         botBlocked: false,
-        botUsername: 'alifbo_uz_robot',
+        botUsername: 'zukkokidsuz_bot',
       },
     });
     expect(googleNotifs.map((n) => n.kind)).not.toContain('guest_save_warning');
@@ -385,7 +385,7 @@ describe('Alifbo 2.3 Phase 1 — Guest Trial ID, CRDT Merge, Notifications & @al
 
     process.env.CRON_SECRET = 'super_secret_cron_token_2026';
     const unauthorizedSetup = await telegramWebhookGet(
-      new Request('https://alifbo-eight.vercel.app/api/telegram-webhook'),
+      new Request('https://www.zukkokids.uz/api/telegram-webhook'),
     );
     expect(unauthorizedSetup.status).toBe(401);
   });
@@ -397,7 +397,7 @@ describe('Alifbo 2.3 Phase 1 — Guest Trial ID, CRDT Merge, Notifications & @al
     delete process.env.DATABASE_URL;
 
     const badCron = await notificationsGet(
-      new Request('https://alifbo-eight.vercel.app/api/notifications?action=cron-daily-reminder', {
+      new Request('https://www.zukkokids.uz/api/notifications?action=cron-daily-reminder', {
         headers: { Authorization: 'Bearer wrong_secret' },
       }),
     );
@@ -412,12 +412,12 @@ describe('Alifbo 2.3 Phase 1 — Guest Trial ID, CRDT Merge, Notifications & @al
     vi.stubGlobal('fetch', fetchStub);
 
     const adminAlertRes = await notificationsPost(
-      new Request('https://alifbo-eight.vercel.app/api/notifications?action=admin-alert', {
+      new Request('https://www.zukkokids.uz/api/notifications?action=admin-alert', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           category: 'onboarding',
-          text: 'ALIFBO — Test onboarding xabari',
+          text: 'ZukkoKids (Alifbo) — Test onboarding xabari',
         }),
       }),
     );

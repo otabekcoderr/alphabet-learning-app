@@ -4,7 +4,7 @@ import {
   deriveTelegramWebhookSecret,
   ensureTelegramWebhookRegistered,
   resolvePublicAppOrigin,
-  sanitizeBotUsername,
+  resolveTelegramBotUsernameAsync,
 } from './_lib/telegramBot.js';
 
 export { handleTelegramWebhook as POST } from './_lib/telegramWebhookHandler.js';
@@ -46,9 +46,7 @@ export async function GET(request: Request): Promise<Response> {
     return jsonResponse({ ok: false, errorUz: 'Ruxsat etilmagan so‘rov.' }, 401);
   }
 
-  const botUsername = sanitizeBotUsername(
-    process.env.TELEGRAM_BOT_USERNAME || process.env.VITE_TELEGRAM_BOT_USERNAME,
-  );
+  const botUsername = await resolveTelegramBotUsernameAsync(botToken);
   const appOrigin = resolvePublicAppOrigin(request);
   const res = await ensureTelegramWebhookRegistered(botToken, appOrigin, true);
 

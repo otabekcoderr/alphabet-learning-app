@@ -928,6 +928,19 @@ export function validateWordPoolInvariants(pool: WordPoolItem[]): {
       }
     }
 
+    for (const distPart of item.distractorParts) {
+      for (const g of tokenizeGraphemes(distPart)) {
+        if (!allowed.has(g)) {
+          violations.push({
+            id: item.id,
+            worldId: item.worldId,
+            text: item.text,
+            reason: `Stage Gate distractor violation in World ${item.worldId}: unexpected grapheme "${g}" in "${distPart}"`,
+          });
+        }
+      }
+    }
+
     if (item.parts.length < 2) {
       violations.push({
         id: item.id,

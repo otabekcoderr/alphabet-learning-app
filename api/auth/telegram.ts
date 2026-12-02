@@ -30,7 +30,7 @@ import {
   hashTelegramAuthCode,
   hashTelegramLoginToken,
   resolvePublicAppOrigin,
-  resolveTelegramBotUsername,
+  resolveTelegramBotUsernameAsync,
   TELEGRAM_LOGIN_TOKEN_TTL_SEC,
   verifyTelegramLoginToken,
   verifyTelegramWebAppInitData,
@@ -220,7 +220,7 @@ async function handleTelegramStart(request: Request): Promise<Response> {
   try {
     const loginToken = createTelegramLoginToken(botToken);
     const tokenHash = hashTelegramLoginToken(loginToken, botToken);
-    const botUsername = resolveTelegramBotUsername();
+    const botUsername = await resolveTelegramBotUsernameAsync(botToken);
 
     const { expiresAt, backend } = await createPendingTelegramLoginSession({
       tokenHash,

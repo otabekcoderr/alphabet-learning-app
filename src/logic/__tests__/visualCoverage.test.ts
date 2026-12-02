@@ -11,6 +11,7 @@ import { getOfflineFallbackEmojiChoices } from '../wordPoolEngine';
 interface NodeFsSubset {
   existsSync(path: URL): boolean;
   statSync(path: URL): { size: number };
+  readFileSync(path: URL): Uint8Array;
   readFileSync(path: URL, encoding: 'utf8'): string;
 }
 
@@ -34,8 +35,29 @@ function assertValidSvgAsset(fs: NodeFsSubset, publicPath: string, contextLabel:
   return content;
 }
 
+function assertValidWebpAsset(fs: NodeFsSubset, publicPath: string, contextLabel: string): void {
+  expect(publicPath.endsWith('.webp'), `${contextLabel}: expected .webp, got ${publicPath}`).toBe(true);
+  const rel = publicPath.replace(/^\//, '');
+  const fileUrl = new URL(rel, PUBLIC_DIR_URL);
+  expect(fs.existsSync(fileUrl), `${contextLabel}: missing WebP file ${rel}`).toBe(true);
+  expect(fs.statSync(fileUrl).size, `${contextLabel}: empty WebP file ${rel}`).toBeGreaterThan(1000);
+  const bytes = fs.readFileSync(fileUrl);
+  const riff = String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0, bytes[2] ?? 0, bytes[3] ?? 0);
+  const webp = String.fromCharCode(bytes[8] ?? 0, bytes[9] ?? 0, bytes[10] ?? 0, bytes[11] ?? 0);
+  expect(riff, `${contextLabel}: invalid RIFF header in ${rel}`).toBe('RIFF');
+  expect(webp, `${contextLabel}: invalid WEBP signature in ${rel}`).toBe('WEBP');
+}
+
+function assertValidVisualAsset(fs: NodeFsSubset, publicPath: string, contextLabel: string): void {
+  if (publicPath.endsWith('.webp')) {
+    assertValidWebpAsset(fs, publicPath, contextLabel);
+    return;
+  }
+  assertValidSvgAsset(fs, publicPath, contextLabel);
+}
+
 describe('Complete Visual Asset Coverage (138 words, distractors, 8 avatars, Aâ€”ANOR, WebP sprites)', () => {
-  it('ensures every one of the 138 words, distractors, and 4 offline exam cards has an explicit, unique, valid SVG file', async () => {
+  it('ensures every one of the 138 words (WebP), distractors (WebP/SVG), and 4 offline exam cards has an explicit, unique, valid file', async () => {
     const fs = await getNodeFs();
     expect(DYNAMIC_WORD_POOL).toHaveLength(138);
 
@@ -45,7 +67,7 @@ describe('Complete Visual Asset Coverage (138 words, distractors, 8 avatars, Aâ€
         `Missing explicit visual mapping for word "${item.id}" (${item.emoji})`,
       ).toBe(true);
       const mainSrc = resolveVisualSrc({ emoji: item.emoji, wordId: item.id });
-      assertValidSvgAsset(fs, mainSrc, `word:${item.id}`);
+      assertValidWebpAsset(fs, mainSrc, `word:${item.id}`);
 
       for (const distEmoji of item.distractorEmojis) {
         expect(
@@ -53,7 +75,7 @@ describe('Complete Visual Asset Coverage (138 words, distractors, 8 avatars, Aâ€
           `Missing explicit visual mapping for distractor ${distEmoji} on word "${item.id}"`,
         ).toBe(true);
         const distSrc = resolveVisualSrc({ emoji: distEmoji });
-        assertValidSvgAsset(fs, distSrc, `word:${item.id}:dist:${distEmoji}`);
+        assertValidVisualAsset(fs, distSrc, `word:${item.id}:dist:${distEmoji}`);
       }
 
       const offline4 = getOfflineFallbackEmojiChoices(item, DYNAMIC_WORD_POOL);
@@ -65,7 +87,11 @@ describe('Complete Visual Asset Coverage (138 words, distractors, 8 avatars, Aâ€
           `Offline 4 choice ${emoji} for "${item.id}" lacks explicit mapping`,
         ).toBe(true);
         const src = resolveVisualSrc({ emoji, wordId: isCorrect ? item.id : undefined });
-        assertValidSvgAsset(fs, src, `offline4:${item.id}:${emoji}`);
+        if (isCorrect) {
+          assertValidWebpAsset(fs, src, `offline4:${item.id}:${emoji}`);
+        } else {
+          assertValidVisualAsset(fs, src, `offline4:${item.id}:${emoji}`);
+        }
         return src;
       });
       expect(
@@ -87,25 +113,20 @@ describe('Complete Visual Asset Coverage (138 words, distractors, 8 avatars, Aâ€
         `Missing explicit mapping for avatar ${av.id} (${av.emoji})`,
       ).toBe(true);
       const src = resolveVisualSrc({ emoji: av.emoji });
-      assertValidSvgAsset(fs, src, `avatar:${av.id}`);
+      assertValidVisualAsset(fs, src, `avatar:${av.id}`);
     }
 
     const letterA = ALIFBE_LETTERS_29.find((entry) => entry.letter === 'A')!;
     expect(letterA.exampleWord).toBe('ANOR');
     const anorSrc = resolveVisualSrc({ emoji: letterA.exampleEmoji, letter: letterA.letter });
-    expect(anorSrc).toBe('/images/words/anor.svg');
-    const anorSvg = assertValidSvgAsset(fs, anorSrc, 'alphabet:A:ANOR');
-    expect(anorSvg).toContain('#E11D48');
-    expect(anorSvg).toContain('width="128"');
-    expect(anorSvg).toContain('height="128"');
+    expect(anorSrc).toBe('/images/words/anor.webp');
+    assertValidWebpAsset(fs, anorSrc, 'alphabet:A:ANOR');
     expect(
       resolveVisualRenderSrc({ emoji: letterA.exampleEmoji, letter: letterA.letter }),
-    ).toBe('/images/words/anor.svg');
-    expect(resolveVisualRenderSrc({ emoji: 'ðŸ¥–', wordId: 'non' })).toBe('/images/words/non.svg');
+    ).toBe('/images/words/anor.webp');
+    expect(resolveVisualRenderSrc({ emoji: 'ðŸ¥–', wordId: 'non' })).toBe('/images/words/non.webp');
 
-    const nonSvg = assertValidSvgAsset(fs, '/images/words/non.svg', 'word:non');
-    expect(nonSvg).toContain('width="128"');
-    expect(nonSvg).toContain('height="128"');
+    assertValidWebpAsset(fs, '/images/words/non.webp', 'word:non');
 
     const onaItem = DYNAMIC_WORD_POOL.find((w) => w.id === 'ona')!;
     const ona4 = getOfflineFallbackEmojiChoices(onaItem, DYNAMIC_WORD_POOL);

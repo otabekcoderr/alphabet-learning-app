@@ -1627,12 +1627,12 @@ h4,
   background: #FFFFFF;
   border: 2px solid var(--border-warm);
   border-radius: 30px;
-  padding: clamp(0.95rem, 2.2dvh, 1.55rem) clamp(1rem, 1.8vw, 1.35rem);
+  padding: clamp(0.7rem, 1.5dvh, 1.2rem) clamp(0.9rem, 1.6vw, 1.25rem);
   box-shadow: 0 16px 36px rgba(19, 78, 74, 0.08);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(0.5rem, 1.3dvh, 0.85rem);
+  gap: clamp(0.35rem, 0.9dvh, 0.7rem);
   text-align: center;
 }
 
@@ -1653,7 +1653,7 @@ h4,
 }
 
 .home-mascot-avatar-col .animated-char-figure {
-  width: clamp(6rem, 16.5dvh, 10rem);
+  width: clamp(5.25rem, 13.5dvh, 8.75rem);
 }
 
 .home-mascot-info-col {
@@ -1777,7 +1777,7 @@ h4,
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: clamp(0.1rem, 0.7dvh, 0.5rem);
+  gap: clamp(0.05rem, 0.35dvh, 0.3rem);
 }
 
 .adventure-row-pair {
@@ -1791,31 +1791,35 @@ h4,
 .adventure-row-center {
   display: flex;
   justify-content: center;
-  margin: clamp(-0.9rem, -1.3dvh, -0.35rem) 0;
+  margin: clamp(-1.1rem, -1.7dvh, -0.45rem) 0;
 }
 
 .island-node {
   border: none;
   background: transparent;
-  padding: clamp(0.15rem, 0.45dvh, 0.35rem) 0.5rem;
+  padding: clamp(0.05rem, 0.25dvh, 0.2rem) 0.45rem;
   min-width: clamp(9.5rem, 13vw, 11.25rem);
   max-width: clamp(11rem, 15.5vw, 13rem);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: clamp(0.1rem, 0.25dvh, 0.2rem);
+  gap: clamp(0.05rem, 0.15dvh, 0.15rem);
 }
 
 .island-art-wrap {
   position: relative;
-  width: clamp(6.5rem, min(13.5vw, 17dvh), 10.25rem);
+  width: clamp(5.25rem, min(11.5vw, 13dvh), 8rem);
   aspect-ratio: 168 / 118;
   height: auto;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: filter 0.2s ease;
+}
+
+.island-art-wrap.island-art-forest {
+  width: clamp(4.5rem, min(9.5vw, 10.5dvh), 6.5rem);
 }
 
 .island-node-active .island-art-wrap {
@@ -1825,6 +1829,10 @@ h4,
 .world-island-svg {
   width: 100%;
   height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
 }
 
 .island-number-badge {
@@ -1832,6 +1840,7 @@ h4,
   bottom: 4px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 2;
   width: clamp(1.65rem, 3.6dvh, 2.1rem);
   height: clamp(1.65rem, 3.6dvh, 2.1rem);
   border-radius: 999px;
@@ -4107,10 +4116,13 @@ h4,
 
 .parent-verify-word {
   font-family: var(--font-display);
-  font-size: 40px;
+  font-size: clamp(24px, 6.8vw, 40px);
   font-weight: 700;
   color: var(--text-brown);
-  letter-spacing: 2px;
+  letter-spacing: clamp(0.5px, 0.35vw, 2px);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .parent-verify-actions {
@@ -4299,7 +4311,7 @@ h4,
 
 .week-streak-strip {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -6799,14 +6811,14 @@ h4,
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: clamp(0.15rem, 0.5dvh, 0.4rem);
 }
 
 .syllable-forest-dock {
   width: 100%;
   display: flex;
   justify-content: center;
-  padding-top: 2px;
+  padding-top: 0;
 }
 
 .island-node-coming-soon {
@@ -6814,7 +6826,7 @@ h4,
   flex: 0 1 260px;
   max-width: 260px;
   border-radius: 20px;
-  padding: 8px 16px;
+  padding: clamp(0.25rem, 0.55dvh, 0.45rem) 14px;
   background: rgba(236, 253, 245, 0.85);
   border: 2px dashed #34D399;
 }
@@ -6828,6 +6840,7 @@ h4,
   bottom: 2px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -6888,4 +6901,189 @@ h4,
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* ==========================================================================
+   Pre-Launch Audit — Beta Badge, Mashq tarixi, Skip Dua & 360px-390px Mobile Polish
+   ========================================================================== */
+.welcome-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.beta-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #FFFBEB;
+  border: 1.5px solid #FCD34D;
+  color: #92400E;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.beta-pill-header {
+  font-size: 10.5px;
+  padding: 2px 7px;
+}
+
+.welcome-instant-note {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--emerald-dark);
+}
+
+.welcome-beta-footer,
+.app-beta-footer {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: auto auto 0;
+  padding-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #64748B;
+}
+
+.app-beta-footer {
+  margin-top: 8px;
+  padding-bottom: 4px;
+}
+
+.beta-feedback-link {
+  border: 1.5px solid #DDD3C2;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--text-teal);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  min-height: 30px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.beta-feedback-link:hover {
+  border-color: var(--emerald);
+  background: #ECFDF5;
+}
+
+.parent-history-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.parent-history-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+}
+
+.parent-history-stat {
+  background: #FAF9F5;
+  border: 1.5px solid #EDE6D9;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.parent-history-stat .muted-text {
+  font-size: 12px;
+}
+
+.parent-history-stat strong {
+  font-family: var(--font-display);
+  font-size: 17px;
+  color: var(--text-teal);
+  overflow-wrap: anywhere;
+}
+
+.parent-history-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.bismillah-actions,
+.alhamdulillah-controls {
+  flex-wrap: wrap;
+}
+
+.alhamdulillah-skip-btn {
+  min-height: 44px;
+}
+
+@media (max-width: 480px) {
+  .parent-card {
+    padding: 16px 14px;
+  }
+
+  .parent-verify-hero-card {
+    padding: 18px 14px;
+  }
+
+  .week-streak-strip {
+    gap: 4px;
+  }
+
+  .week-day-pill {
+    padding: 6px 2px;
+    min-width: 0;
+    border-radius: 10px;
+  }
+
+  .week-day-label {
+    font-size: 10px;
+  }
+
+  .week-day-circle {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+
+  .parent-verify-actions,
+  .verify-action-row,
+  .backup-actions-row,
+  .parent-account-actions-row {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .parent-verify-actions > button,
+  .verify-action-row > button,
+  .backup-actions-row > button,
+  .backup-actions-row > label,
+  .parent-account-actions-row > button {
+    width: 100%;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    justify-content: center;
+  }
+
+  .beta-pill-header {
+    display: none;
+  }
 }

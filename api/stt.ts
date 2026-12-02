@@ -153,7 +153,7 @@ export async function POST(request: Request): Promise<Response> {
     .split('|')
     .map((part) => part.trim().slice(0, MAX_EXPECTED_LENGTH))
     .filter(Boolean)
-    .slice(0, 12);
+    .slice(0, 48);
 
   const wavInfo = analyzeWavSilence(audioBuf);
   if (wavInfo.isWav && wavInfo.origMs > MAX_STT_DURATION_MS) {

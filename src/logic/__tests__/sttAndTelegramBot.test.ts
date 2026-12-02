@@ -33,6 +33,7 @@ import {
   generateSixDigitCode,
   hashTelegramAuthCode,
   isPublicHttpsOrigin,
+  resolveTelegramBotUsernameAsync,
   verifyTelegramLoginToken,
 } from '../../../api/_lib/telegramBot';
 import {
@@ -75,6 +76,7 @@ describe('Cloud STT, Server Public IDs, and Telegram Bot Auth helpers', () => {
   const originalEnv = {
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
     TELEGRAM_BOT_USERNAME: process.env.TELEGRAM_BOT_USERNAME,
+    VITE_TELEGRAM_BOT_USERNAME: process.env.VITE_TELEGRAM_BOT_USERNAME,
     TELEGRAM_WEBHOOK_SECRET: process.env.TELEGRAM_WEBHOOK_SECRET,
     DATABASE_URL: process.env.DATABASE_URL,
     VERCEL: process.env.VERCEL,
@@ -183,7 +185,7 @@ describe('Cloud STT, Server Public IDs, and Telegram Bot Auth helpers', () => {
   it('runs end-to-end Telegram Bot Deep-Link start -> webhook approval -> status polling -> replay protection', async () => {
     const botToken = '9100660571:sample_bot_token';
     process.env.TELEGRAM_BOT_TOKEN = botToken;
-    process.env.TELEGRAM_BOT_USERNAME = 'alifbo_uz_robot';
+    process.env.TELEGRAM_BOT_USERNAME = 'zukkokidsuz_bot';
     process.env.SESSION_SECRET = 'test_alifbo_session_secret';
     delete process.env.TELEGRAM_WEBHOOK_SECRET;
     delete process.env.DATABASE_URL;
@@ -220,9 +222,9 @@ describe('Cloud STT, Server Public IDs, and Telegram Bot Auth helpers', () => {
       botUsername: string;
     };
     expect(startJson.ok).toBe(true);
-    expect(startJson.botUsername).toBe('alifbo_uz_robot');
+    expect(startJson.botUsername).toBe('zukkokidsuz_bot');
     expect(startJson.deepLink).toBe(
-      `https://t.me/alifbo_uz_robot?start=auth_${encodeURIComponent(startJson.token)}`,
+      `https://t.me/zukkokidsuz_bot?start=auth_${encodeURIComponent(startJson.token)}`,
     );
 
     // 2. Status before user taps Start in Telegram -> pending
@@ -335,14 +337,47 @@ describe('Cloud STT, Server Public IDs, and Telegram Bot Auth helpers', () => {
     const secret = deriveTelegramWebhookSecret('9100660571:sample_bot_token');
     expect(secret).toMatch(/^[A-Za-z0-9_-]{1,256}$/);
 
-    expect(isPublicHttpsOrigin('https://alifbo-eight.vercel.app')).toBe(true);
+    expect(isPublicHttpsOrigin('https://www.zukkokids.uz')).toBe(true);
+    expect(isPublicHttpsOrigin('https://zukkokids.uz')).toBe(true);
     expect(isPublicHttpsOrigin('http://localhost:5173')).toBe(false);
     expect(isPublicHttpsOrigin('https://127.0.0.1:8765')).toBe(false);
   });
 
+  it('resolves Telegram bot username dynamically via getMe when env is unset and falls back safely', async () => {
+    delete process.env.TELEGRAM_BOT_USERNAME;
+    delete process.env.VITE_TELEGRAM_BOT_USERNAME;
+
+    const getMeFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, result: { username: 'zukkokidsuz_bot' } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', getMeFetch);
+
+    const dynamicUsername = await resolveTelegramBotUsernameAsync('9100660571:dynamic_token_a');
+    expect(dynamicUsername).toBe('zukkokidsuz_bot');
+    expect(getMeFetch).toHaveBeenCalledTimes(1);
+
+    // Cached for same bot token
+    const cachedUsername = await resolveTelegramBotUsernameAsync('9100660571:dynamic_token_a');
+    expect(cachedUsername).toBe('zukkokidsuz_bot');
+    expect(getMeFetch).toHaveBeenCalledTimes(1);
+
+    // Network failure falls back to default username
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('network error');
+      }),
+    );
+    const fallbackUsername = await resolveTelegramBotUsernameAsync('9100660571:dynamic_token_b');
+    expect(fallbackUsername).toBe('zukkokidsuz_bot');
+  });
+
   it('routes consolidated telegram, session, and webhook handlers properly', async () => {
     process.env.TELEGRAM_BOT_TOKEN = '9100660571:sample_bot_token';
-    process.env.TELEGRAM_BOT_USERNAME = 'alifbo_uz_robot';
+    process.env.TELEGRAM_BOT_USERNAME = 'zukkokidsuz_bot';
     delete process.env.DATABASE_URL;
     delete process.env.VERCEL;
 
@@ -385,7 +420,7 @@ describe('Cloud STT, Server Public IDs, and Telegram Bot Auth helpers', () => {
     expect(providersJson.ok).toBe(true);
     expect(providersJson.dbConfigured).toBe(false);
     expect(providersJson.telegram).toBe(true);
-    expect(providersJson.telegramBotUsername).toBe('alifbo_uz_robot');
+    expect(providersJson.telegramBotUsername).toBe('zukkokidsuz_bot');
 
     const meDefaultRes = await authSessionGet(
       new Request('http://localhost:5173/api/auth/session'),

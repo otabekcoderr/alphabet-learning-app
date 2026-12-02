@@ -19,7 +19,7 @@ import {
   hashTelegramLoginToken,
   isPublicHttpsOrigin,
   resolvePublicAppOrigin,
-  resolveTelegramBotUsername,
+  resolveTelegramBotUsernameAsync,
   sendTelegramMessageDetailed,
   TELEGRAM_LOGIN_TOKEN_TTL_SEC,
   type TelegramInlineButton,
@@ -142,6 +142,9 @@ async function handleList(request: Request): Promise<Response> {
       LIMIT 20
     `) as ParentNotificationRow[];
 
+    const botUsername = await resolveTelegramBotUsernameAsync(
+      process.env.TELEGRAM_BOT_TOKEN?.trim() || '',
+    );
     const telegramLinked = Boolean(user.telegram_chat_id || user.telegram_id);
     return jsonResponse({
       ok: true,
@@ -166,7 +169,7 @@ async function handleList(request: Request): Promise<Response> {
         reminderEnabled: Boolean(user.tg_reminder_enabled),
         reminderHour: Number.isFinite(user.tg_reminder_hour) ? user.tg_reminder_hour : 19,
         botBlocked: Boolean(user.tg_bot_blocked),
-        botUsername: resolveTelegramBotUsername(),
+        botUsername,
       },
     });
   } catch (err) {
@@ -258,6 +261,9 @@ async function handleSettings(request: Request): Promise<Response> {
       }
     }
 
+    const botUsername = await resolveTelegramBotUsernameAsync(
+      process.env.TELEGRAM_BOT_TOKEN?.trim() || '',
+    );
     return jsonResponse({
       ok: true,
       settings: {
@@ -266,7 +272,7 @@ async function handleSettings(request: Request): Promise<Response> {
         reminderEnabled: Boolean(user.tg_reminder_enabled),
         reminderHour: Number.isFinite(user.tg_reminder_hour) ? user.tg_reminder_hour : 19,
         botBlocked: Boolean(user.tg_bot_blocked),
-        botUsername: resolveTelegramBotUsername(),
+        botUsername,
       },
     });
   } catch (err) {
@@ -338,7 +344,7 @@ async function handleTelegramLink(request: Request): Promise<Response> {
   try {
     const linkToken = createTelegramLoginToken(botToken);
     const tokenHash = hashTelegramLoginToken(linkToken, botToken);
-    const botUsername = resolveTelegramBotUsername();
+    const botUsername = await resolveTelegramBotUsernameAsync(botToken);
 
     const { expiresAt } = await createPendingTelegramLinkSession({
       tokenHash,

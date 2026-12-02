@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { DEFAULT_TELEGRAM_BOT_USERNAME } from '../logic/auth';
 import {
   createTelegramLinkDeepLinkApi,
   fetchNotificationsData,
@@ -22,7 +23,7 @@ interface TelegramReminderCardProps {
 }
 
 /**
- * Reusable card for managing @alifbo_uz_robot daily practice reminders
+ * Reusable card for managing @zukkokidsuz_bot daily practice reminders
  * and linking Google/Password accounts to the Telegram bot.
  */
 export function TelegramReminderCard({
@@ -39,7 +40,7 @@ export function TelegramReminderCard({
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const pollBusyRef = useRef(false);
 
-  const botUsername = settings?.botUsername || 'alifbo_uz_robot';
+  const botUsername = settings?.botUsername || DEFAULT_TELEGRAM_BOT_USERNAME;
 
   useEffect(() => {
     if (!waitingLink || isGuest) return;

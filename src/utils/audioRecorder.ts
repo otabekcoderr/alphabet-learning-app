@@ -21,6 +21,7 @@ let activeAudio: HTMLAudioElement | null = null;
 let activeAbortController: AbortController | null = null;
 let activeCancelCallback: (() => void) | null = null;
 let playbackGeneration = 0;
+let lastAudioStopPerfMs = 0;
 let playedSessionEntryKey: InstructionAudioKey | null = null;
 let activeEntryAttemptKey: InstructionAudioKey | null = null;
 let pendingGestureClip: {
@@ -196,10 +197,14 @@ export function sanitizeSpeechTextForTts(text: string): string {
 }
 
 export function stopActiveAudio(): void {
+  const hadActiveAudio = Boolean(activeAudio || activeCancelCallback);
   playbackGeneration += 1;
   pendingGestureClip = null;
   const cancelPending = activeCancelCallback;
   activeCancelCallback = null;
+  if (hadActiveAudio && typeof performance !== 'undefined') {
+    lastAudioStopPerfMs = performance.now();
+  }
   try {
     if (cancelPending) {
       cancelPending();
@@ -1021,6 +1026,65 @@ export function normalizeAudioPeak(
   return out;
 }
 
+/**
+ * Prepare 16 kHz mic samples for FastConformer STT:
+ * 1) Strip DC offset so cheap phone microphones do not skew RMS/features
+ * 2) Compute 99.2th-percentile amplitude (ignoring initial 20 ms turn-on pop)
+ *    so a single transient click never blocks gain boost for quiet child voices
+ * 3) Boost up to 8x with soft-clipping headroom
+ */
+export function prepareRecordedSamplesForStt(
+  samples: Float32Array,
+  targetPeak = 0.78,
+  maxGain = 8.0,
+): Float32Array {
+  if (samples.length === 0) return samples;
+
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sum += samples[i] ?? 0;
+  }
+  const dcMean = sum / samples.length;
+  const centered = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    centered[i] = (samples[i] ?? 0) - dcMean;
+  }
+
+  // Skip the first ~20ms (320 samples at 16kHz) when estimating speech level
+  const skipHead = centered.length > 640 ? Math.min(320, Math.floor(centered.length * 0.05)) : 0;
+  const span = centered.length - skipHead;
+  const step = Math.max(1, Math.floor(span / 4096));
+  const mags: number[] = [];
+  for (let i = skipHead; i < centered.length; i += step) {
+    mags.push(Math.abs(centered[i] ?? 0));
+  }
+  if (mags.length === 0) return centered;
+
+  mags.sort((a, b) => a - b);
+  const pIdx = Math.min(mags.length - 1, Math.floor(mags.length * 0.992));
+  const refPeak = mags[pIdx] ?? 0;
+
+  if (refPeak < 0.005 || refPeak >= targetPeak) {
+    return centered;
+  }
+
+  const gain = Math.min(maxGain, targetPeak / refPeak);
+  if (gain <= 1.05) {
+    return centered;
+  }
+
+  const out = new Float32Array(centered.length);
+  for (let i = 0; i < centered.length; i++) {
+    const scaled = (centered[i] ?? 0) * gain;
+    if (scaled > 0.92 || scaled < -0.92) {
+      out[i] = Math.tanh(scaled);
+    } else {
+      out[i] = scaled;
+    }
+  }
+  return out;
+}
+
 export function encodeWav16k(samples: Float32Array): Blob {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
@@ -1148,6 +1212,7 @@ export interface MicRecordingResult {
   firstSpeechMs: number | null;
   lastSpeechMs: number | null;
   recordingStartWallMs: number;
+  maxRms: number;
 }
 
 export interface MicSession {
@@ -1155,17 +1220,102 @@ export interface MicSession {
   cancel: () => void;
 }
 
-export async function startMicRecording(
-  onLevel: (rms: number) => void,
-  onAutoStop?: (reason: Exclude<MicAutoStopAction, 'continue'>, result: MicRecordingResult) => void,
-  micConfig: MicAutoStopConfig = MIC_AUTO_STOP_CONFIG,
-  onSpeechStart?: (wallTimeMs: number) => void,
-): Promise<MicSession> {
-  stopActiveAudio();
+export interface StartMicRecordingOptions {
+  keepWarm?: boolean;
+}
 
+interface PreRollChunk {
+  samples: Float32Array;
+  capturedAtPerfMs: number;
+}
+
+interface WarmMicGraph {
+  stream: MediaStream;
+  ctx: AudioContext;
+  source: MediaStreamAudioSourceNode;
+  silentGain: GainNode;
+  captureNode: AudioWorkletNode | ScriptProcessorNode;
+  detach: () => void;
+  preRoll: PreRollChunk[];
+  activeSink: ((samples: Float32Array) => void) | null;
+  idleTimer: number | null;
+}
+
+const PRE_ROLL_WINDOW_MS = 240;
+const WARM_MIC_IDLE_RELEASE_MS = 90_000;
+const TTS_ECHO_GUARD_MS = 80;
+
+let warmMicGraph: WarmMicGraph | null = null;
+let warmMicSetupPromise: Promise<WarmMicGraph | null> | null = null;
+let warmMicLifecycleBound = false;
+
+function ensureWarmMicLifecycleHandlers(): void {
+  if (warmMicLifecycleBound) return;
+  warmMicLifecycleBound = true;
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        releaseWarmMicStream();
+      }
+    });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => {
+      releaseWarmMicStream();
+    });
+  }
+}
+
+function isWarmGraphHealthy(graph: WarmMicGraph | null): graph is WarmMicGraph {
+  if (!graph) return false;
+  if (graph.ctx.state === 'closed') return false;
+  const tracks = typeof graph.stream.getTracks === 'function' ? graph.stream.getTracks() : [];
+  if (tracks.length === 0) return true;
+  return tracks.every((t) => !t.readyState || t.readyState === 'live');
+}
+
+export function releaseWarmMicStream(): void {
+  const graph = warmMicGraph;
+  warmMicGraph = null;
+  if (!graph) return;
+  if (graph.idleTimer !== null && typeof window !== 'undefined' && typeof window.clearTimeout === 'function') {
+    window.clearTimeout(graph.idleTimer);
+    graph.idleTimer = null;
+  }
+  graph.activeSink = null;
+  graph.preRoll.length = 0;
+  try {
+    graph.detach();
+    graph.captureNode.disconnect();
+    graph.silentGain.disconnect();
+    graph.source.disconnect();
+    graph.stream.getTracks().forEach((t) => t.stop());
+    void graph.ctx.close();
+  } catch {
+    // Ignore cleanup errors on warm mic release
+  }
+}
+
+function scheduleWarmMicIdleRelease(graph: WarmMicGraph): void {
+  if (graph.idleTimer !== null && typeof window !== 'undefined' && typeof window.clearTimeout === 'function') {
+    window.clearTimeout(graph.idleTimer);
+    graph.idleTimer = null;
+  }
+  if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+    graph.idleTimer = window.setTimeout(() => {
+      if (warmMicGraph === graph && !graph.activeSink) {
+        releaseWarmMicStream();
+      }
+    }, WARM_MIC_IDLE_RELEASE_MS);
+  }
+}
+
+async function createWarmMicGraph(): Promise<WarmMicGraph> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("Brauzerda mikrofon ruxsati qo'llab-quvvatlanmaydi.");
   }
+
+  ensureWarmMicLifecycleHandlers();
 
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
@@ -1188,72 +1338,21 @@ export async function startMicRecording(
 
   let captureNode: AudioWorkletNode | ScriptProcessorNode | null = null;
   let detachCaptureHandlers: (() => void) | null = null;
-  const chunks: Float32Array[] = [];
-  let totalSamples = 0;
-  let autoState = createMicAutoStopState(micConfig);
-  const startMs = performance.now();
-  let stopped = false;
+  const preRoll: PreRollChunk[] = [];
+  let graphRef: WarmMicGraph | null = null;
 
-  const cleanup = () => {
-    try {
-      detachCaptureHandlers?.();
-      captureNode?.disconnect();
-      silentGain.disconnect();
-      source.disconnect();
-      stream.getTracks().forEach((t) => t.stop());
-      void ctx.close();
-    } catch {
-      // Ignore cleanup errors
+  const pushChunk = (copy: Float32Array) => {
+    if (copy.length === 0) return;
+    if (graphRef?.activeSink) {
+      graphRef.activeSink(copy);
+      return;
     }
-  };
-
-  const finalize = (): MicRecordingResult => {
-    const rate = ctx.sampleRate;
-    cleanup();
-    const merged = new Float32Array(totalSamples);
-    let pos = 0;
-    for (const chunk of chunks) {
-      merged.set(chunk, pos);
-      pos += chunk.length;
-    }
-    const resampled = normalizeAudioPeak(downsampleTo16k(merged, rate));
-    const wavBlob = encodeWav16k(resampled);
-    const durationMs = Math.round((resampled.length / TARGET_SAMPLE_RATE) * 1000);
-    return {
-      wavBlob,
-      durationMs,
-      firstSpeechMs: autoState.firstSpeechMs,
-      lastSpeechMs: autoState.lastSpeechMs,
-      recordingStartWallMs: startMs,
-    };
-  };
-
-  const handleAudioChunk = (copy: Float32Array) => {
-    if (stopped || copy.length === 0) return;
-    chunks.push(copy);
-    totalSamples += copy.length;
-
-    let sumSq = 0;
-    for (let i = 0; i < copy.length; i++) {
-      const v = copy[i] ?? 0;
-      sumSq += v * v;
-    }
-    const rms = Math.sqrt(sumSq / copy.length);
-    onLevel(Math.min(1, rms * 6));
-
-    const elapsedMs = performance.now() - startMs;
-    const wasSpeaking = autoState.speechStarted;
-    const step = stepMicAutoStop(autoState, rms, elapsedMs, micConfig);
-    autoState = step.state;
-    if (!wasSpeaking && autoState.speechStarted && onSpeechStart) {
-      onSpeechStart(performance.now());
-    }
-    if (step.action !== 'continue') {
-      stopped = true;
-      const result = finalize();
-      if (onAutoStop) {
-        onAutoStop(step.action, result);
-      }
+    if (!graphRef) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    preRoll.push({ samples: copy, capturedAtPerfMs: now });
+    const cutoff = now - PRE_ROLL_WINDOW_MS;
+    while (preRoll.length > 0 && (preRoll[0]?.capturedAtPerfMs ?? 0) < cutoff) {
+      preRoll.shift();
     }
   };
 
@@ -1277,9 +1376,9 @@ export async function startMicRecording(
       });
       workletNode.port.onmessage = (event: MessageEvent<unknown>) => {
         if (event.data instanceof Float32Array) {
-          handleAudioChunk(event.data);
+          pushChunk(event.data);
         } else if (event.data instanceof ArrayBuffer) {
-          handleAudioChunk(new Float32Array(event.data));
+          pushChunk(new Float32Array(event.data));
         }
       };
       detachCaptureHandlers = () => {
@@ -1312,7 +1411,7 @@ export async function startMicRecording(
         const input = event.inputBuffer.getChannelData(0);
         const copy = new Float32Array(input.length);
         copy.set(input);
-        handleAudioChunk(copy);
+        pushChunk(copy);
       };
       detachCaptureHandlers = () => {
         processor.onaudioprocess = null;
@@ -1322,10 +1421,211 @@ export async function startMicRecording(
       processor.connect(silentGain);
       silentGain.connect(ctx.destination);
     } catch (err) {
-      cleanup();
+      try {
+        silentGain.disconnect();
+        source.disconnect();
+        stream.getTracks().forEach((t) => t.stop());
+        void ctx.close();
+      } catch {
+        // Ignore cleanup errors
+      }
       throw err;
     }
   }
+
+  if (!captureNode) {
+    throw new Error('Mikrofon audio tugunini ishga tushirib bo‘lmadi.');
+  }
+
+  graphRef = {
+    stream,
+    ctx,
+    source,
+    silentGain,
+    captureNode,
+    detach: detachCaptureHandlers ?? (() => undefined),
+    preRoll,
+    activeSink: null,
+    idleTimer: null,
+  };
+  return graphRef;
+}
+
+/**
+ * Quietly pre-warm the microphone AudioContext & 240ms pre-roll ring buffer
+ * ONLY if microphone permission has already been granted (never prompts the user).
+ */
+export async function warmUpMicStreamIfPermitted(): Promise<boolean> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      return false;
+    }
+    if (isWarmGraphHealthy(warmMicGraph)) {
+      if (warmMicGraph.ctx.state === 'suspended') {
+        await warmMicGraph.ctx.resume();
+      }
+      scheduleWarmMicIdleRelease(warmMicGraph);
+      return true;
+    }
+    const permissions = (navigator as unknown as {
+      permissions?: { query?: (desc: { name: string }) => Promise<{ state: string }> };
+    }).permissions;
+    if (!permissions || typeof permissions.query !== 'function') {
+      return false;
+    }
+    const status = await permissions.query({ name: 'microphone' });
+    if (status.state !== 'granted') {
+      return false;
+    }
+    if (!warmMicSetupPromise) {
+      warmMicSetupPromise = createWarmMicGraph()
+        .then((graph) => {
+          warmMicGraph = graph;
+          scheduleWarmMicIdleRelease(graph);
+          return graph;
+        })
+        .catch(() => null)
+        .finally(() => {
+          warmMicSetupPromise = null;
+        });
+    }
+    const graph = await warmMicSetupPromise;
+    return Boolean(graph);
+  } catch {
+    return false;
+  }
+}
+
+export async function startMicRecording(
+  onLevel: (rms: number) => void,
+  onAutoStop?: (reason: Exclude<MicAutoStopAction, 'continue'>, result: MicRecordingResult) => void,
+  micConfig: MicAutoStopConfig = MIC_AUTO_STOP_CONFIG,
+  onSpeechStart?: (wallTimeMs: number) => void,
+  opts?: StartMicRecordingOptions,
+): Promise<MicSession> {
+  stopActiveAudio();
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Brauzerda mikrofon ruxsati qo'llab-quvvatlanmaydi.");
+  }
+
+  const keepWarm = Boolean(opts?.keepWarm);
+  let graph: WarmMicGraph;
+
+  if (warmMicSetupPromise) {
+    await warmMicSetupPromise;
+  }
+
+  if (isWarmGraphHealthy(warmMicGraph) && (keepWarm || warmMicGraph.activeSink === null)) {
+    graph = warmMicGraph;
+    if (graph.ctx.state === 'suspended') {
+      await graph.ctx.resume();
+    }
+    if (graph.idleTimer !== null && typeof window !== 'undefined' && typeof window.clearTimeout === 'function') {
+      window.clearTimeout(graph.idleTimer);
+      graph.idleTimer = null;
+    }
+  } else {
+    releaseWarmMicStream();
+    graph = await createWarmMicGraph();
+    if (keepWarm) {
+      warmMicGraph = graph;
+    }
+  }
+
+  const chunks: Float32Array[] = [];
+  let totalSamples = 0;
+  let maxObservedRms = 0;
+
+  // Prepend up to 240ms of pre-roll audio (excluding any speaker echo tail) so words spoken right at tap are never clipped
+  const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const minPreRollPerf = Math.max(nowPerf - PRE_ROLL_WINDOW_MS, lastAudioStopPerfMs + TTS_ECHO_GUARD_MS);
+  for (const pre of graph.preRoll) {
+    if (pre.capturedAtPerfMs >= minPreRollPerf && pre.samples.length > 0) {
+      chunks.push(pre.samples);
+      totalSamples += pre.samples.length;
+    }
+  }
+  graph.preRoll.length = 0;
+
+  let autoState = createMicAutoStopState(micConfig);
+  const startMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let stopped = false;
+
+  const cleanup = () => {
+    graph.activeSink = null;
+    if (keepWarm || warmMicGraph === graph) {
+      warmMicGraph = graph;
+      scheduleWarmMicIdleRelease(graph);
+      return;
+    }
+    try {
+      graph.detach();
+      graph.captureNode.disconnect();
+      graph.silentGain.disconnect();
+      graph.source.disconnect();
+      graph.stream.getTracks().forEach((t) => t.stop());
+      void graph.ctx.close();
+    } catch {
+      // Ignore cleanup errors
+    }
+  };
+
+  const finalize = (): MicRecordingResult => {
+    const rate = graph.ctx.sampleRate;
+    cleanup();
+    const merged = new Float32Array(totalSamples);
+    let pos = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, pos);
+      pos += chunk.length;
+    }
+    const resampled = prepareRecordedSamplesForStt(downsampleTo16k(merged, rate));
+    const wavBlob = encodeWav16k(resampled);
+    const durationMs = Math.round((resampled.length / TARGET_SAMPLE_RATE) * 1000);
+    return {
+      wavBlob,
+      durationMs,
+      firstSpeechMs: autoState.firstSpeechMs,
+      lastSpeechMs: autoState.lastSpeechMs,
+      recordingStartWallMs: startMs,
+      maxRms: maxObservedRms,
+    };
+  };
+
+  const handleAudioChunk = (copy: Float32Array) => {
+    if (stopped || copy.length === 0) return;
+    chunks.push(copy);
+    totalSamples += copy.length;
+
+    let sumSq = 0;
+    for (let i = 0; i < copy.length; i++) {
+      const v = copy[i] ?? 0;
+      sumSq += v * v;
+    }
+    const rms = Math.sqrt(sumSq / copy.length);
+    if (rms > maxObservedRms) {
+      maxObservedRms = rms;
+    }
+    onLevel(Math.min(1, rms * 6));
+
+    const elapsedMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startMs;
+    const wasSpeaking = autoState.speechStarted;
+    const step = stepMicAutoStop(autoState, rms, elapsedMs, micConfig);
+    autoState = step.state;
+    if (!wasSpeaking && autoState.speechStarted && onSpeechStart) {
+      onSpeechStart(typeof performance !== 'undefined' ? performance.now() : Date.now());
+    }
+    if (step.action !== 'continue') {
+      stopped = true;
+      const result = finalize();
+      if (onAutoStop) {
+        onAutoStop(step.action, result);
+      }
+    }
+  };
+
+  graph.activeSink = handleAudioChunk;
 
   return {
     stop: async () => {
@@ -1359,6 +1659,8 @@ export interface SttApiResponse {
   error?: string;
 }
 
+const STT_CLIENT_FETCH_TIMEOUT_MS = 18_000;
+
 export async function verifyAudioWithStt(
   audioData: Blob,
   expected: string,
@@ -1371,13 +1673,43 @@ export async function verifyAudioWithStt(
     expected,
     accept: acceptAliases.join('|'),
   });
-  const resp = await fetch(`${baseUrl}/api/stt?${params.toString()}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': audioData.type || 'application/octet-stream',
-    },
-    body: audioData,
-  });
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let didTimeout = false;
+  const timeoutId =
+    controller && typeof globalThis.setTimeout === 'function'
+      ? globalThis.setTimeout(() => {
+          didTimeout = true;
+          controller.abort();
+        }, STT_CLIENT_FETCH_TIMEOUT_MS)
+      : null;
+
+  let resp: Response;
+  try {
+    resp = await fetch(`${baseUrl}/api/stt?${params.toString()}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': audioData.type || 'application/octet-stream',
+      },
+      body: audioData,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+  } catch {
+    throw new SttRequestError(
+      didTimeout
+        ? 'Ovoz serveri javob bermadi (vaqt tugadi).'
+        : 'Ovoz serveri bilan aloqa uzildi.',
+      {
+        status: didTimeout ? 504 : 503,
+        reason: didTimeout ? 'timeout' : 'network_error',
+        upstreamStatus: null,
+        retryAfterSec: null,
+      },
+    );
+  } finally {
+    if (timeoutId !== null && typeof globalThis.clearTimeout === 'function') {
+      globalThis.clearTimeout(timeoutId);
+    }
+  }
 
   const retryAfterRaw = Number(resp.headers.get('retry-after'));
   const retryAfterSec =

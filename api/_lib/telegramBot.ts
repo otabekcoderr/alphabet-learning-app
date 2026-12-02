@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { getRequestOrigin } from './session.js';
 
-export const DEFAULT_TELEGRAM_BOT_USERNAME = 'alifbo_uz_robot';
+export const DEFAULT_TELEGRAM_BOT_USERNAME = 'zukkokidsuz_bot';
+export const DEFAULT_PUBLIC_APP_URL = 'https://www.zukkokids.uz';
 export const TELEGRAM_LOGIN_TOKEN_TTL_SEC = 300;
 export const TELEGRAM_WEBAPP_MAX_AGE_SEC = 24 * 60 * 60;
 
@@ -35,7 +36,8 @@ export interface TelegramSendDetailedResult {
   retryAfterSec: number | null;
 }
 
-let _registeredWebhookUrl: string | null = null;
+let _registeredWebhookKey: string | null = null;
+const _botUsernameCache = new Map<string, string>();
 
 /** Format a Date in Asia/Tashkent (UTC+5) as YYYY-MM-DD. */
 export function getTashkentDateString(now: Date = new Date()): string {
@@ -78,6 +80,51 @@ export function resolveTelegramBotUsername(): string {
       process.env.VITE_TELEGRAM_BOT_USERNAME ||
       DEFAULT_TELEGRAM_BOT_USERNAME,
   );
+}
+
+/**
+ * Resolve the Telegram bot username, preferring explicit env config, then
+ * dynamically querying Telegram `getMe` (cached per bot token), and falling
+ * back to `DEFAULT_TELEGRAM_BOT_USERNAME`.
+ */
+export async function resolveTelegramBotUsernameAsync(botToken?: string): Promise<string> {
+  const configured = sanitizeBotUsername(
+    process.env.TELEGRAM_BOT_USERNAME || process.env.VITE_TELEGRAM_BOT_USERNAME,
+  );
+  if (configured) {
+    return configured;
+  }
+
+  const cleanToken = (botToken || '').trim();
+  if (!cleanToken) {
+    return DEFAULT_TELEGRAM_BOT_USERNAME;
+  }
+
+  const cached = _botUsernameCache.get(cleanToken);
+  if (cached) {
+    return cached;
+  }
+
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${cleanToken}/getMe`, {
+      signal: AbortSignal.timeout(2500),
+    });
+    if (resp.ok) {
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        result?: { username?: string };
+      };
+      const resolved = sanitizeBotUsername(data.result?.username);
+      if (data.ok && resolved) {
+        _botUsernameCache.set(cleanToken, resolved);
+        return resolved;
+      }
+    }
+  } catch {
+    // Fall back to default username on network/timeout errors
+  }
+
+  return DEFAULT_TELEGRAM_BOT_USERNAME;
 }
 
 function getLoginTokenSigningKey(botToken: string): string {
@@ -294,7 +341,7 @@ export function isPublicHttpsOrigin(origin: string): boolean {
 
 /**
  * Guard webhook auto-registration so Preview Vercel deployments never hijack
- * the live production @alifbo_uz_robot webhook URL.
+ * the live production @zukkokidsuz_bot webhook URL.
  */
 export function canRegisterWebhookForOrigin(appOrigin: string): boolean {
   if (!isPublicHttpsOrigin(appOrigin)) return false;
@@ -418,7 +465,8 @@ export async function ensureTelegramWebhookRegistered(
   }
 
   const expectedUrl = `${appOrigin}/api/telegram-webhook`;
-  if (!forceCheck && _registeredWebhookUrl === expectedUrl) {
+  const cacheKey = `${botToken}::${expectedUrl}`;
+  if (!forceCheck && _registeredWebhookKey === cacheKey) {
     return { ok: true, webhookUrl: expectedUrl, updated: false };
   }
 
@@ -432,7 +480,7 @@ export async function ensureTelegramWebhookRegistered(
         result?: { url?: string };
       };
       if (!forceCheck && infoJson.ok && infoJson.result?.url === expectedUrl) {
-        _registeredWebhookUrl = expectedUrl;
+        _registeredWebhookKey = cacheKey;
         return { ok: true, webhookUrl: expectedUrl, updated: false };
       }
     }
@@ -454,7 +502,7 @@ export async function ensureTelegramWebhookRegistered(
     }
     const setJson = (await setResp.json()) as { ok?: boolean };
     if (setJson.ok) {
-      _registeredWebhookUrl = expectedUrl;
+      _registeredWebhookKey = cacheKey;
       return { ok: true, webhookUrl: expectedUrl, updated: true };
     }
     return { ok: false, webhookUrl: expectedUrl, updated: false, reason: 'set_webhook_failed' };

@@ -1,4 +1,5 @@
-import { normalizeText } from '../data/curriculum';
+import { normalizeText, tokenizeGraphemes } from '../data/curriculum';
+import { isPronunciationAcceptable } from './sttValidator';
 
 export const BUBBLE_OFFLINE_PAUSE_MS = 1350;
 
@@ -194,6 +195,10 @@ const BUBBLE_CHUNK_PHONETIC_ALIASES: Record<string, readonly string[]> = {
   d: ['de', 'da'],
   b: ['be', 'ba'],
   v: ['ve', 'va', 'vi'],
+  ki: ['k', 'ke', 'qi'],
+  tob: ['top', 'tub', 'tup', 'tab'],
+  sha: ['sh', 'shashi', 'sho'],
+  'oʻr': ['ur', 'or'],
   ran: ['ron', 'ram', 'ren', 'lan', 'iran', 'eran', 'aran', 'uran', 'karan', 'kiran'],
   tul: ['tol', 'til', 'stul'],
 };
@@ -211,4 +216,62 @@ export function buildSyllableAcceptAliases(syllable: string): string[] {
     variants.push(strippedApostrophe);
   }
   return Array.from(new Set(variants.filter((v) => v.length > 0)));
+}
+
+/**
+ * Evaluate spoken STT for an isolated syllable bubble step.
+ * FastConformer is word-trained, so isolated non-word syllables may be decoded as:
+ * - phonetic syllable variants (TOB -> "tup")
+ * - onset consonant on 2-grapheme CV syllables (KI -> "k")
+ * - words containing the syllable (SHA -> "shashi", NAK -> "choynak")
+ * - the full target word if the child joyfully read ahead (KITOB)
+ */
+export function validateBubbleSyllableSpeech(params: {
+  targetSyllable: string;
+  fullWordText: string;
+  fullWordAliases: string[];
+  transcript: string;
+  isSilence: boolean;
+}): boolean {
+  if (params.isSilence) return false;
+  const normTranscript = normalizeText(params.transcript);
+  if (!normTranscript) return false;
+
+  const aliases = buildSyllableAcceptAliases(params.targetSyllable);
+  if (
+    isPronunciationAcceptable(params.targetSyllable, normTranscript, {
+      acceptAliases: aliases,
+    })
+  ) {
+    return true;
+  }
+
+  if (
+    isPronunciationAcceptable(params.fullWordText, normTranscript, {
+      acceptAliases: params.fullWordAliases,
+    })
+  ) {
+    return true;
+  }
+
+  const sylGraphemes = tokenizeGraphemes(params.targetSyllable);
+  const sylJoined = sylGraphemes.join('');
+  const spokenJoined = tokenizeGraphemes(normTranscript).join('');
+  if (!sylJoined || !spokenJoined) return false;
+
+  if (
+    sylJoined.length >= 2 &&
+    (spokenJoined.includes(sylJoined) || (spokenJoined.length >= 2 && sylJoined.includes(spokenJoined)))
+  ) {
+    return true;
+  }
+
+  const spokenTokens = normTranscript.split(' ').filter(Boolean);
+  for (const tok of spokenTokens) {
+    if (isPronunciationAcceptable(params.targetSyllable, tok, { acceptAliases: aliases })) {
+      return true;
+    }
+  }
+
+  return false;
 }

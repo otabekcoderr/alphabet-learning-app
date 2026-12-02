@@ -292,7 +292,7 @@ export function ParentCorner({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `alifbo-backup-${getLocalDateString()}.json`;
+      anchor.download = `zukkokids-backup-${getLocalDateString()}.json`;
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
@@ -414,8 +414,11 @@ export function ParentCorner({
       {/* Top Header matching Mockup 11 */}
       <header className="parent-topbar">
         <div className="parent-topbar-left">
-          <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
+          <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           <h1 className="parent-topbar-title">Ota-ona kuzatuvi</h1>
+          <span className="beta-pill-badge" title="Sinov (Beta) versiyasi">
+            Sinov (Beta)
+          </span>
         </div>
 
         <nav className="parent-inline-tabs" aria-label="Ota-ona bo‘limlari">
@@ -492,7 +495,7 @@ export function ParentCorner({
             <h3>Ovozli tekshiruv hozircha o‘chiq — rasmli mashq rejimi faol</h3>
             <p className="muted-text" style={{ margin: 0 }}>
               Farzandingiz barcha mashqlarni rasmlar yordamida bemalol bajara oladi. Ovozli tekshiruvni
-              yoqish bo‘yicha qo‘llanma <strong>«Sozlamalar → Qo‘shimcha ma’lumot»</strong> ichida.
+              yoqish bo‘yicha qo‘llanma <strong>«Sozlamalar → Qo‘shimcha texnik ma’lumot»</strong> ichida.
             </p>
           </section>
         )}
@@ -678,6 +681,66 @@ export function ParentCorner({
               )}
             </motion.section>
 
+            {/* Mashq tarixi (Exercise History) */}
+            <section className="parent-card parent-history-card" aria-label="Mashq tarixi">
+              <div className="section-heading-row">
+                <h3 className="parent-card-h3-icon" style={{ margin: 0 }}>
+                  <Calendar size={18} />
+                  <span>Mashq tarixi</span>
+                </h3>
+                <span className="section-meta-pill">
+                  {state.completedSessionsCount} ta tugatilgan mashq
+                </span>
+              </div>
+
+              <div className="parent-history-grid">
+                <div className="parent-history-stat">
+                  <span className="muted-text">Tugatilgan mashqlar</span>
+                  <strong>{state.completedSessionsCount} ta</strong>
+                </div>
+                <div className="parent-history-stat">
+                  <span className="muted-text">Faol kunlar</span>
+                  <strong>{state.practiceDates.length} kun</strong>
+                </div>
+                <div className="parent-history-stat">
+                  <span className="muted-text">Oxirgi mashq</span>
+                  <strong>
+                    {state.practiceDates.length > 0
+                      ? state.practiceDates[state.practiceDates.length - 1]
+                      : 'Hali yo‘q'}
+                  </strong>
+                </div>
+                <div className="parent-history-stat">
+                  <span className="muted-text">O‘qilgan so‘zlar</span>
+                  <strong>{seenWords.length} ta</strong>
+                </div>
+              </div>
+
+              {seenWords.length === 0 ? (
+                <p className="muted-text" style={{ margin: '10px 0 0', fontSize: 13.5 }}>
+                  Hali mashq tarixi bo‘sh — 1-olamdan birinchi mashqni boshlaganingizdan so‘ng bu
+                  yerda o‘rganilgan so‘zlar va kunlar ko‘rinadi.
+                </p>
+              ) : (
+                <div className="parent-history-words">
+                  {seenWords.slice(-8).reverse().map((w) => {
+                    const status = state.wordProgress[w.id]?.status ?? 'new';
+                    const badgeClass =
+                      status === 'mastered'
+                        ? 'status-badge-mastered'
+                        : status === 'assisted'
+                          ? 'status-badge-assisted'
+                          : '';
+                    return (
+                      <span key={w.id} className={`round-word-pill ${badgeClass}`}>
+                        <GameVisual emoji={w.emoji} wordId={w.id} size={18} /> {w.text}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
             {/* Quick Summary Cards (Screen Time, Active World, Survey) */}
             <div className="parent-cards-grid">
               <section className="parent-card parent-summary-card">
@@ -787,7 +850,7 @@ export function ParentCorner({
 
         {activeTab === 'diagnostics' && (
           <div className="parent-tab-pane">
-            <h2 className="parent-page-heading">O‘qish Diagnostikasi (Zukko Kids)</h2>
+            <h2 className="parent-page-heading">O‘qish Diagnostikasi (ZukkoKids)</h2>
 
             <section className="parent-card">
               <div className="parent-analytics-grid">
@@ -997,22 +1060,16 @@ export function ParentCorner({
               )}
             </section>
 
-            {state.surveyData && (
+            {state.surveyData && state.surveyData.desiredFutureSubjects.length > 0 && (
               <section className="parent-card">
                 <h3>Kelajakda kutilayotgan yo‘nalishlar (So‘rovnoma)</h3>
-                {state.surveyData.desiredFutureSubjects.length === 0 ? (
-                  <p className="muted-text" style={{ margin: 0 }}>
-                    Tanlanmagan
-                  </p>
-                ) : (
-                  <div className="round-summary-words" style={{ justifyContent: 'flex-start' }}>
-                    {state.surveyData.desiredFutureSubjects.map((sub) => (
-                      <span key={sub} className="round-word-pill">
-                        {SUBJECT_LABELS[sub] ?? sub}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                <div className="round-summary-words" style={{ justifyContent: 'flex-start' }}>
+                  {state.surveyData.desiredFutureSubjects.map((sub) => (
+                    <span key={sub} className="round-word-pill">
+                      {SUBJECT_LABELS[sub] ?? sub}
+                    </span>
+                  ))}
+                </div>
               </section>
             )}
           </div>
@@ -1376,6 +1433,28 @@ export function ParentCorner({
               onRefreshCenter={refreshNotificationCenter}
               onOpenGuestUpgrade={onOpenGuestUpgrade}
             />
+
+            <section className="parent-card">
+              <div className="section-heading-row" style={{ marginBottom: 8 }}>
+                <h3 style={{ margin: 0 }}>Sinov (Beta) versiyasi va fikr-mulohaza</h3>
+                <span className="beta-pill-badge">Sinov (Beta)</span>
+              </div>
+              <p className="muted-text" style={{ marginTop: 0 }}>
+                Zukko Kids hozir sinov (Beta) bosqichida. Ilova bo‘yicha fikr, taklif yoki xatolik
+                topilsa, bevosita bizga yuboring.
+              </p>
+              <button
+                type="button"
+                className="btn-3d-amber btn-compact btn-with-icon"
+                onClick={() => {
+                  playFeedbackChime('pop');
+                  setFeedbackOpen(true);
+                }}
+              >
+                <MessageCircle size={16} />
+                <span>Fikr va taklif qoldirish</span>
+              </button>
+            </section>
 
             <section className="parent-card">
               <h3>Hisob</h3>

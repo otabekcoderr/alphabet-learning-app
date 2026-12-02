@@ -225,7 +225,10 @@ def recognize_utterance(
     ts_adapter = app["ts_adapter"]
     accepted_set = _build_accepted_set(expected, accept_raw)
 
-    res = ts_adapter.recognize(trimmed, sample_rate=SAMPLE_RATE)
+    # Surround trimmed audio with 240 ms silence so primary FastConformer pass has full boundary context
+    primary_pad = np.zeros(int(SAMPLE_RATE * 0.24), dtype=np.float32)
+    padded_primary = np.concatenate([primary_pad, trimmed, primary_pad]).astype(np.float32)
+    res = ts_adapter.recognize(padded_primary, sample_rate=SAMPLE_RATE)
     raw_tr = (res.text or "").strip()
     probs = [math.exp(lp) for lp in (res.logprobs or [])]
     raw_confidence: float | None = round(float(sum(probs) / len(probs)), 3) if probs else None

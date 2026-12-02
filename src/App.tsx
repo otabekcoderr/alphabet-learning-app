@@ -18,6 +18,7 @@ import {
   saveRemoteState,
 } from './logic/auth';
 import { createRandomChildProfile } from './logic/gamification';
+import { createGuestInstantSurveyData } from './logic/onboarding';
 import { flushPendingTelegramMessages } from './services/telegramService';
 import {
   applyParentWordVerification,
@@ -80,6 +81,9 @@ const LazyParentOnboardingModal = lazy(() =>
 );
 const LazyPinModal = lazy(() =>
   import('./components/PinModal').then((m) => ({ default: m.PinModal })),
+);
+const LazyFeedbackModal = lazy(() =>
+  import('./components/FeedbackModal').then((m) => ({ default: m.FeedbackModal })),
 );
 
 function ScreenLoadingFallback() {
@@ -148,6 +152,7 @@ export function App() {
   const [pinResetAuthOpen, setPinResetAuthOpen] = useState<boolean>(false);
   const [sessionRestoreDone, setSessionRestoreDone] = useState<boolean>(false);
   const [guestReturnPromptOpen, setGuestReturnPromptOpen] = useState<boolean>(false);
+  const [shellFeedbackOpen, setShellFeedbackOpen] = useState<boolean>(false);
   const guestPromptCheckedRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -568,11 +573,14 @@ export function App() {
     setUpgradeAuthOpen(false);
     const visitInfo = registerGuestAppVisit({
       isGuest: true,
-      hasCompletedOnboarding: state.surveyData !== null,
+      hasCompletedOnboarding: true,
     });
     if (visitInfo.shouldPromptReturnSignup) {
       guestPromptCheckedRef.current = true;
       setGuestReturnPromptOpen(true);
+    }
+    if (state.surveyData === null) {
+      setRoundWorldId(1);
     }
     setState((prev) => {
       const shouldRandomize =
@@ -580,6 +588,7 @@ export function App() {
         prev.profile.avatarId === 'fox' &&
         prev.seenWordIds.length === 0;
       const randomProfile = shouldRandomize ? createRandomChildProfile() : null;
+      const nextSurveyData = createGuestInstantSurveyData(nowIso, prev.surveyData);
       return {
         ...prev,
         account: {
@@ -592,6 +601,8 @@ export function App() {
         },
         progressOwnerId: GUEST_TRIAL_ACCOUNT_ID,
         pendingRemoteSync: false,
+        surveyData: nextSurveyData,
+        activeWorldId: prev.surveyData ? prev.activeWorldId : 1,
         profile: {
           ...prev.profile,
           name: randomProfile?.name ?? (prev.profile.name || 'Bolajon'),
@@ -707,12 +718,27 @@ export function App() {
   if (state.account === null) {
     if (gateView.screen === 'welcome') {
       return (
-        <WelcomeScreen
-          onStartFree={() => setGateView({ screen: 'auth', mode: 'signup' })}
-          onTryNow={handleStartGuestTrial}
-          onLogin={() => setGateView({ screen: 'auth', mode: 'login' })}
-          onOpenParents={() => setGateView({ screen: 'auth', mode: 'login' })}
-        />
+        <>
+          <WelcomeScreen
+            onStartFree={() => setGateView({ screen: 'auth', mode: 'signup' })}
+            onTryNow={handleStartGuestTrial}
+            onLogin={() => setGateView({ screen: 'auth', mode: 'login' })}
+            onOpenParents={() => setGateView({ screen: 'auth', mode: 'login' })}
+            onOpenFeedback={() => setShellFeedbackOpen(true)}
+          />
+          {shellFeedbackOpen && (
+            <Suspense fallback={null}>
+              <LazyFeedbackModal
+                isOpen={shellFeedbackOpen}
+                onClose={() => setShellFeedbackOpen(false)}
+                childName={state.profile.name}
+                publicId={displayPublicId}
+                isGuest
+                sessionsCompleted={state.completedSessionsCount}
+              />
+            </Suspense>
+          )}
+        </>
       );
     }
 
@@ -969,9 +995,12 @@ export function App() {
 
       <header className="app-header">
         <div className="app-header-left">
-          <button type="button" className="brand" onClick={goToChildHome} aria-label="Zukko Kids Bosh sahifa">
-            <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
+          <button type="button" className="brand" onClick={goToChildHome} aria-label="ZukkoKids Bosh sahifa">
+            <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           </button>
+          <span className="beta-pill-badge beta-pill-header" title="Sinov (Beta) versiyasi">
+            Beta
+          </span>
 
           <span className="stars-pill-3d" aria-label="Jami yulduzlar">
             <Star size={18} fill="#F59E0B" color="#B45309" />
@@ -1037,6 +1066,33 @@ export function App() {
           onOpenAlphabetRecall={() => setTab('alphabet')}
         />
       </main>
+
+      <footer className="app-beta-footer">
+        <span>Zukko Kids · Sinov (Beta)</span>
+        <button
+          type="button"
+          className="beta-feedback-link"
+          onClick={() => {
+            playFeedbackChime('pop');
+            setShellFeedbackOpen(true);
+          }}
+        >
+          Ota-ona fikri
+        </button>
+      </footer>
+
+      {shellFeedbackOpen && (
+        <Suspense fallback={null}>
+          <LazyFeedbackModal
+            isOpen={shellFeedbackOpen}
+            onClose={() => setShellFeedbackOpen(false)}
+            childName={state.profile.name}
+            publicId={displayPublicId}
+            isGuest={isGuest}
+            sessionsCompleted={state.completedSessionsCount}
+          />
+        </Suspense>
+      )}
 
       {guestReturnPromptOpen && isGuest && !upgradeAuthOpen && (
         <div

@@ -251,7 +251,7 @@ export function FeedbackModal({
             </div>
             <h3 className="feedback-thanks-title">Rahmat!</h3>
             <p className="feedback-thanks-text">
-              Fikringiz uchun katta rahmat! Zukko Kids’ni yanada yaxshilashda albatta hisobga olamiz.
+              Fikringiz uchun katta rahmat! ZukkoKids’ni yanada yaxshilashda albatta hisobga olamiz.
             </p>
             <button
               type="button"
@@ -265,12 +265,12 @@ export function FeedbackModal({
           <form onSubmit={(e) => void handleSubmit(e)} className="feedback-form">
             <div className="feedback-field">
               <span className="feedback-label">
-                1. Agar Zukko Kids ertaga yopilib qolsa, qanchalik xafa bo‘lasiz?
+                1. Agar ZukkoKids ertaga yopilib qolsa, qanchalik xafa bo‘lasiz?
               </span>
               <div
                 className="feedback-pmf-options"
                 role="radiogroup"
-                aria-label="Zukko Kids yopilib qolsa munosabatingiz"
+                aria-label="ZukkoKids yopilib qolsa munosabatingiz"
               >
                 {FEEDBACK_DISAPPOINTMENT_OPTIONS.map((opt) => {
                   const selected = disappointment === opt.id;

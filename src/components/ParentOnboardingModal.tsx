@@ -72,10 +72,10 @@ export function ParentOnboardingModal({
             </p>
             <ol className="onboarding-list">
               <li>
-                <strong>Qurish:</strong> Bo‘g‘in konstruktori, pufakchalar yoki poyezd bilan so‘zni yig‘adi.
+                <strong>Qurish:</strong> Bo‘g‘in konstruktori, pufakchalar va «So‘z ovchisi» bilan so‘zni yig‘adi.
               </li>
               <li>
-                <strong>Fonarcha:</strong> Bo‘g‘inlarni ketma-ket yoritib o‘qiydi va rasmga moslaydi.
+                <strong>Bo‘g‘inlab o‘qish:</strong> Bo‘g‘inlarni ketma-ket o‘qiydi va rasmga moslaydi.
               </li>
               <li>
                 <strong>Mustaqil imtihon:</strong> Rasmsiz mustaqil o‘qish (ovozli yoki 4 rasmli tekshiruv).
@@ -96,7 +96,7 @@ export function ParentOnboardingModal({
               tasdiqlaysiz.
             </p>
             <p className="onboarding-text">
-              Shuningdek, <strong>@alifbo_uz_robot</strong> Telegram boti orqali kechki kunlik
+              Shuningdek, <strong>@zukkokidsuz_bot</strong> Telegram boti orqali kechki kunlik
               mashq eslatmalarini yoqishingiz mumkin.
             </p>
           </div>

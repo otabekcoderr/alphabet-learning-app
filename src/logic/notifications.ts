@@ -1,6 +1,6 @@
 import { DYNAMIC_WORD_POOL, formatGraphemeForScript } from '../data/curriculum';
 import type { AlifboState } from '../storage/progressStorage';
-import { isGuestAccount } from './auth';
+import { DEFAULT_TELEGRAM_BOT_USERNAME, isGuestAccount } from './auth';
 import { computeProblemGraphemes } from './pedagogy';
 
 export type AppNotificationKind =
@@ -245,7 +245,7 @@ export async function createTelegramLinkDeepLinkApi(): Promise<
     return {
       ok: true,
       deepLink: data.deepLink,
-      botUsername: data.botUsername || 'alifbo_uz_robot',
+      botUsername: data.botUsername || DEFAULT_TELEGRAM_BOT_USERNAME,
       expiresAt: data.expiresAt || '',
     };
   } catch {

@@ -278,7 +278,7 @@ export function formatOnboardingTelegramMessage(payload: OnboardingTelegramPaylo
   const timeLine = payload.completedAt?.trim() || new Date().toISOString();
 
   return [
-    'ALIFBO — Yangi foydalanuvchi (Onboarding)',
+    'ZukkoKids (Alifbo) — Yangi foydalanuvchi (Onboarding)',
     `Bola: ${childLabel}`,
     ...(idLine ? [idLine] : []),
     `1. Bosqich: ${payload.childStageLabel}`,
@@ -314,7 +314,7 @@ export function formatFeedbackTelegramMessage(payload: FeedbackTelegramPayload):
   const timeLine = payload.submittedAt?.trim() || new Date().toISOString();
 
   return [
-    'ALIFBO — Ota-ona fikri (PMF / Feedback)',
+    'ZukkoKids (Alifbo) — Ota-ona fikri (PMF / Feedback)',
     `Bola: ${childLabel}`,
     ...(idLine ? [idLine] : []),
     `Tugatilgan mashq sessiyalari: ${payload.sessionsCompleted}`,

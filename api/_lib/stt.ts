@@ -233,9 +233,23 @@ export function evaluateSttMatch(
   }
 
   const compactTranscript = normalized.replace(/\s+/g, '');
-  const accepted = candidates.some(
-    (candidate) => candidate === normalized || candidate.replace(/\s+/g, '') === compactTranscript,
-  );
+  const expectedCompact = normalizeUzbekServer(expected).replace(/\s+/g, '');
+  const allowPhraseSubmatch =
+    expectedCompact === 'bismillah' || expectedCompact === 'alhamdulillah';
+  const accepted = candidates.some((candidate) => {
+    const compactCandidate = candidate.replace(/\s+/g, '');
+    if (candidate === normalized || compactCandidate === compactTranscript) {
+      return true;
+    }
+    if (
+      allowPhraseSubmatch &&
+      compactCandidate.length >= 6 &&
+      compactTranscript.includes(compactCandidate)
+    ) {
+      return true;
+    }
+    return false;
+  });
 
   return { normalized, accepted };
 }

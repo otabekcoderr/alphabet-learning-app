@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { SPELLING_FRIENDLY_MIC_CONFIG } from '../logic/micAutoStop';
+import { SENTENCE_FRIENDLY_MIC_CONFIG, type MicAutoStopConfig } from '../logic/micAutoStop';
 import {
   ALHAMDULILLAH_ACCEPT_ALIASES,
   BISMILLAH_ACCEPT_ALIASES,
@@ -16,6 +16,7 @@ import {
   stopActiveAudio,
   SttRequestError,
   verifyAudioWithStt,
+  warmUpMicStreamIfPermitted,
   type AudioClipPlayStatus,
   type MicRecordingResult,
   type MicSession,
@@ -31,6 +32,13 @@ export const ALHAMDULILLAH_TEXT_UZ =
   'Barakalla, mashqlarni zo‘r bajarding! Endi Allohga hamd aytib, «Alhamdulillah» deb ayt!';
 
 const HABIT_SOFT_FALLBACK_THRESHOLD = 2;
+
+const HABIT_DUA_MIC_CONFIG: MicAutoStopConfig = {
+  ...SENTENCE_FRIENDLY_MIC_CONFIG,
+  minSpeechThreshold: 0.01,
+  silenceAfterSpeechMs: 2250,
+  maxDurationMs: 14000,
+};
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' && typeof document !== 'undefined' ? useLayoutEffect : useEffect;
@@ -153,6 +161,9 @@ export function BismillahStartCard({
     let cancelled = false;
     doneRef.current = false;
     setAudioAutoplayBlocked(false);
+    if (aiOnline && browserOnline) {
+      void warmUpMicStreamIfPermitted();
+    }
     let removeGestureListeners = () => {};
 
     let audioPromise: Promise<AudioClipPlayStatus>;
@@ -237,7 +248,7 @@ export function BismillahStartCard({
         confidenceAvailable: resp.confidence_available,
       });
 
-      if (decision === 'accepted') {
+      if (decision === 'accepted' || (resp.accepted && !resp.is_silence)) {
         setVerified(true);
         setFeedbackText('Barakalla! «Bismillah» qabul qilindi!');
         playFeedbackChime('chime');
@@ -271,7 +282,7 @@ export function BismillahStartCard({
         }
       } else {
         setAttempts((prev) => prev + 1);
-        setFeedbackText('Ovoz serveri bilan aloqa bo‘lmadi — «Boshlash» tugmasi bilan davom eting.');
+        setFeedbackText('Ovoz serveri bilan aloqa bo‘lmadi — qayta urining yoki «O‘tkazib yuborish» tugmasini bosing.');
       }
     } finally {
       if (mountedRef.current) {
@@ -313,7 +324,9 @@ export function BismillahStartCard({
           setMicLevel(0);
           void verifyHabitSpeech(rec);
         },
-        SPELLING_FRIENDLY_MIC_CONFIG,
+        HABIT_DUA_MIC_CONFIG,
+        undefined,
+        { keepWarm: true },
       );
       if (!mountedRef.current || doneRef.current) {
         session.cancel();
@@ -441,18 +454,18 @@ export function BismillahStartCard({
               <span>Eshitish</span>
             </button>
 
-            {allowSoftSkip && !verified && (
+            {!verified && (
               <motion.button
                 type="button"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.96 }}
-                className="btn-3d-emerald btn-with-icon bismillah-skip-btn"
+                className={`${allowSoftSkip ? 'btn-3d-emerald' : 'btn-3d-cream'} btn-compact btn-with-icon bismillah-skip-btn`}
                 onClick={() => {
                   playFeedbackChime('pop');
                   finishOnce();
                 }}
               >
-                <span>Boshlash</span>
+                <span>{allowSoftSkip ? 'Boshlash' : 'O‘tkazib yuborish'}</span>
                 <ArrowRight size={19} strokeWidth={2.6} />
               </motion.button>
             )}
@@ -555,7 +568,7 @@ export function AlhamdulillahHabitBlock({
         confidenceAvailable: resp.confidence_available,
       });
 
-      if (decision === 'accepted') {
+      if (decision === 'accepted' || (resp.accepted && !resp.is_silence)) {
         playFeedbackChime('chime');
         onAcknowledgeRef.current();
         return;
@@ -624,7 +637,9 @@ export function AlhamdulillahHabitBlock({
           setMicLevel(0);
           void verifyAlhamdulillahSpeech(rec);
         },
-        SPELLING_FRIENDLY_MIC_CONFIG,
+        HABIT_DUA_MIC_CONFIG,
+        undefined,
+        { keepWarm: true },
       );
       if (!mountedRef.current || acknowledged) {
         session.cancel();
@@ -743,18 +758,25 @@ export function AlhamdulillahHabitBlock({
           </button>
         )}
 
-        {allowSoftSkip && (
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.96 }}
-            className="btn-3d-emerald btn-compact btn-with-icon"
-            onClick={handleContinueClick}
-          >
-            <Check size={16} strokeWidth={2.8} />
-            <span>Aytdim / Davom etish</span>
-          </motion.button>
-        )}
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.96 }}
+          className={`${allowSoftSkip ? 'btn-3d-emerald' : 'btn-3d-cream'} btn-compact btn-with-icon alhamdulillah-skip-btn`}
+          onClick={handleContinueClick}
+        >
+          {allowSoftSkip ? (
+            <>
+              <Check size={16} strokeWidth={2.8} />
+              <span>Aytdim / Davom etish</span>
+            </>
+          ) : (
+            <>
+              <span>O‘tkazib yuborish</span>
+              <ArrowRight size={16} strokeWidth={2.6} />
+            </>
+          )}
+        </motion.button>
       </div>
     </motion.section>
   );

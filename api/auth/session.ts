@@ -26,7 +26,7 @@ import { isTelegramAuthStoreConfigured } from '../_lib/telegramAuthStore.js';
 import {
   ensureTelegramWebhookRegistered,
   resolvePublicAppOrigin,
-  resolveTelegramBotUsername,
+  resolveTelegramBotUsernameAsync,
 } from '../_lib/telegramBot.js';
 
 async function handleMe(request: Request): Promise<Response> {
@@ -84,7 +84,7 @@ async function handleProviders(request: Request): Promise<Response> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
   const botIdMatch = /^(\d+):.+/.exec(botToken);
   const telegramBotId = botIdMatch?.[1] ?? null;
-  const rawBotUsername = resolveTelegramBotUsername();
+  const rawBotUsername = botToken ? await resolveTelegramBotUsernameAsync(botToken) : '';
   const telegramStoreConfigured = isTelegramAuthStoreConfigured();
   const telegram = Boolean(telegramBotId && rawBotUsername);
 

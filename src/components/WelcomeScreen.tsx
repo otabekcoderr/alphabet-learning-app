@@ -1,16 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { DYNAMIC_WORD_POOL } from '../data/curriculum';
 import { BookOpen, Compass, Mic, Sparkles, Volume2 } from './Icons';
 import { CloseIcon } from './Icons';
 import { StorybookBackdrop } from './StorybookBackdrop';
-import { playAudioClip, playFeedbackChime } from '../utils/audioRecorder';
+import { playAudioClip, playFeedbackChime, stopActiveAudio } from '../utils/audioRecorder';
 
 interface WelcomeScreenProps {
   onStartFree: () => void;
   onTryNow: () => void;
   onLogin: () => void;
   onOpenParents: () => void;
+  onOpenFeedback?: () => void;
 }
 
 type InfoModalTopic = 'games' | 'about' | 'method' | null;
@@ -27,8 +28,15 @@ export function WelcomeScreen({
   onTryNow,
   onLogin,
   onOpenParents,
+  onOpenFeedback,
 }: WelcomeScreenProps) {
   const [infoTopic, setInfoTopic] = useState<InfoModalTopic>(null);
+
+  useEffect(() => {
+    return () => {
+      stopActiveAudio();
+    };
+  }, []);
 
   return (
     <div className="welcome-page-shell">
@@ -36,7 +44,10 @@ export function WelcomeScreen({
 
       <header className="welcome-header">
         <div className="welcome-brand">
-          <img src="/images/logo.webp" alt="Zukko Kids" className="brand-logo-img" draggable={false} />
+          <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
+          <span className="beta-pill-badge" title="Sinov (Beta) versiyasi">
+            Sinov (Beta)
+          </span>
         </div>
 
         <nav className="welcome-nav-links" aria-label="Asosiy ma’lumot">
@@ -124,7 +135,7 @@ export function WelcomeScreen({
               className="btn-3d-emerald welcome-btn-start"
               onClick={() => {
                 playFeedbackChime('pop');
-                onStartFree();
+                onTryNow();
               }}
             >
               <span>Bepul boshlash</span>
@@ -144,12 +155,14 @@ export function WelcomeScreen({
               className="btn-3d-cream welcome-btn-try"
               onClick={() => {
                 playFeedbackChime('pop');
-                onTryNow();
+                onStartFree();
               }}
             >
-              Sinab ko‘rish
+              Ro‘yxatdan o‘tish
             </motion.button>
           </div>
+
+          <p className="welcome-instant-note">Ro‘yxatdan o‘tmasdan darhol sinab ko‘rish mumkin</p>
 
           <div className="welcome-feature-pills">
             <span className="welcome-feature-pill">
@@ -269,7 +282,7 @@ export function WelcomeScreen({
                   {infoTopic === 'games'
                     ? '5 ta O‘qish Olami va O‘yinlar'
                     : infoTopic === 'about'
-                      ? 'Zukko Kids haqida'
+                      ? 'ZukkoKids haqida'
                       : '3 bosqichli ravon o‘qish usuli'}
                 </h2>
                 <button
@@ -301,7 +314,7 @@ export function WelcomeScreen({
 
               {infoTopic === 'about' && (
                 <p className="welcome-info-copy">
-                  Zukko Kids — 5–8 yoshli bolalarga 1-sinf «Alifbe» ketma-ketligida harflardan bo‘g‘inga va ravon
+                  ZukkoKids — 5–7 yoshli bolalarga 1-sinf «Alifbe» ketma-ketligida harflardan bo‘g‘inga va ravon
                   o‘qishga o‘tishda yordam beruvchi o‘zbekcha interaktiv ta’lim o‘yini.
                 </p>
               )}
@@ -312,7 +325,8 @@ export function WelcomeScreen({
                     <strong>1-bosqich — Qurish:</strong> Bo‘g‘inlar va harf bloklari bilan so‘zni yig‘ish.
                   </li>
                   <li>
-                    <strong>2-bosqich — Fonarcha:</strong> Bo‘g‘inlarni yoritib o‘qish va rasmga moslash.
+                    <strong>2-bosqich — Bo‘g‘inlab o‘qish:</strong> Bo‘g‘inlarni ketma-ket eshitib va rasmga moslab
+                    o‘qish.
                   </li>
                   <li>
                     <strong>3-bosqich — Mustaqil imtihon:</strong> Rasmsiz mustaqil o‘qish (ovozli yoki 4 rasmli tekshiruv).
@@ -327,7 +341,7 @@ export function WelcomeScreen({
                 onClick={() => {
                   playFeedbackChime('pop');
                   setInfoTopic(null);
-                  onStartFree();
+                  onTryNow();
                 }}
               >
                 Bepul boshlash
@@ -336,6 +350,22 @@ export function WelcomeScreen({
           </div>
         )}
       </AnimatePresence>
+
+      <footer className="welcome-beta-footer">
+        <span>Zukko Kids · Sinov (Beta) versiyasi</span>
+        {onOpenFeedback && (
+          <button
+            type="button"
+            className="beta-feedback-link"
+            onClick={() => {
+              playFeedbackChime('pop');
+              onOpenFeedback();
+            }}
+          >
+            Fikr va taklif qoldirish
+          </button>
+        )}
+      </footer>
     </div>
   );
 }

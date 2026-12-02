@@ -202,19 +202,24 @@ describe('ALIFBO 2.3 — Exercise Shuffling, Constructor UX, Bubbles, Next Round
       }),
     ).toBe('/images/words/arra.webp');
 
-    // Blank/omitted image falls back to existing SVG mapping
+    // Blank/omitted image falls back to mapped WebP word visual (or SVG for emoji-only)
     expect(
       resolveVisualSrc({
         emoji: baseArra.emoji,
         image: '   ',
         wordId: baseArra.id,
       }),
-    ).toBe('/images/words/arra.svg');
+    ).toBe('/images/words/arra.webp');
     expect(
       resolveVisualSrc({
         emoji: '🍎',
       }),
-    ).toBe('/images/emoji/1f34e.svg');
+    ).toBe('/images/words/olma.webp');
+    expect(
+      resolveVisualSrc({
+        emoji: '🚗',
+      }),
+    ).toBe('/images/emoji/1f697.svg');
   });
 });
 

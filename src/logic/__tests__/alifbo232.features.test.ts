@@ -165,15 +165,15 @@ describe('Alifbo 2.3.2 — Curriculum, Visuals, Auth Simplification, Guest Remin
     }
   });
 
-  it('provides a dedicated recognizable SVG for dada and keeps 1-olam title while adding Bo‘g‘inlashni o‘rgatish forest', () => {
+  it('provides a dedicated recognizable WebP for dada and keeps 1-olam title while adding Bo‘g‘inlashni o‘rgatish forest', () => {
     const dada = DYNAMIC_WORD_POOL.find((w) => w.id === 'dada')!;
     const dadaSrc = resolveVisualSrc({ emoji: dada.emoji, wordId: dada.id });
-    expect(dadaSrc).toBe('/images/words/dada.svg');
-    const svgPath = path.join(ROOT, 'public', dadaSrc.replace(/^\//, ''));
-    expect(fs.existsSync(svgPath)).toBe(true);
-    const svgBody = fs.readFileSync(svgPath, 'utf8');
-    expect(svgBody).toContain('<svg');
-    expect(svgBody).toContain('viewBox="0 0 128 128"');
+    expect(dadaSrc).toBe('/images/words/dada.webp');
+    const webpPath = path.join(ROOT, 'public', dadaSrc.replace(/^\//, ''));
+    expect(fs.existsSync(webpPath)).toBe(true);
+    const buf = fs.readFileSync(webpPath);
+    expect(buf.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
 
     // Answer 4: 1-olam title remains unchanged, and Bo'g'inlashni o'rgatish is a separate coming-soon forest
     expect(READING_WORLDS[0]?.titleUz).toBe('1-olam: Ilk bo‘g‘inlar o‘rmoni');
@@ -281,12 +281,12 @@ describe('Alifbo 2.3.2 — Curriculum, Visuals, Auth Simplification, Guest Remin
         'Zukko tulki yangi harf va so‘zlar bilan kutmoqda!',
     );
 
-    const httpsKeyboard = buildDailyReminderKeyboard('https://alifbo-eight.vercel.app/');
+    const httpsKeyboard = buildDailyReminderKeyboard('https://www.zukkokids.uz/');
     expect(httpsKeyboard).toEqual([
       [
         {
           text: '🦊 Mashqni boshlash',
-          web_app: { url: 'https://alifbo-eight.vercel.app/?source=tg_reminder' },
+          web_app: { url: 'https://www.zukkokids.uz/?source=tg_reminder' },
         },
       ],
     ]);
@@ -465,7 +465,7 @@ describe('Alifbo 2.3.2 — Curriculum, Visuals, Auth Simplification, Guest Remin
     const openTelegramLinkSpy = vi.fn();
     vi.stubGlobal('window', {
       location: {
-        origin: 'https://alifbo-eight.vercel.app',
+        origin: 'https://www.zukkokids.uz',
         hash: '#tgWebAppData=auth_date%3D123%26hash%3Dabc',
       },
       sessionStorage: ss,
@@ -484,11 +484,11 @@ describe('Alifbo 2.3.2 — Curriculum, Visuals, Auth Simplification, Guest Remin
     expect(isTelegramWebAppContext()).toBe(true);
 
     openExternalPwaBridge();
-    expect(openLinkSpy).toHaveBeenCalledWith('https://alifbo-eight.vercel.app');
+    expect(openLinkSpy).toHaveBeenCalledWith('https://www.zukkokids.uz');
 
-    openTelegramDeepLink('https://t.me/alifbo_uz_robot?start=auth_test123');
+    openTelegramDeepLink('https://t.me/zukkokidsuz_bot?start=auth_test123');
     expect(openTelegramLinkSpy).toHaveBeenCalledWith(
-      'https://t.me/alifbo_uz_robot?start=auth_test123',
+      'https://t.me/zukkokidsuz_bot?start=auth_test123',
     );
 
     const authSrc = fs.readFileSync(path.join(ROOT, 'src/components/AuthScreen.tsx'), 'utf8');
@@ -498,7 +498,7 @@ describe('Alifbo 2.3.2 — Curriculum, Visuals, Auth Simplification, Guest Remin
     // Regular browser (empty initData, unknown platform, empty sessionStorage) -> false
     const cleanSs = createMockStorage();
     vi.stubGlobal('window', {
-      location: { origin: 'https://alifbo-eight.vercel.app', hash: '' },
+      location: { origin: 'https://www.zukkokids.uz', hash: '' },
       sessionStorage: cleanSs,
       Telegram: { WebApp: { initData: '', platform: 'unknown' } },
       open: vi.fn(),

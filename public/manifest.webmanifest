@@ -1,7 +1,8 @@
 {
-  "name": "Zukko Kids — O‘zbek alifbosini o‘yin orqali o‘rganish",
-  "short_name": "Zukko Kids",
-  "description": "Zukko Kids — O‘zbek alifbosini o‘yin orqali o‘rganish: harflar, bo‘g‘inlar va so‘zlarni o‘rgatuvchi interaktiv o‘yin.",
+  "id": "https://www.zukkokids.uz/",
+  "name": "ZukkoKids — O‘zbek alifbosini o‘yin orqali o‘rganish",
+  "short_name": "ZukkoKids",
+  "description": "ZukkoKids — O‘zbek alifbosini o‘yin orqali o‘rganish: harflar, bo‘g‘inlar va so‘zlarni o‘rgatuvchi interaktiv o‘yin.",
   "lang": "uz",
   "start_url": "/",
   "scope": "/",
