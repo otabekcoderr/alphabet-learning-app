@@ -30,7 +30,7 @@ function redirectWithCleanup(url: string, clearCookieHeader: string): Response {
 }
 
 async function handleGoogleStart(request: Request): Promise<Response> {
-  const origin = getRequestOrigin(request);
+  const origin = getRequestOrigin(request).replace(/\/+$/, '');
 
   if (!isDbConfigured()) {
     return Response.redirect(`${origin}/?auth_error=db_not_configured`, 302);
@@ -68,7 +68,7 @@ async function handleGoogleStart(request: Request): Promise<Response> {
 }
 
 async function handleGoogleCallback(request: Request): Promise<Response> {
-  const origin = getRequestOrigin(request);
+  const origin = getRequestOrigin(request).replace(/\/+$/, '');
   const clearState = clearOAuthStateCookie(request);
 
   if (!isDbConfigured()) {

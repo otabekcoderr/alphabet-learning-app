@@ -13,6 +13,7 @@ import {
   Cloud,
   Compass,
   Copy,
+  Delete,
   Download,
   ExternalLink,
   Flame,
@@ -58,6 +59,11 @@ export function CopyIcon({ size = 16, className }: IconProps) {
 /** Crisp SVG checkmark icon powered by Lucide (`Check`). */
 export function CheckIcon({ size = 18, className }: IconProps) {
   return <Check size={size} strokeWidth={2.75} aria-hidden="true" className={className} />;
+}
+
+/** Crisp SVG backspace icon powered by Lucide (`Delete`). */
+export function BackspaceIcon({ size = 20, className }: IconProps) {
+  return <Delete size={size} strokeWidth={2.2} aria-hidden="true" className={className} />;
 }
 
 export {

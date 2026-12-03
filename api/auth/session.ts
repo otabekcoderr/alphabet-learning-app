@@ -127,7 +127,7 @@ async function handleLogin(request: Request): Promise<Response> {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, errorUz: "Noto'g'ri so'rov formati." }, 400);
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri so‘rov formati." }, 400);
   }
 
   const contact = typeof body.contact === 'string' ? body.contact : '';
@@ -235,7 +235,7 @@ async function handleRegister(request: Request): Promise<Response> {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, errorUz: "Noto'g'ri so'rov formati." }, 400);
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri so‘rov formati." }, 400);
   }
 
   const contactDisplay = typeof body.contact === 'string' ? body.contact.trim() : '';
@@ -367,7 +367,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   return jsonResponse(
-    { ok: false, code: 'invalid_action', errorUz: "Noto'g'ri action parametri." },
+    { ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." },
     400,
   );
 }
@@ -386,7 +386,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   return jsonResponse(
-    { ok: false, code: 'invalid_action', errorUz: "Noto'g'ri action parametri." },
+    { ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." },
     400,
   );
 }

@@ -1,4 +1,5 @@
 const PWA_DISMISS_STORAGE_KEY = 'alifbo_pwa_install_dismissed_v1';
+const PWA_SETTINGS_DISMISS_STORAGE_KEY = 'alifbo_pwa_settings_dismissed_v1';
 
 export interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
@@ -65,18 +66,25 @@ export function isIosSafariBrowser(): boolean {
   return isIos && isWebKit && !isCriOSOrFxiOS;
 }
 
-export function isPwaBannerDismissed(): boolean {
+function getPwaDismissKey(variant: 'home' | 'settings' = 'home'): string {
+  return variant === 'settings' ? PWA_SETTINGS_DISMISS_STORAGE_KEY : PWA_DISMISS_STORAGE_KEY;
+}
+
+export function isPwaBannerDismissed(variant: 'home' | 'settings' = 'home'): boolean {
   try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(PWA_DISMISS_STORAGE_KEY) === '1';
+    return (
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem(getPwaDismissKey(variant)) === '1'
+    );
   } catch {
     return false;
   }
 }
 
-export function dismissPwaBanner(): void {
+export function dismissPwaBanner(variant: 'home' | 'settings' = 'home'): void {
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(PWA_DISMISS_STORAGE_KEY, '1');
+      localStorage.setItem(getPwaDismissKey(variant), '1');
     }
   } catch {
     // Ignore storage quota errors in private mode

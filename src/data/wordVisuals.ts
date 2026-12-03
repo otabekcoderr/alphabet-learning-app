@@ -405,6 +405,7 @@ export function hasExplicitVisualMapping(params: {
   if (params.wordId && CUSTOM_WORD_VISUAL_BY_ID[params.wordId]) return true;
   if (findMappedEmojiPath(params.emoji)) return true;
   if (params.letter === 'A') return true;
+  if (params.letter === '’' || params.letter === "'") return true;
   return false;
 }
 
@@ -421,6 +422,7 @@ export function resolveVisualSrc(params: {
   const mappedEmoji = findMappedEmojiPath(params.emoji);
   if (mappedEmoji) return mappedEmoji;
   if (params.letter === 'A') return '/images/words/anor.webp';
+  if (params.letter === '’' || params.letter === "'") return '/images/words/alo.webp';
   return '/images/emoji/1f34e.svg';
 }
 

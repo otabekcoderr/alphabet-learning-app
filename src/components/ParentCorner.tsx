@@ -276,12 +276,9 @@ export function ParentCorner({
         )
       : null;
 
-  const headlineProblemLetters: string[] =
-    problemGraphemes.length > 0
-      ? problemGraphemes
-          .slice(0, 5)
-          .map((g) => formatGraphemeForScript(g.grapheme, 'standard_latin').toUpperCase())
-      : strugglingLetters.slice(0, 5).map((l) => l.letter.toUpperCase());
+  const headlineProblemLetters: string[] = problemGraphemes
+    .slice(0, 5)
+    .map((g) => formatGraphemeForScript(g.grapheme, 'standard_latin').toUpperCase());
 
   const firstPendingWord = pendingVerifyItems[0] ?? null;
 
@@ -448,6 +445,7 @@ export function ParentCorner({
             type="button"
             className="btn-3d-cream btn-compact btn-with-icon nav-btn notif-bell-btn parent-topbar-icon-btn"
             aria-label={`Bildirishnomalar${unreadNotifCount > 0 ? ` (${unreadNotifCount} ta yangi)` : ''}`}
+            title="Bildirishnomalar"
             onClick={() => {
               playFeedbackChime('pop');
               setNotificationsOpen(true);
@@ -464,6 +462,7 @@ export function ParentCorner({
             type="button"
             className="btn-3d-cream btn-compact btn-with-icon nav-btn parent-topbar-icon-btn"
             aria-label="Fikr bildirish"
+            title="Fikr bildirish"
             onClick={() => {
               playFeedbackChime('pop');
               setFeedbackOpen(true);
@@ -983,7 +982,7 @@ export function ParentCorner({
             <section className="parent-card">
               <h3>Alifbo harflari mustahkamlanishi</h3>
               <p className="muted-text" style={{ marginTop: 0 }}>
-                Mustahkamlangan harflar:{' '}
+                Mustahkamlangan harflar (29 harf + ’):{' '}
                 <strong>
                   {alphabetSummary.masteredCount} / {alphabetSummary.total} ({alphabetSummary.pct}%)
                 </strong>

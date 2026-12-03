@@ -172,7 +172,7 @@ async function issueCodeForUser(
     await sendTelegramMessage(
       botToken,
       chatId,
-      "Uzr, ZukkoKids ma'lumotlar bazasi hali ulanmagan. Keyinroq urinib ko‘ring.",
+      "Uzr, ZukkoKids ma’lumotlar bazasi hali ulanmagan. Keyinroq urinib ko‘ring.",
     );
     return;
   }
@@ -282,7 +282,7 @@ async function handleIdCommand(
     await sendTelegramMessage(
       botToken,
       chatId,
-      "Ma'lumotlar bazasi hali ulanmagan.",
+      "Ma’lumotlar bazasi hali ulanmagan.",
     );
     return;
   }
@@ -462,7 +462,7 @@ async function handleReminderCommandOrAction(
 ): Promise<void> {
   if (tgUser.is_bot) return;
   if (!isDbConfigured()) {
-    await sendTelegramMessage(botToken, chatId, "Ma'lumotlar bazasi hali ulanmagan.");
+    await sendTelegramMessage(botToken, chatId, "Ma’lumotlar bazasi hali ulanmagan.");
     return;
   }
 

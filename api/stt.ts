@@ -60,7 +60,7 @@ async function parseSttRequest(request: Request): Promise<ParsedAudioInput | Res
     try {
       form = await request.formData();
     } catch {
-      return jsonResponse({ ok: false, error: "Noto'g'ri multipart audio so'rovi." }, 400);
+      return jsonResponse({ ok: false, error: "Noto‘g‘ri multipart audio so‘rovi." }, 400);
     }
     const filePart = form.get('file') ?? form.get('audio');
     if (!(filePart instanceof Blob)) {
@@ -92,7 +92,7 @@ async function parseSttRequest(request: Request): Promise<ParsedAudioInput | Res
     try {
       payload = (await request.json()) as Record<string, unknown>;
     } catch {
-      return jsonResponse({ ok: false, error: "Noto'g'ri JSON formati." }, 400);
+      return jsonResponse({ ok: false, error: "Noto‘g‘ri JSON formati." }, 400);
     }
     if (!expected && typeof payload.expected === 'string') {
       expected = payload.expected.trim();
@@ -143,7 +143,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonResponse({ ok: false, error: 'Kutilayotgan matn juda uzun.' }, 400);
   }
   if (audioBuf.length === 0) {
-    return jsonResponse({ ok: false, error: "Bo'sh audio yuborildi." }, 400);
+    return jsonResponse({ ok: false, error: "Bo‘sh audio yuborildi." }, 400);
   }
   if (audioBuf.length > MAX_AUDIO_BYTES) {
     return jsonResponse({ ok: false, error: 'Audio hajmi 1.5 MB dan oshmasligi kerak.' }, 413);

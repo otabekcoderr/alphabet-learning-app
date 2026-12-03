@@ -369,6 +369,11 @@ export function LessonPlayer({
     consecutiveSttFailures >= STT_FALLBACK_FAILURE_THRESHOLD ||
     micPermissionBlocked;
 
+  const canWordHunterSpeak =
+    !isOfflineFallbackActive &&
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getUserMedia);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleOnline = () => setBrowserOnline(true);
@@ -979,13 +984,7 @@ export function LessonPlayer({
     setHunterFeedback(null);
     setHunterMatched(true);
 
-    const canVoiceSpeak =
-      !isOfflineFallbackActive &&
-      !micPermissionBlocked &&
-      typeof navigator !== 'undefined' &&
-      Boolean(navigator.mediaDevices?.getUserMedia);
-
-    if (!canVoiceSpeak) {
+    if (!canWordHunterSpeak) {
       void playWordItemAudio(currentItem);
       scheduleStage1Advance(850);
       return;
@@ -1991,9 +1990,12 @@ export function LessonPlayer({
   const stagePrompt = (() => {
     if (wordPhase === 'stage1_build') {
       if (buildGameMode === 'word_hunter') {
-        return hunterMatched
-          ? INSTRUCTION_FALLBACK_TEXT.instr_stage1_word_hunter_speak
-          : INSTRUCTION_FALLBACK_TEXT.instr_stage1_word_hunter;
+        if (hunterMatched) {
+          return canWordHunterSpeak
+            ? INSTRUCTION_FALLBACK_TEXT.instr_stage1_word_hunter_speak
+            : `Barakalla! «${currentItem.text}» so‘zini topding! Endi o‘zing ovoz chiqarib takrorla.`;
+        }
+        return INSTRUCTION_FALLBACK_TEXT.instr_stage1_word_hunter;
       }
       if (buildGameMode === 'sentence_builder') {
         return INSTRUCTION_FALLBACK_TEXT.instr_stage1_sentence;
@@ -2063,7 +2065,11 @@ export function LessonPlayer({
 
   const replayActiveInstruction = () => {
     if (wordPhase === 'stage1_build' && buildGameMode === 'word_hunter' && hunterMatched) {
-      void playInstructionAudio('instr_stage1_word_hunter_speak');
+      if (canWordHunterSpeak) {
+        void playInstructionAudio('instr_stage1_word_hunter_speak');
+      } else {
+        void playWordItemAudio(currentItem);
+      }
       return;
     }
     if (wordPhase === 'stage1_build' && buildGameMode === 'bubbles') {
@@ -2429,7 +2435,7 @@ export function LessonPlayer({
                         ))}
                       </div>
 
-                      {!isOfflineFallbackActive && (
+                      {canWordHunterSpeak && (
                         <div className="hunter-mic-actions">
                           <button
                             type="button"
@@ -2468,10 +2474,10 @@ export function LessonPlayer({
                         </p>
                       )}
 
-                      {(hunterAttempts >= 2 || hunterServerFailed || isOfflineFallbackActive) && (
+                      {(hunterAttempts >= 2 || hunterServerFailed || !canWordHunterSpeak) && (
                         <button
                           type="button"
-                          className={`${isOfflineFallbackActive || hunterServerFailed ? 'btn-3d-emerald' : 'btn-3d-cream'} btn-compact btn-with-icon`}
+                          className={`${!canWordHunterSpeak || hunterServerFailed ? 'btn-3d-emerald' : 'btn-3d-cream'} btn-compact btn-with-icon`}
                           onClick={() => {
                             void playWordItemAudio(currentItem);
                             scheduleStage1Advance(650);

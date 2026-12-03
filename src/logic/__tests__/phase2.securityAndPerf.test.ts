@@ -128,6 +128,20 @@ describe('Alifbo 2.3 Phase 2 — Security Shield, Cost Guardrails, 8/12 Consolid
     expect(startRes.headers.get('location')).toContain('https://accounts.google.com/o/oauth2/v2/auth');
     expect(startRes.headers.get('set-cookie')).toContain('alifbo_oauth_state=');
 
+    const prodGoogleStartRes = await googleAuthGet(
+      new Request('https://www.zukkokids.uz/api/auth/google', {
+        headers: {
+          'x-forwarded-host': 'www.zukkokids.uz',
+          'x-forwarded-proto': 'https',
+        },
+      }),
+    );
+    expect(prodGoogleStartRes.status).toBe(302);
+    const prodAuthLoc = new URL(prodGoogleStartRes.headers.get('location') || '');
+    expect(prodAuthLoc.searchParams.get('redirect_uri')).toBe(
+      'https://www.zukkokids.uz/api/auth/google/callback',
+    );
+
     const callbackCancelRes = await googleAuthGet(
       new Request('https://alifbo-eight.vercel.app/api/auth/google?action=callback&error=access_denied'),
     );

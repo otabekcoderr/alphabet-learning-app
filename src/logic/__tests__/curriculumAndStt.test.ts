@@ -276,7 +276,7 @@ describe('Phase A3: client STT integration against fake server & voice UI state 
 
   it('never allows self-confirm when voice server is online (even with mic permission blocked) and exposes parent offline banner text', () => {
     expect(PARENT_OFFLINE_BANNER_TITLE).toBe(
-      "Ovoz tekshiruvi hozir o'chiq: server ishga tushirilmagan",
+      "Ovoz tekshiruvi hozir o‘chiq: server ishga tushirilmagan",
     );
 
     const onlineReady = resolveVoiceStepUiState({

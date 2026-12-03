@@ -103,7 +103,7 @@ type GateView = { screen: 'welcome' } | { screen: 'auth'; mode: 'signup' | 'logi
 function mapAuthErrorCodeToUz(code: string): string {
   switch (code) {
     case 'db_not_configured':
-      return "Ma'lumotlar bazasi hali ulanmagan.";
+      return "Ma’lumotlar bazasi hali ulanmagan.";
     case 'google_not_configured':
       return 'Google orqali kirish hali sozlanmagan (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET kerak).';
     case 'google_cancelled':
@@ -153,6 +153,7 @@ export function App() {
   const [sessionRestoreDone, setSessionRestoreDone] = useState<boolean>(false);
   const [guestReturnPromptOpen, setGuestReturnPromptOpen] = useState<boolean>(false);
   const [shellFeedbackOpen, setShellFeedbackOpen] = useState<boolean>(false);
+  const [previewWelcome, setPreviewWelcome] = useState<boolean>(false);
   const guestPromptCheckedRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -554,6 +555,7 @@ export function App() {
     setRemoteSessionActive(false);
     setAuthUrlError(null);
     setBismillahPending(false);
+    setPreviewWelcome(false);
     setTab('home');
     setGateView({ screen: 'welcome' });
     clearGuestMigrationSnapshot();
@@ -611,6 +613,7 @@ export function App() {
       };
     });
     setTab('home');
+    setPreviewWelcome(false);
   }, [state.surveyData]);
 
   const handleAuthenticatedSuccess = useCallback(
@@ -676,6 +679,7 @@ export function App() {
         return merged.state;
       });
       setTab('home');
+      setPreviewWelcome(false);
     },
     [],
   );
@@ -815,6 +819,44 @@ export function App() {
           onAuthenticated={handleAuthenticatedSuccess}
         />
       </Suspense>
+    );
+  }
+
+  // Allow returning from Child Home / Map to the landing page while keeping the session active
+  if (previewWelcome && state.surveyData !== null) {
+    return (
+      <>
+        <WelcomeScreen
+          hasActiveSession
+          onReturnToMap={() => setPreviewWelcome(false)}
+          onStartFree={() => {
+            setPreviewWelcome(false);
+            if (isGuest) setUpgradeAuthOpen(true);
+          }}
+          onTryNow={() => setPreviewWelcome(false)}
+          onLogin={() => {
+            setPreviewWelcome(false);
+            if (isGuest) setUpgradeAuthOpen(true);
+          }}
+          onOpenParents={() => {
+            setPreviewWelcome(false);
+            handleOpenParentButton();
+          }}
+          onOpenFeedback={() => setShellFeedbackOpen(true)}
+        />
+        {shellFeedbackOpen && (
+          <Suspense fallback={null}>
+            <LazyFeedbackModal
+              isOpen={shellFeedbackOpen}
+              onClose={() => setShellFeedbackOpen(false)}
+              childName={state.profile.name}
+              publicId={displayPublicId}
+              isGuest={isGuest}
+              sessionsCompleted={state.completedSessionsCount}
+            />
+          </Suspense>
+        )}
+      </>
     );
   }
 
@@ -995,7 +1037,16 @@ export function App() {
 
       <header className="app-header">
         <div className="app-header-left">
-          <button type="button" className="brand" onClick={goToChildHome} aria-label="ZukkoKids Bosh sahifa">
+          <button
+            type="button"
+            className="brand"
+            onClick={() => {
+              playFeedbackChime('pop');
+              setPreviewWelcome(true);
+            }}
+            title="Bosh sahifa"
+            aria-label="ZukkoKids — Bosh sahifa"
+          >
             <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           </button>
           <span className="beta-pill-badge beta-pill-header" title="Sinov (Beta) versiyasi">
@@ -1014,7 +1065,7 @@ export function App() {
               playFeedbackChime('pop');
               setTab('alphabet');
             }}
-            aria-label="O‘zbek Alifbosi — 29 ta harf"
+            aria-label="O‘zbek Alifbosi — 29 ta harf va tutuq belgisi"
           >
             <span className="abc-letter abc-a">A</span>
             <span className="abc-letter abc-b">B</span>
@@ -1069,6 +1120,16 @@ export function App() {
 
       <footer className="app-beta-footer">
         <span>Zukko Kids · Sinov (Beta)</span>
+        <button
+          type="button"
+          className="beta-feedback-link"
+          onClick={() => {
+            playFeedbackChime('pop');
+            setPreviewWelcome(true);
+          }}
+        >
+          Bosh sahifa
+        </button>
         <button
           type="button"
           className="beta-feedback-link"

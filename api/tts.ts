@@ -144,7 +144,7 @@ async function handleTts(
   voiceStyle: 'friendly' | 'neutral',
 ): Promise<Response> {
   if (!text) {
-    return jsonResponse({ ok: false, error: "text parametri bo'sh" }, 400);
+    return jsonResponse({ ok: false, error: "text parametri bo‘sh" }, 400);
   }
   if (text.length > MAX_TTS_TEXT_LENGTH) {
     return jsonResponse({ ok: false, error: 'text juda uzun' }, 400);
@@ -250,7 +250,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     parsed = (await request.json()) as { text?: unknown; voice_style?: unknown };
   } catch {
-    return jsonResponse({ ok: false, error: "Noto'g'ri JSON" }, 400);
+    return jsonResponse({ ok: false, error: "Noto‘g‘ri JSON" }, 400);
   }
   const text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
   const voiceStyle =

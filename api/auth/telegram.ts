@@ -160,7 +160,7 @@ async function handleTelegramStart(request: Request): Promise<Response> {
         ok: false,
         code: 'db_not_configured',
         errorUz:
-          "Ma'lumotlar bazasi yoki token xotirasi ulanmagan (DATABASE_URL yoki KV_REST_API_URL kerak).",
+          "Ma’lumotlar bazasi yoki token xotirasi ulanmagan (DATABASE_URL yoki KV_REST_API_URL kerak).",
       },
       503,
     );
@@ -273,7 +273,7 @@ async function handleTelegramStatus(request: Request): Promise<Response> {
       {
         ok: false,
         code: 'db_not_configured',
-        errorUz: "Ma'lumotlar bazasi yoki token xotirasi ulanmagan.",
+        errorUz: "Ma’lumotlar bazasi yoki token xotirasi ulanmagan.",
       },
       503,
     );
@@ -401,7 +401,7 @@ async function handleTelegramCodeAuth(request: Request): Promise<Response> {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, errorUz: "Noto'g'ri so'rov formati." }, 400);
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri so‘rov formati." }, 400);
   }
 
   const cleanCode =
@@ -551,7 +551,7 @@ async function handleTelegramWebAppAuth(request: Request): Promise<Response> {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, errorUz: "Noto'g'ri so'rov formati." }, 400);
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri so‘rov formati." }, 400);
   }
 
   const initData = typeof body.initData === 'string' ? body.initData : '';
@@ -661,7 +661,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   return jsonResponse(
-    { ok: false, code: 'invalid_action', errorUz: "Noto'g'ri action parametri." },
+    { ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." },
     400,
   );
 }
@@ -681,7 +681,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   return jsonResponse(
-    { ok: false, code: 'invalid_action', errorUz: "Noto'g'ri action parametri." },
+    { ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." },
     400,
   );
 }

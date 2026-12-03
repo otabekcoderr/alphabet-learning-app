@@ -174,7 +174,7 @@ async function handleList(request: Request): Promise<Response> {
     });
   } catch (err) {
     console.error('Notifications list error:', err instanceof Error ? err.message : 'err');
-    return jsonResponse({ ok: false, errorUz: "Bildirishnomalarni o'qishda xatolik." }, 500);
+    return jsonResponse({ ok: false, errorUz: "Bildirishnomalarni o‘qishda xatolik." }, 500);
   }
 }
 
@@ -199,7 +199,7 @@ async function handleSettings(request: Request): Promise<Response> {
   });
   if (!rl.allowed) {
     return jsonResponse(
-      { ok: false, code: 'rate_limited', errorUz: "Juda ko'p so'rov yuborildi. Biroz kuting." },
+      { ok: false, code: 'rate_limited', errorUz: "Juda ko‘p so‘rov yuborildi. Biroz kuting." },
       429,
       { 'Retry-After': String(rl.retryAfterSec) },
     );
@@ -209,7 +209,7 @@ async function handleSettings(request: Request): Promise<Response> {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, errorUz: "Noto'g'ri JSON formati." }, 400);
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri JSON formati." }, 400);
   }
 
   try {
@@ -302,7 +302,7 @@ async function handleTelegramLink(request: Request): Promise<Response> {
   });
   if (!rl.allowed) {
     return jsonResponse(
-      { ok: false, code: 'rate_limited', errorUz: "Juda ko'p ulanish urinishi. Biroz kuting." },
+      { ok: false, code: 'rate_limited', errorUz: "Juda ko‘p ulanish urinishi. Biroz kuting." },
       429,
       { 'Retry-After': String(rl.retryAfterSec) },
     );
@@ -325,7 +325,7 @@ async function handleTelegramLink(request: Request): Promise<Response> {
       {
         ok: false,
         code: 'db_not_configured',
-        errorUz: "Ma'lumotlar bazasi yoki token xotirasi ulanmagan.",
+        errorUz: "Ma’lumotlar bazasi yoki token xotirasi ulanmagan.",
       },
       503,
     );
@@ -414,7 +414,7 @@ async function handleAdminAlert(request: Request): Promise<Response> {
   });
   if (!rl.allowed) {
     return jsonResponse(
-      { ok: false, code: 'rate_limited', errorUz: "Juda ko'p so'rov yuborildi. Biroz kuting." },
+      { ok: false, code: 'rate_limited', errorUz: "Juda ko‘p so‘rov yuborildi. Biroz kuting." },
       429,
       { 'Retry-After': String(rl.retryAfterSec) },
     );
@@ -424,7 +424,7 @@ async function handleAdminAlert(request: Request): Promise<Response> {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, errorUz: "Noto'g'ri JSON formati." }, 400);
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri JSON formati." }, 400);
   }
 
   const text = typeof body.text === 'string' ? body.text.trim() : '';
@@ -677,7 +677,7 @@ export async function GET(request: Request): Promise<Response> {
   if (action === 'cron-daily-reminder') {
     return handleCronDailyReminder(request);
   }
-  return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto'g'ri action parametri." }, 400);
+  return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." }, 400);
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -697,5 +697,5 @@ export async function POST(request: Request): Promise<Response> {
   if (action === 'cron-daily-reminder') {
     return handleCronDailyReminder(request);
   }
-  return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto'g'ri action parametri." }, 400);
+  return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." }, 400);
 }

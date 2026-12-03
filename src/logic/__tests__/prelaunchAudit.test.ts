@@ -215,5 +215,25 @@ describe('Pre-Launch Marketing & Reality Audit checks', () => {
     expect(parentCornerSrc).toContain('zukkokids-backup-');
 
     expect(lessonPlayerSrc).toContain('hunterServerFailed');
+    expect(lessonPlayerSrc).toContain('canWordHunterSpeak');
+
+    const authScreenSrc = fs.readFileSync(path.join(ROOT, 'src/components/AuthScreen.tsx'), 'utf8');
+    const notifPanelSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/ParentNotificationsPanel.tsx'),
+      'utf8',
+    );
+    const viteEnvSrc = fs.readFileSync(path.join(ROOT, 'src/vite-env.d.ts'), 'utf8');
+    const pinModalSrc = fs.readFileSync(path.join(ROOT, 'src/components/PinModal.tsx'), 'utf8');
+    const pwaBannerSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/PwaInstallBanner.tsx'),
+      'utf8',
+    );
+
+    expect(authScreenSrc).not.toContain('alifbo_uz_robot');
+    expect(notifPanelSrc).not.toContain('alifbo_uz_robot');
+    expect(viteEnvSrc).not.toContain('VITE_TG_BOT_TOKEN');
+    expect(pinModalSrc).not.toContain('⌫');
+    expect(pinModalSrc).toContain('BackspaceIcon');
+    expect(pwaBannerSrc).toContain('dismissPwaBanner(variant)');
   });
 });

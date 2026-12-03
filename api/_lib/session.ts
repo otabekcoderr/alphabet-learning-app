@@ -181,7 +181,7 @@ export function dbUnavailableResponse(): Response {
       ok: false,
       code: 'db_not_configured',
       errorUz:
-        "Ma'lumotlar bazasi hali ulanmagan. Vercel loyihasiga Neon Postgres ulangandan so'ng bu amal ishlaydi.",
+        "Ma’lumotlar bazasi hali ulanmagan. Vercel loyihasiga Neon Postgres ulangandan so‘ng bu amal ishlaydi.",
     },
     503,
   );

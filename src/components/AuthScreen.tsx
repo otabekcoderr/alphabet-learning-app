@@ -208,7 +208,7 @@ export function AuthScreen({
     if (!providers?.dbConfigured) {
       playFeedbackChime('soft-bonk');
       setError(
-        "Google orqali kirish uchun avval Vercel loyihasiga Neon ma'lumotlar bazasi ulanishi kerak.",
+        "Google orqali kirish uchun avval Vercel loyihasiga Neon ma’lumotlar bazasi ulanishi kerak.",
       );
       return;
     }
@@ -265,7 +265,7 @@ export function AuthScreen({
         });
         return;
       }
-      // Fall through to @alifbo_uz_robot deep-link flow if initData is stale/invalid
+      // Fall through to @zukkokidsuz_bot deep-link flow if initData is stale/invalid
       webAppErrUz = res.errorUz;
     }
 
@@ -282,7 +282,7 @@ export function AuthScreen({
       playFeedbackChime('soft-bonk');
       setError(
         webAppErrUz ||
-          "Telegram orqali kirish uchun avval Vercel loyihasiga Neon ma'lumotlar bazasi yoki KV xotira ulanishi kerak.",
+          "Telegram orqali kirish uchun avval Vercel loyihasiga Neon ma’lumotlar bazasi yoki KV xotira ulanishi kerak.",
       );
       return;
     }

@@ -586,7 +586,15 @@ export function AlphabetRecallDrawer({
         )}
         <strong className="alifbo-tile-glyph">{shortLabel}</strong>
         {isMark && <span className="alifbo-tile-mark-sub">tutuq</span>}
-        {tapCount > 0 && <span className="alphabet-mini-badge">{tapCount}</span>}
+        {tapCount > 0 && (
+          <span
+            className="alphabet-mini-badge"
+            title={`Eshitish/eslatma soni: ${tapCount} marta`}
+            aria-label={`${tapCount} marta eshitilgan`}
+          >
+            {tapCount}
+          </span>
+        )}
       </motion.button>
     );
   };
@@ -638,11 +646,12 @@ export function AlphabetRecallDrawer({
               type="button"
               role="tab"
               aria-selected={mode === 'chart'}
+              title="29 ta harf va 1 ta tutuq belgisi (jami 30 ta)"
               className={`alphabet-seg-tab ${mode === 'chart' ? 'alphabet-seg-tab-active' : ''}`}
               onClick={() => handleSwitchMode('chart')}
             >
               <BookOpen size={15} />
-              <span>29 harf</span>
+              <span>29 harf + ’</span>
             </button>
             <button
               type="button"
@@ -673,6 +682,10 @@ export function AlphabetRecallDrawer({
               <div className="alphabet-grid-6col">
                 {orderedAlphabet.map((entry, idxInGrid) => renderChartTile(entry, idxInGrid))}
               </div>
+              <p className="alphabet-grid-legend">
+                29 ta harf + tutuq belgisi (30) · Katakcha burchagidagi raqam — harf necha marta
+                eshitilganini ko‘rsatadi.
+              </p>
             </section>
 
             {/* Right 38% (Desktop) / Sticky Compact Horizontal Card (Mobile) */}
@@ -689,14 +702,20 @@ export function AlphabetRecallDrawer({
                     <div className="alphabet-showcase-top">
                       <div className="alphabet-pair-display" aria-label={selected.display}>
                         <span className="pair-upper">{selectedUpper}</span>
-                        {selectedLower && !selectedLower.startsWith('(') && (
-                          <span className="pair-lower">{selectedLower}</span>
+                        {selected.category === 'mark' ? (
+                          <span className="pair-mark-label">Tutuq</span>
+                        ) : (
+                          selectedLower &&
+                          !selectedLower.startsWith('(') && (
+                            <span className="pair-lower">{selectedLower}</span>
+                          )
                         )}
                       </div>
 
                       <div className="alphabet-showcase-visual">
                         <GameVisual
                           emoji={selected.exampleEmoji}
+                          wordId={selected.letter === '’' ? 'alo' : undefined}
                           letter={selected.letter}
                           alt={selected.exampleWord}
                           size={124}
@@ -777,6 +796,7 @@ export function AlphabetRecallDrawer({
                   >
                     <GameVisual
                       emoji={entry.exampleEmoji}
+                      wordId={entry.letter === '’' ? 'alo' : undefined}
                       letter={entry.letter}
                       alt={entry.exampleWord}
                       size={22}
@@ -916,6 +936,7 @@ export function AlphabetRecallDrawer({
                       >
                         <GameVisual
                           emoji={entry.exampleEmoji}
+                          wordId={entry.letter === '’' ? 'alo' : undefined}
                           letter={entry.letter}
                           alt={entry.exampleWord}
                           size={72}
@@ -934,6 +955,7 @@ export function AlphabetRecallDrawer({
                 <div className="alphabet-target-badge">
                   <GameVisual
                     emoji={current.exampleEmoji}
+                    wordId={current.letter === '’' ? 'alo' : undefined}
                     letter={current.letter}
                     alt={current.exampleWord}
                     size={76}

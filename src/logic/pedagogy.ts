@@ -10,7 +10,7 @@ export const MAX_UNVERIFIED_CAP = 10;
 export const MAX_UNVERIFIED_AHEAD = DEFAULT_UNVERIFIED_CAP;
 export const EAR_ADVANCE_MIN_MS = 1200;
 export const UNVERIFIED_PRAISE_MIN_MS = 1200;
-export const PARENT_OFFLINE_BANNER_TITLE = "Ovoz tekshiruvi hozir o'chiq: server ishga tushirilmagan";
+export const PARENT_OFFLINE_BANNER_TITLE = "Ovoz tekshiruvi hozir o‘chiq: server ishga tushirilmagan";
 
 export function evaluateUnverifiedSelfConfirm(params: {
   aiOnline: boolean;
@@ -314,7 +314,7 @@ export function evaluateSpeechResult(
   if (isSilence || !normTranscript) {
     return {
       outcome: 'silence',
-      messageUz: "Ovozingiz eshitilmadi. Mikrofonga yaqinroq bo'lib, balandroq aytib ko'ring!",
+      messageUz: "Ovozingiz eshitilmadi. Mikrofonga yaqinroq bo‘lib, balandroq aytib ko‘ring!",
       starsEarned: 0,
     };
   }

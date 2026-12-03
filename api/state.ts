@@ -204,7 +204,7 @@ export async function GET(request: Request): Promise<Response> {
     });
   } catch (err) {
     console.error('State GET error:', err);
-    return jsonResponse({ ok: false, errorUz: "Ma'lumotni o'qishda xatolik." }, 500);
+    return jsonResponse({ ok: false, errorUz: "Ma’lumotni o‘qishda xatolik." }, 500);
   }
 }
 
@@ -232,7 +232,7 @@ export async function PUT(request: Request): Promise<Response> {
   });
   if (!rl.allowed) {
     return jsonResponse(
-      { ok: false, code: 'rate_limited', errorUz: "Juda ko'p saqlash so'rovi yuborildi. Biroz kuting." },
+      { ok: false, code: 'rate_limited', errorUz: "Juda ko‘p saqlash so‘rovi yuborildi. Biroz kuting." },
       429,
       { 'Retry-After': String(rl.retryAfterSec) },
     );
@@ -242,18 +242,18 @@ export async function PUT(request: Request): Promise<Response> {
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, errorUz: "Noto'g'ri JSON formati." }, 400);
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri JSON formati." }, 400);
   }
 
   const stateObj = body.state;
   if (!stateObj || typeof stateObj !== 'object' || Array.isArray(stateObj)) {
-    return jsonResponse({ ok: false, errorUz: "state obyekti noto'g'ri." }, 400);
+    return jsonResponse({ ok: false, errorUz: "state obyekti noto‘g‘ri." }, 400);
   }
 
   const sanitizedState = sanitizeServerStatePayload(stateObj as Record<string, unknown>);
   const serialized = JSON.stringify(sanitizedState);
   if (Buffer.byteLength(serialized, 'utf8') > MAX_STATE_BYTES) {
-    return jsonResponse({ ok: false, errorUz: "Ma'lumot hajmi juda katta." }, 413);
+    return jsonResponse({ ok: false, errorUz: "Ma’lumot hajmi juda katta." }, 413);
   }
 
   try {
@@ -296,6 +296,6 @@ export async function PUT(request: Request): Promise<Response> {
     return jsonResponse({ ok: true });
   } catch (err) {
     console.error('State PUT error:', err);
-    return jsonResponse({ ok: false, errorUz: "Ma'lumotni saqlashda xatolik." }, 500);
+    return jsonResponse({ ok: false, errorUz: "Ma’lumotni saqlashda xatolik." }, 500);
   }
 }

@@ -12,6 +12,8 @@ interface WelcomeScreenProps {
   onLogin: () => void;
   onOpenParents: () => void;
   onOpenFeedback?: () => void;
+  hasActiveSession?: boolean;
+  onReturnToMap?: () => void;
 }
 
 type InfoModalTopic = 'games' | 'about' | 'method' | null;
@@ -29,6 +31,8 @@ export function WelcomeScreen({
   onLogin,
   onOpenParents,
   onOpenFeedback,
+  hasActiveSession = false,
+  onReturnToMap,
 }: WelcomeScreenProps) {
   const [infoTopic, setInfoTopic] = useState<InfoModalTopic>(null);
 
@@ -84,16 +88,29 @@ export function WelcomeScreen({
         </nav>
 
         <div className="welcome-header-actions">
-          <button
-            type="button"
-            className="welcome-login-link"
-            onClick={() => {
-              playFeedbackChime('pop');
-              onLogin();
-            }}
-          >
-            Kirish
-          </button>
+          {hasActiveSession && onReturnToMap ? (
+            <button
+              type="button"
+              className="btn-3d-emerald btn-compact"
+              onClick={() => {
+                playFeedbackChime('pop');
+                onReturnToMap();
+              }}
+            >
+              Xaritaga qaytish
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="welcome-login-link"
+              onClick={() => {
+                playFeedbackChime('pop');
+                onLogin();
+              }}
+            >
+              Kirish
+            </button>
+          )}
           <button
             type="button"
             className="welcome-parent-pill btn-3d-cream"

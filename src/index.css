@@ -2232,6 +2232,27 @@ h4,
   color: #2563EB;
 }
 
+.pair-mark-label {
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2.6dvh, 1.65rem);
+  font-weight: 700;
+  color: var(--text-brown);
+  background: #FFF7ED;
+  border: 1.5px solid #FDBA74;
+  border-radius: 999px;
+  padding: 4px 12px;
+  align-self: center;
+}
+
+.alphabet-grid-legend {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.35;
+}
+
 .alphabet-showcase-visual {
   width: clamp(6rem, 15dvh, 8.8rem);
   aspect-ratio: 1 / 1;
@@ -3852,7 +3873,7 @@ h4,
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 1120px;
+  max-width: 1200px;
   margin-left: auto;
   margin-right: auto;
 }
@@ -3862,42 +3883,93 @@ h4,
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   padding-bottom: 22px;
 }
 
 .parent-topbar-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.parent-topbar .brand-logo-img {
+  height: 34px;
 }
 
 .parent-topbar-title {
   margin: 0;
-  font-size: clamp(1.3rem, 2.3vw, 1.85rem);
+  font-size: clamp(1.05rem, 1.5vw, 1.38rem);
   font-weight: 700;
   color: var(--text-teal);
+  white-space: nowrap;
 }
 
 .parent-inline-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .parent-inline-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
-  padding: 8px 18px;
+  min-height: 40px;
+  padding: 7px 13px;
   border-radius: 999px;
   border: none;
   background: transparent;
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--text-teal);
+  white-space: nowrap;
+}
+
+@media (min-width: 1080px) {
+  .parent-topbar {
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+}
+
+@media (min-width: 1080px) and (max-width: 1360px) {
+  .parent-topbar-action-label {
+    display: none;
+  }
+
+  .parent-topbar-icon-btn {
+    min-width: 44px;
+    padding: 0 12px;
+    justify-content: center;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1079px) {
+  .parent-topbar {
+    gap: 10px;
+  }
+
+  .parent-inline-tabs {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    padding-top: 2px;
+  }
+
+  .parent-topbar-action-label {
+    display: none;
+  }
+
+  .parent-topbar-icon-btn {
+    min-width: 44px;
+    padding: 0 12px;
+    justify-content: center;
+  }
 }
 
 .parent-inline-tab-active {
@@ -4466,7 +4538,28 @@ h4,
   color: var(--text-teal);
 }
 
-.pin-actions,
+.pin-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 320px;
+  margin: 6px auto 0;
+  align-items: stretch;
+}
+
+.pin-actions > button {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.pin-actions > button:only-child {
+  grid-column: 1 / -1;
+}
+
 .backup-actions-row,
 .danger-confirm-row {
   display: flex;
@@ -5793,8 +5886,9 @@ h4,
 .parent-topbar-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 /* Strategic Onboarding Step 4 Input */
@@ -6018,6 +6112,11 @@ h4,
 }
 
 @media (max-width: 767px) {
+  .alphabet-grid-legend {
+    font-size: 11px;
+    margin-top: 4px;
+  }
+
   .bismillah-shell {
     padding: max(10px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
   }
@@ -6595,6 +6694,9 @@ h4,
 }
 
 .pin-keypad-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 46px;
   border-radius: 14px;
   border: 2px solid #E2E8F0;
@@ -6637,6 +6739,12 @@ h4,
   .pin-keypad-btn {
     height: 42px;
     font-size: 18px;
+  }
+
+  .pin-actions > button {
+    font-size: 14px;
+    padding-left: 8px;
+    padding-right: 8px;
   }
 }
 

@@ -1312,7 +1312,7 @@ function scheduleWarmMicIdleRelease(graph: WarmMicGraph): void {
 
 async function createWarmMicGraph(): Promise<WarmMicGraph> {
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error("Brauzerda mikrofon ruxsati qo'llab-quvvatlanmaydi.");
+    throw new Error("Brauzerda mikrofon ruxsati qo‘llab-quvvatlanmaydi.");
   }
 
   ensureWarmMicLifecycleHandlers();
@@ -1506,7 +1506,7 @@ export async function startMicRecording(
   stopActiveAudio();
 
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error("Brauzerda mikrofon ruxsati qo'llab-quvvatlanmaydi.");
+    throw new Error("Brauzerda mikrofon ruxsati qo‘llab-quvvatlanmaydi.");
   }
 
   const keepWarm = Boolean(opts?.keepWarm);

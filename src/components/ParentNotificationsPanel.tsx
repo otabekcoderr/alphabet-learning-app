@@ -322,7 +322,7 @@ interface ParentNotificationsPanelProps {
 
 /**
  * Full-focus Notification Center modal for ParentCorner showing active alerts,
- * pedagogical tips, and @alifbo_uz_robot reminder controls.
+ * pedagogical tips, and @zukkokidsuz_bot reminder controls.
  */
 export function ParentNotificationsPanel({
   isOpen,

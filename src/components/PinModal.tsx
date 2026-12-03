@@ -9,7 +9,7 @@ import {
   type PinLockoutState,
 } from '../logic/pin';
 import { playFeedbackChime } from '../utils/audioRecorder';
-import { ArrowLeft, CheckIcon, CloseIcon, CopyIcon, Lock } from './Icons';
+import { ArrowLeft, BackspaceIcon, CheckIcon, CloseIcon, CopyIcon, Lock } from './Icons';
 
 interface PinModalProps {
   pinSalt: string | null;
@@ -116,7 +116,7 @@ function TactilePinKeypad({
               }}
               aria-label="O‘chirish"
             >
-              ⌫
+              <BackspaceIcon size={20} />
             </button>
           );
         }
@@ -424,9 +424,13 @@ export function PinModal({
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
       <motion.div
-        initial={{ opacity: 0, scale: 0.94, y: 14 }}
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+        transition={{
+          opacity: { duration: 0.16, ease: 'easeOut' },
+          scale: { type: 'spring', stiffness: 360, damping: 28 },
+          y: { type: 'spring', stiffness: 360, damping: 28 },
+        }}
         className="modal-card"
       >
         <div className="modal-header-row">

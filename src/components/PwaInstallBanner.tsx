@@ -33,7 +33,7 @@ export function PwaInstallBanner({ variant = 'home' }: PwaInstallBannerProps) {
   if (isStandaloneDisplayMode()) {
     return null;
   }
-  if (variant === 'home' && isPwaBannerDismissed()) {
+  if (isPwaBannerDismissed(variant)) {
     return null;
   }
 
@@ -98,19 +98,17 @@ export function PwaInstallBanner({ variant = 'home' }: PwaInstallBannerProps) {
             </button>
           ) : null}
 
-          {variant === 'home' && (
-            <button
-              type="button"
-              className="pwa-dismiss-btn"
-              onClick={() => {
-                playFeedbackChime('pop');
-                dismissPwaBanner();
-              }}
-              aria-label="Tavsiyani yopish"
-            >
-              <CloseIcon size={16} />
-            </button>
-          )}
+          <button
+            type="button"
+            className="pwa-dismiss-btn"
+            onClick={() => {
+              playFeedbackChime('pop');
+              dismissPwaBanner(variant);
+            }}
+            aria-label="Tavsiyani yopish"
+          >
+            <CloseIcon size={16} />
+          </button>
         </div>
       </div>
 
