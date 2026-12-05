@@ -229,7 +229,10 @@ describe('Pre-Launch Marketing & Reality Audit checks', () => {
       'utf8',
     );
 
+    const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
     expect(authScreenSrc).not.toContain('alifbo_uz_robot');
+    expect(authScreenSrc).toContain('disabled={providers === null || tgStarting}');
+    expect(appSrc).toContain("params.get('tg_auth')");
     expect(notifPanelSrc).not.toContain('alifbo_uz_robot');
     expect(viteEnvSrc).not.toContain('VITE_TG_BOT_TOKEN');
     expect(pinModalSrc).not.toContain('⌫');

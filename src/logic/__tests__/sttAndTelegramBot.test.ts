@@ -191,12 +191,20 @@ describe('Cloud STT, Server Public IDs, and Telegram Bot Auth helpers', () => {
     delete process.env.DATABASE_URL;
     delete process.env.VERCEL;
 
-    const sentTelegramMessages: Array<{ chat_id: number | string; text: string }> = [];
+    const sentTelegramMessages: Array<{
+      chat_id: number | string;
+      text: string;
+      reply_markup?: { inline_keyboard?: Array<Array<{ text?: string; url?: string }>> };
+    }> = [];
     const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input.toString();
       if (url.includes('/sendMessage') && typeof init?.body === 'string') {
         sentTelegramMessages.push(
-          JSON.parse(init.body) as { chat_id: number | string; text: string },
+          JSON.parse(init.body) as {
+            chat_id: number | string;
+            text: string;
+            reply_markup?: { inline_keyboard?: Array<Array<{ text?: string; url?: string }>> };
+          },
         );
       }
       return new Response(JSON.stringify({ ok: true, result: {} }), {
@@ -279,6 +287,9 @@ describe('Cloud STT, Server Public IDs, and Telegram Bot Auth helpers', () => {
     expect(sentTelegramMessages[0]?.chat_id).toBe(987654321);
     expect(sentTelegramMessages[0]?.text).toBe(
       '✅ Kirish tasdiqlandi! Endi saytga qaytishingiz mumkin.\n\n⏰ Eslatma: Har kuni Toshkent vaqti bilan soat <b>19:00</b> da (agar o‘sha kuni mashq qilinmagan bo‘lsa) kunlik mashq eslatmasi yuboriladi.',
+    );
+    expect(sentTelegramMessages[0]?.reply_markup?.inline_keyboard?.[0]?.[0]?.url).toContain(
+      `?tg_auth=${encodeURIComponent(startJson.token)}`,
     );
 
     // 5. Polling /api/auth/telegram?action=status returns approved session + Set-Cookie + 8-digit publicId

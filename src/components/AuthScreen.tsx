@@ -414,10 +414,14 @@ export function AuthScreen({
               type="button"
               className="auth-social-btn auth-social-btn-google"
               onClick={handleGoogleClick}
-              disabled={tgStarting}
+              disabled={providers === null || tgStarting}
             >
               <GoogleIcon />
-              <span>Google orqali {mode === 'signup' ? 'ro‘yxatdan o‘tish' : 'kirish'}</span>
+              <span>
+                {providers === null
+                  ? 'Google tekshirilmoqda...'
+                  : `Google orqali ${mode === 'signup' ? 'ro‘yxatdan o‘tish' : 'kirish'}`}
+              </span>
             </button>
 
             {tgBotOpen && providers?.telegram && (

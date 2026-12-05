@@ -149,7 +149,8 @@ async function handleDeepLinkLogin(
     [{ text: '🔕 Eslatmani o‘chirish', callback_data: 'rem_off' }],
   ];
   if (isPublicHttpsOrigin(appOrigin)) {
-    keyboard.unshift([{ text: '🌐 ZukkoKids saytiga qaytish', url: appOrigin }]);
+    const returnUrl = `${appOrigin}/?tg_auth=${encodeURIComponent(loginToken)}`;
+    keyboard.unshift([{ text: '🌐 ZukkoKids saytiga qaytish', url: returnUrl }]);
   }
 
   await sendTelegramMessage(

@@ -14,6 +14,7 @@ import {
   isGuestAccount,
   isValidAccountPublicId,
   logoutRemoteSession,
+  pollTelegramAuthStatus,
   registerGuestAppVisit,
   saveRemoteState,
 } from './logic/auth';
@@ -170,8 +171,9 @@ export function App() {
     const params = new URLSearchParams(window.location.search);
     const authParam = params.get('auth');
     const authErrorParam = params.get('auth_error');
+    const tgAuthToken = params.get('tg_auth')?.trim() || '';
 
-    if (authParam || authErrorParam) {
+    if (authParam || authErrorParam || tgAuthToken) {
       window.history.replaceState({}, '', window.location.pathname);
     }
 
@@ -249,6 +251,21 @@ export function App() {
             dbSynced: true,
           });
           return;
+        }
+
+        if (tgAuthToken) {
+          const tgLinkRes = await pollTelegramAuthStatus(tgAuthToken);
+          if (!active) return;
+          if (tgLinkRes.ok && tgLinkRes.status === 'approved') {
+            applyAuthenticatedSession({
+              session: tgLinkRes.session,
+              childName: tgLinkRes.childName,
+              avatarId: tgLinkRes.avatarId,
+              state: tgLinkRes.state,
+              dbSynced: tgLinkRes.dbSynced,
+            });
+            return;
+          }
         }
 
         if (tgInitData) {
