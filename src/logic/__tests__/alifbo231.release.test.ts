@@ -174,5 +174,18 @@ describe('Alifbo 2.3.1 release acceptance checks', () => {
     expect(indexHtml).toContain('href="/icons/apple-touch-icon.png"');
     expect(indexHtml).toContain('rel="canonical" href="https://www.zukkokids.uz/"');
     expect(indexHtml).toContain('property="og:url" content="https://www.zukkokids.uz/"');
+    expect(indexHtml).toContain('Zukko Kids');
+    expect(indexHtml).toContain('bolalar uchun alifbo');
+
+    const robotsPath = path.join(ROOT, 'public/robots.txt');
+    const sitemapPath = path.join(ROOT, 'public/sitemap.xml');
+    expect(fs.existsSync(robotsPath)).toBe(true);
+    expect(fs.existsSync(sitemapPath)).toBe(true);
+    const robotsTxt = fs.readFileSync(robotsPath, 'utf8');
+    const sitemapXml = fs.readFileSync(sitemapPath, 'utf8');
+    expect(robotsTxt).toContain('User-agent: *');
+    expect(robotsTxt).toContain('Allow: /');
+    expect(robotsTxt).toContain('Sitemap: https://www.zukkokids.uz/sitemap.xml');
+    expect(sitemapXml).toContain('<loc>https://www.zukkokids.uz/</loc>');
   });
 });

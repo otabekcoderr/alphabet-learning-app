@@ -131,7 +131,7 @@
       "destination": "/api/notifications?action=cron-daily-reminder"
     },
     {
-      "source": "/((?!api/|assets/|audio/|images/).*)",
+      "source": "/((?!api/|assets/|audio/|images/|icons/|robots\\.txt$|sitemap\\.xml$|sw\\.js$|manifest\\.webmanifest$).*)",
       "destination": "/index.html"
     }
   ],
