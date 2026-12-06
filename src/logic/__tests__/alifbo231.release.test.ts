@@ -161,6 +161,7 @@ describe('Alifbo 2.3.1 release acceptance checks', () => {
     expect(manifestJson.short_name).toBe('ZukkoKids');
     expect(manifestJson.id).toBe('https://www.zukkokids.uz/');
     for (const iconFile of [
+      'icon-48.png',
       'icon-192.png',
       'icon-512.png',
       'icon-maskable-512.png',
@@ -168,14 +169,45 @@ describe('Alifbo 2.3.1 release acceptance checks', () => {
     ]) {
       expect(fs.existsSync(path.join(ROOT, 'public/icons', iconFile))).toBe(true);
     }
+    expect(fs.existsSync(path.join(ROOT, 'public/favicon.ico'))).toBe(true);
 
     const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
     expect(indexHtml).toContain('href="/manifest.webmanifest"');
+    expect(indexHtml).toContain('href="/favicon.ico"');
+    expect(indexHtml).toContain('sizes="48x48" href="/icons/icon-48.png"');
+    expect(indexHtml).toContain('sizes="192x192" href="/icons/icon-192.png"');
     expect(indexHtml).toContain('href="/icons/apple-touch-icon.png"');
     expect(indexHtml).toContain('rel="canonical" href="https://www.zukkokids.uz/"');
+    expect(indexHtml).toContain('hreflang="uz" href="https://www.zukkokids.uz/"');
     expect(indexHtml).toContain('property="og:url" content="https://www.zukkokids.uz/"');
     expect(indexHtml).toContain('Zukko Kids');
-    expect(indexHtml).toContain('bolalar uchun alifbo');
+    expect(indexHtml).toContain('o‘zbek alifbosi');
+
+    const ldMatch = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(indexHtml);
+    expect(ldMatch?.[1]).toBeTruthy();
+    const ldJson = JSON.parse(ldMatch![1]!) as {
+      '@graph'?: Array<{
+        '@type'?: string | string[];
+        mainEntity?: Array<{ name?: string; acceptedAnswer?: { text?: string } }>;
+      }>;
+    };
+    expect(Array.isArray(ldJson['@graph'])).toBe(true);
+    const graph = ldJson['@graph'] ?? [];
+    expect(graph.some((n) => n['@type'] === 'WebSite')).toBe(true);
+    expect(graph.some((n) => n['@type'] === 'Organization')).toBe(true);
+    expect(
+      graph.some(
+        (n) => Array.isArray(n['@type']) && n['@type'].includes('SoftwareApplication'),
+      ),
+    ).toBe(true);
+    const faqNode = graph.find((n) => n['@type'] === 'FAQPage');
+    expect(faqNode?.mainEntity).toHaveLength(5);
+
+    const welcomeSrc = fs.readFileSync(path.join(ROOT, 'src/components/WelcomeScreen.tsx'), 'utf8');
+    for (const q of faqNode?.mainEntity ?? []) {
+      expect(welcomeSrc).toContain(q.name || '');
+      expect(welcomeSrc).toContain(q.acceptedAnswer?.text || '');
+    }
 
     const robotsPath = path.join(ROOT, 'public/robots.txt');
     const sitemapPath = path.join(ROOT, 'public/sitemap.xml');

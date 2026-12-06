@@ -25,6 +25,29 @@ const FLOATING_TILES = [
   { letter: 'B', audio: '/audio/letter_b.mp3', className: 'welcome-cube-b' },
 ] as const;
 
+const WELCOME_FAQS = [
+  {
+    q: 'Zukko Kids nima va necha yoshli bolalar uchun?',
+    a: 'Zukko Kids — 5–7 yoshli bolalarni maktabga tayyorlash uchun yaratilgan o‘zbekcha interaktiv o‘qish o‘yini. Zukko tulki qahramoni bilan bolalar 1-sinf «Alifbe» ketma-ketligida harflar, bo‘g‘inlar va ravon o‘qishni o‘yin orqali o‘rganadi.',
+  },
+  {
+    q: 'Bola o‘zbek alifbosi va bo‘g‘inlab o‘qishni qanday o‘rganadi?',
+    a: 'Mashqlar 3 bosqichda o‘tadi: avval bo‘g‘in konstruktori, pufakchalar va «So‘z ovchisi» bilan so‘z yig‘iladi, so‘ng bo‘g‘inlab o‘qiladi va yakunda ovozli AI yoki rasmli tekshiruv orqali mustaqil o‘qish mustahkamlanadi.',
+  },
+  {
+    q: 'O‘yin bepulmi va telefonga o‘rnatish mumkinmi?',
+    a: 'Ha, Zukko Kids mutlaqo bepul va ro‘yxatdan o‘tmasdan darhol sinab ko‘rish mumkin. Ilova PWA texnologiyasida ishlaydi — uni Android va iPhone telefonlarining bosh ekraniga ilova sifatida o‘rnatib ishlatish mumkin.',
+  },
+  {
+    q: 'Ota-ona bolaning natijalarini qayerdan ko‘radi?',
+    a: 'PIN-kod bilan himoyalangan «Ota-ona kuzatuvi» bo‘limida mustaqil o‘qilgan so‘zlar, ko‘p qiynalgan harflar, o‘qish tezligi, kunlik ekran vaqti chegarasi va @zukkokidsuz_bot orqali kunlik eslatmalarni boshqarish mumkin.',
+  },
+  {
+    q: 'Farzandim hali harflarni bilmasa ham boshlay oladimi?',
+    a: 'Albatta! Alohida «O‘zbek alifbosi» (29 ta harf + tutuq belgisi) bo‘limida bola har bir harfning tovushi va rasmini eshitib o‘rganadi, so‘ng 1-olamdan oddiy bo‘g‘inli so‘zlar bilan asta-sekin boshlaydi.',
+  },
+] as const;
+
 export function WelcomeScreen({
   onStartFree,
   onTryNow,
@@ -141,7 +164,7 @@ export function WelcomeScreen({
           </h1>
 
           <p className="welcome-subheadline">
-            Zukko tulki bilan harflar, bo‘g‘inlar va ravon o‘qish sarguzashti
+            Zukko tulki bilan o‘zbek alifbosi, harflar va bo‘g‘inlab ravon o‘qish sarguzashti
           </p>
 
           <div className="welcome-cta-row">
@@ -279,6 +302,70 @@ export function WelcomeScreen({
           </motion.button>
         </motion.section>
       </main>
+
+      <section className="welcome-seo-sections" aria-label="Zukko Kids haqida batafsil">
+        <div className="welcome-how-section">
+          <h2 className="welcome-section-heading">Zukko Kids qanday o‘rgatadi?</h2>
+          <div className="welcome-how-grid">
+            <article className="welcome-how-card">
+              <span className="welcome-how-step">1</span>
+              <h3>29 ta harf va tovush</h3>
+              <p>
+                O‘zbek lotin alifbosidagi barcha 29 harf va tutuq belgisi (’) rasm hamda jonli
+                tovush orqali mustahkamlanadi.
+              </p>
+            </article>
+            <article className="welcome-how-card">
+              <span className="welcome-how-step">2</span>
+              <h3>Bo‘g‘inlab o‘qish o‘yinlari</h3>
+              <p>
+                Bo‘g‘in konstruktori, pufakchalar va «So‘z ovchisi» mashqlari 1-sinf «Alifbe»
+                ketma-ketligida so‘z tuzishni o‘rgatadi.
+              </p>
+            </article>
+            <article className="welcome-how-card">
+              <span className="welcome-how-step">3</span>
+              <h3>Ovozli AI va ota-ona kuzatuvi</h3>
+              <p>
+                Bolaning o‘qishi ovozli AI yoki rasmli tekshiruvda baholanadi, ota-ona panelida esa
+                o‘sish va qiynalgan harflar ko‘rinadi.
+              </p>
+            </article>
+          </div>
+        </div>
+
+        <section id="faq" className="welcome-faq-section" aria-labelledby="welcome-faq-heading">
+          <h2 id="welcome-faq-heading" className="welcome-section-heading">
+            Ko‘p so‘raladigan savollar
+          </h2>
+          <div className="welcome-faq-list">
+            {WELCOME_FAQS.map((item, idx) => (
+              <details key={item.q} className="welcome-faq-item" open={idx === 0}>
+                <summary className="welcome-faq-summary">
+                  <span>{item.q}</span>
+                  <svg
+                    className="welcome-faq-chevron"
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </summary>
+                <div className="welcome-faq-answer">
+                  <p>{item.a}</p>
+                </div>
+              </details>
+            ))}
+          </div>
+        </section>
+      </section>
 
       <AnimatePresence>
         {infoTopic && (
