@@ -180,7 +180,7 @@ describe('Alifbo 2.3.1 release acceptance checks', () => {
     expect(indexHtml).toContain('rel="canonical" href="https://www.zukkokids.uz/"');
     expect(indexHtml).toContain('hreflang="uz" href="https://www.zukkokids.uz/"');
     expect(indexHtml).toContain('property="og:url" content="https://www.zukkokids.uz/"');
-    expect(indexHtml).toContain('Zukko Kids');
+    expect(indexHtml).toContain('ZukkoKids');
     expect(indexHtml).toContain('o‘zbek alifbosi');
 
     const ldMatch = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(indexHtml);

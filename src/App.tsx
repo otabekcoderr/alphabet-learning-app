@@ -940,17 +940,10 @@ export function App() {
           avatarId="fox"
           aiOnline={aiOnline}
           bismillahAlhamdulillahEnabled={state.bismillahAlhamdulillahEnabled}
-          completedSessionsCount={state.completedSessionsCount}
-          firstSessionFeedbackPrompted={state.firstSessionFeedbackPrompted}
-          childName={state.profile.name}
-          publicId={displayPublicId}
           isGuest={isGuest}
           onLetterHintTap={handleLetterHintTap}
           onWordCompleted={handleWordCompleted}
           onRoundFinished={handleRoundFinished}
-          onFirstSessionFeedbackPrompted={() =>
-            setState((prev) => ({ ...prev, firstSessionFeedbackPrompted: true }))
-          }
           onOpenGuestUpgrade={() => {
             setTab('home');
             setUpgradeAuthOpen(true);
@@ -1066,9 +1059,6 @@ export function App() {
           >
             <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           </button>
-          <span className="beta-pill-badge beta-pill-header" title="Sinov (Beta) versiyasi">
-            Beta
-          </span>
 
           <span className="stars-pill-3d" aria-label="Jami yulduzlar">
             <Star size={18} fill="#F59E0B" color="#B45309" />
@@ -1086,7 +1076,7 @@ export function App() {
           >
             <span className="abc-letter abc-a">A</span>
             <span className="abc-letter abc-b">B</span>
-            <span className="abc-letter abc-c">C</span>
+            <span className="abc-letter abc-c">D</span>
           </button>
         </div>
 
@@ -1136,7 +1126,7 @@ export function App() {
       </main>
 
       <footer className="app-beta-footer">
-        <span>Zukko Kids · Sinov (Beta)</span>
+        <span>ZukkoKids</span>
         <button
           type="button"
           className="beta-feedback-link"
@@ -1147,30 +1137,7 @@ export function App() {
         >
           Bosh sahifa
         </button>
-        <button
-          type="button"
-          className="beta-feedback-link"
-          onClick={() => {
-            playFeedbackChime('pop');
-            setShellFeedbackOpen(true);
-          }}
-        >
-          Ota-ona fikri
-        </button>
       </footer>
-
-      {shellFeedbackOpen && (
-        <Suspense fallback={null}>
-          <LazyFeedbackModal
-            isOpen={shellFeedbackOpen}
-            onClose={() => setShellFeedbackOpen(false)}
-            childName={state.profile.name}
-            publicId={displayPublicId}
-            isGuest={isGuest}
-            sessionsCompleted={state.completedSessionsCount}
-          />
-        </Suspense>
-      )}
 
       {guestReturnPromptOpen && isGuest && !upgradeAuthOpen && (
         <div
