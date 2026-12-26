@@ -20,6 +20,7 @@ import {
 } from './logic/auth';
 import { createRandomChildProfile } from './logic/gamification';
 import { createGuestInstantSurveyData } from './logic/onboarding';
+import { trackEvent } from './services/analytics';
 import { flushPendingTelegramMessages } from './services/telegramService';
 import {
   applyParentWordVerification,
@@ -165,6 +166,11 @@ export function App() {
     typeof window !== 'undefined' ? resolveLegalKind(window.location.pathname) : null,
   );
   const guestPromptCheckedRef = useRef<boolean>(false);
+  const appOpenTrackedRef = useRef<boolean>(false);
+  const latestAccountRef = useRef(state.account);
+  latestAccountRef.current = state.account;
+  const latestOwnerIdRef = useRef(state.progressOwnerId);
+  latestOwnerIdRef.current = state.progressOwnerId;
 
   useEffect(() => {
     const handlePopState = () => {
@@ -243,6 +249,13 @@ export function App() {
       setGuestReturnPromptOpen(false);
       registerGuestAppVisit({ isGuest: false, hasCompletedOnboarding: true });
       const hydrated = hydrateAlifboState(payload.state);
+      const hadGuestBefore =
+        stagedGuest !== null ||
+        isGuestAccount(latestAccountRef.current) ||
+        latestOwnerIdRef.current === GUEST_TRIAL_ACCOUNT_ID;
+      if (hadGuestBefore) {
+        trackEvent('guest_registered');
+      }
 
       setState((prev) => {
         const guestSource =
@@ -699,6 +712,12 @@ export function App() {
       } else {
         setRemoteSessionActive(false);
       }
+      if (
+        isGuestAccount(latestAccountRef.current) ||
+        latestOwnerIdRef.current === GUEST_TRIAL_ACCOUNT_ID
+      ) {
+        trackEvent('guest_registered');
+      }
 
       setState((prev) => {
         const guestSource =
@@ -741,6 +760,19 @@ export function App() {
 
   const isGuest = isGuestAccount(state.account);
   const displayPublicId = getDisplayablePublicId(state.account);
+
+  useEffect(() => {
+    if (!sessionRestoreDone || appOpenTrackedRef.current) return;
+    appOpenTrackedRef.current = true;
+    const acc = state.account;
+    const provider =
+      !acc || isGuestAccount(acc)
+        ? 'guest'
+        : acc.provider === 'google' || acc.provider === 'telegram' || acc.provider === 'password'
+          ? acc.provider
+          : 'guest';
+    trackEvent('app_open', { provider });
+  }, [sessionRestoreDone, state.account]);
 
   useEffect(() => {
     if (!sessionRestoreDone || state.account === null) return;
@@ -942,6 +974,9 @@ export function App() {
           isGuest={isGuest}
           initialSurvey={editingSurvey ? state.surveyData : null}
           onComplete={({ surveyData, recommendedWorldId }) => {
+            if (!editingSurvey) {
+              trackEvent('onboarding_complete');
+            }
             setEditingSurvey(false);
             setRoundWorldId(recommendedWorldId);
             setState((prev) => ({
@@ -990,6 +1025,7 @@ export function App() {
           key={lessonSessionKey}
           sessionItems={sessionItems}
           wordProgressMap={state.wordProgress}
+          worldId={roundWorldId}
           worldTitle={activeRoundWorld.titleUz}
           avatarId="fox"
           aiOnline={aiOnline}
@@ -1329,6 +1365,7 @@ export function App() {
               setState(createInitialState());
             }}
             onUnlocked={() => {
+              trackEvent('parent_corner_opened');
               setPinModalOpen(false);
               setParentUnlocked(true);
               setTab('parent');

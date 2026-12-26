@@ -4,6 +4,7 @@ import {
   formatFeedbackTelegramMessage,
   sendTelegramMessage,
 } from '../services/telegramService';
+import { trackEvent } from '../services/analytics';
 import { playFeedbackChime } from '../utils/audioRecorder';
 import { Check, CloseIcon, MessageCircle, Send } from './Icons';
 
@@ -184,6 +185,7 @@ export function FeedbackModal({
     });
 
     await sendTelegramMessage(messageText, { category: 'feedback' });
+    trackEvent('feedback_sent');
 
     if (!mountedRef.current) return;
     playFeedbackChime('chime');
