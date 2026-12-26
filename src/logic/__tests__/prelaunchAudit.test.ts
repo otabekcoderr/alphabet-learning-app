@@ -28,7 +28,7 @@ describe('Pre-Launch Marketing & Reality Audit checks', () => {
     // Primary hero CTA ("Bepul boshlash") launches Guest trial directly via onTryNow
     expect(welcomeSrc).toContain('onTryNow()');
     expect(welcomeSrc).toContain('Ro‘yxatdan o‘tmasdan darhol sinab ko‘rish mumkin');
-    expect(welcomeSrc).toContain('Sinov (Beta)');
+    expect(welcomeSrc).not.toContain('Sinov (Beta)');
 
     // Guest instant start populates default World 1 surveyData when missing
     const instantSurvey = createGuestInstantSurveyData('2026-11-30T10:00:00.000Z');
@@ -186,7 +186,7 @@ describe('Pre-Launch Marketing & Reality Audit checks', () => {
     expect(READING_WORLDS).toHaveLength(5);
   });
 
-  it('removes legacy Alifbo 2.2 / @alifbo_uz_robot / Fonarcha / poyezd text and surfaces Beta + Mashq tarixi', () => {
+  it('removes legacy Alifbo 2.2 / @alifbo_uz_robot / Fonarcha / poyezd / Beta text and surfaces Mashq tarixi', () => {
     const onboardingSrc = fs.readFileSync(
       path.join(ROOT, 'src/components/ParentOnboardingModal.tsx'),
       'utf8',
@@ -207,11 +207,11 @@ describe('Pre-Launch Marketing & Reality Audit checks', () => {
     expect(onboardingSrc).not.toContain('poyezd');
 
     expect(welcomeSrc).not.toContain('Fonarcha');
-    expect(welcomeSrc).toContain('Sinov (Beta)');
+    expect(welcomeSrc).not.toContain('Sinov (Beta)');
     expect(welcomeSrc).toContain('Fikr va taklif qoldirish');
 
     expect(parentCornerSrc).toContain('Mashq tarixi');
-    expect(parentCornerSrc).toContain('Sinov (Beta)');
+    expect(parentCornerSrc).not.toContain('Sinov (Beta)');
     expect(parentCornerSrc).toContain('zukkokids-backup-');
 
     expect(lessonPlayerSrc).toContain('hunterServerFailed');

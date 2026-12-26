@@ -75,9 +75,6 @@ export function WelcomeScreen({
       <header className="welcome-header">
         <div className="welcome-brand">
           <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
-          <span className="beta-pill-badge" title="Sinov (Beta) versiyasi">
-            Sinov (Beta)
-          </span>
         </div>
 
         <nav className="welcome-nav-links" aria-label="Asosiy ma’lumot">
@@ -459,7 +456,7 @@ export function WelcomeScreen({
       </AnimatePresence>
 
       <footer className="welcome-beta-footer">
-        <span>ZukkoKids · Sinov (Beta) versiyasi</span>
+        <span>ZukkoKids</span>
         {onOpenFeedback && (
           <button
             type="button"

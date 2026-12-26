@@ -60,9 +60,11 @@ describe('S1-4 — Child UI safety, Uzbek copy consistency & Pufakchalar tip', (
     expect(indexHtml).not.toContain('property="og:site_name" content="Zukko Kids"');
 
     expect(welcomeSrc).not.toContain('Zukko Kids');
-    expect(welcomeSrc).toContain('ZukkoKids · Sinov (Beta) versiyasi');
+    expect(welcomeSrc).toContain('<span>ZukkoKids</span>');
+    expect(welcomeSrc).not.toContain('Sinov (Beta)');
     expect(parentCornerSrc).not.toContain('Zukko Kids');
-    expect(parentCornerSrc).toContain('ZukkoKids hozir sinov (Beta)');
+    expect(parentCornerSrc).toContain('ZukkoKids ilovasi bo‘yicha fikr');
+    expect(parentCornerSrc).not.toContain('Sinov (Beta)');
     expect(manifestSrc).not.toContain('Zukko Kids');
   });
 });

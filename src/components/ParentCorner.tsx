@@ -416,9 +416,6 @@ export function ParentCorner({
         <div className="parent-topbar-left">
           <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           <h1 className="parent-topbar-title">Ota-ona kuzatuvi</h1>
-          <span className="beta-pill-badge" title="Sinov (Beta) versiyasi">
-            Sinov (Beta)
-          </span>
         </div>
 
         <nav className="parent-inline-tabs" aria-label="Ota-ona bo‘limlari">
@@ -1438,12 +1435,11 @@ export function ParentCorner({
 
             <section className="parent-card">
               <div className="section-heading-row" style={{ marginBottom: 8 }}>
-                <h3 style={{ margin: 0 }}>Sinov (Beta) versiyasi va fikr-mulohaza</h3>
-                <span className="beta-pill-badge">Sinov (Beta)</span>
+                <h3 style={{ margin: 0 }}>Fikr-mulohaza va takliflar</h3>
               </div>
               <p className="muted-text" style={{ marginTop: 0 }}>
-                ZukkoKids hozir sinov (Beta) bosqichida. Ilova bo‘yicha fikr, taklif yoki xatolik
-                topilsa, bevosita bizga yuboring.
+                ZukkoKids ilovasi bo‘yicha fikr, taklif yoki xatolik topilsa, bevosita bizga
+                yuboring.
               </p>
               <button
                 type="button"
