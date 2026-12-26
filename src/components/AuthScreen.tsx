@@ -18,6 +18,7 @@ import {
   openTelegramDeepLink,
 } from '../utils/telegramWebApp';
 import { ArrowLeft } from './Icons';
+import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import { StorybookBackdrop } from './StorybookBackdrop';
 
 interface AuthScreenProps {
@@ -29,6 +30,7 @@ interface AuthScreenProps {
   backButtonLabelUz?: string;
   onBeforeExternalRedirect?: () => void;
   onBackToWelcome?: () => void;
+  onOpenLegal?: (kind: LegalKind) => void;
   onAuthenticated: (payload: {
     session: ParentAccountSession;
     childName: string;
@@ -87,6 +89,7 @@ export function AuthScreen({
   backButtonLabelUz = 'Bosh ekran',
   onBeforeExternalRedirect,
   onBackToWelcome,
+  onOpenLegal,
   onAuthenticated,
 }: AuthScreenProps) {
   const [mode, setMode] = useState<AuthMode>(() =>
@@ -525,6 +528,22 @@ export function AuthScreen({
           istalgan payt tasodifiy belgilashingiz yoki o‘zgartirishingiz mumkin.
         </p>
       </motion.section>
+
+      <footer className="legal-links-inline auth-legal-footer">
+        <a
+          href={LEGAL_PATHS.privacy}
+          onClick={createLegalLinkHandler('privacy', onOpenLegal, () => playFeedbackChime('pop'))}
+        >
+          Maxfiylik siyosati
+        </a>
+        <span aria-hidden="true">·</span>
+        <a
+          href={LEGAL_PATHS.terms}
+          onClick={createLegalLinkHandler('terms', onOpenLegal, () => playFeedbackChime('pop'))}
+        >
+          Foydalanish shartlari
+        </a>
+      </footer>
     </div>
   );
 }

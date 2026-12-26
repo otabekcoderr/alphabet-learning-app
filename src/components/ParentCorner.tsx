@@ -10,6 +10,7 @@ import {
 import { getAlphabetMasterySummary } from '../logic/alphabetReview';
 import { getDisplayablePublicId, isGuestAccount } from '../logic/auth';
 import { getOnboardingOptionLabels } from '../logic/onboarding';
+import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import {
   buildParentNotifications,
   fetchNotificationsData,
@@ -117,6 +118,7 @@ interface ParentCornerProps {
   onResetProgress: () => void;
   onSignOut: () => void;
   onOpenGuestUpgrade: () => void;
+  onOpenLegal?: (kind: LegalKind) => void;
   onMarkNotificationsRead: (ids: string[]) => void;
 }
 
@@ -156,6 +158,7 @@ export function ParentCorner({
   onResetProgress,
   onSignOut,
   onOpenGuestUpgrade,
+  onOpenLegal,
   onMarkNotificationsRead,
 }: ParentCornerProps) {
   const [activeTab, setActiveTab] = useState<ParentTab>('today');
@@ -1607,6 +1610,22 @@ export function ParentCorner({
             </section>
           </div>
         )}
+
+        <footer className="legal-links-inline parent-legal-footer">
+          <a
+            href={LEGAL_PATHS.privacy}
+            onClick={createLegalLinkHandler('privacy', onOpenLegal, () => playFeedbackChime('pop'))}
+          >
+            Maxfiylik siyosati
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href={LEGAL_PATHS.terms}
+            onClick={createLegalLinkHandler('terms', onOpenLegal, () => playFeedbackChime('pop'))}
+          >
+            Foydalanish shartlari
+          </a>
+        </footer>
       </div>
 
       {/* Mobile Bottom Nav */}

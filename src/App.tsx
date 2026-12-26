@@ -54,6 +54,12 @@ import {
 import { BISMILLAH_AUDIO_PATH, BismillahStartCard } from './components/BismillahAlhamdulillah';
 import { ChildHome } from './components/ChildHome';
 import { CloseIcon, Cloud, Lock, Star } from './components/Icons';
+import {
+  LEGAL_PATHS,
+  LegalScreen,
+  resolveLegalKind,
+  type LegalKind,
+} from './components/LegalScreen';
 import type { WordAttemptReport } from './components/LessonPlayer';
 import { MascotSvg } from './components/MascotSvg';
 import { StorybookBackdrop } from './components/StorybookBackdrop';
@@ -155,7 +161,39 @@ export function App() {
   const [guestReturnPromptOpen, setGuestReturnPromptOpen] = useState<boolean>(false);
   const [shellFeedbackOpen, setShellFeedbackOpen] = useState<boolean>(false);
   const [previewWelcome, setPreviewWelcome] = useState<boolean>(false);
+  const [legalKind, setLegalKind] = useState<LegalKind | null>(() =>
+    typeof window !== 'undefined' ? resolveLegalKind(window.location.pathname) : null,
+  );
   const guestPromptCheckedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setLegalKind(resolveLegalKind(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const openLegalPage = useCallback((kind: LegalKind) => {
+    if (typeof window !== 'undefined') {
+      const nextPath = LEGAL_PATHS[kind];
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({}, '', nextPath);
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setLegalKind(kind);
+  }, []);
+
+  const closeLegalPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (resolveLegalKind(window.location.pathname) !== null) {
+        window.history.pushState({}, '', '/');
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setLegalKind(null);
+  }, []);
 
   useEffect(() => {
     saveAlifboState(state);
@@ -735,6 +773,17 @@ export function App() {
   const activeRoundWorld =
     READING_WORLDS.find((w) => w.worldId === roundWorldId) ?? READING_WORLDS[0]!;
 
+  // Auth-free public legal pages (/maxfiylik, /shartlar)
+  if (legalKind) {
+    return (
+      <LegalScreen
+        kind={legalKind}
+        onBack={closeLegalPage}
+        onSwitchKind={openLegalPage}
+      />
+    );
+  }
+
   // Gate 1: Welcome / Auth Screen before onboarding or main app renders
   if (state.account === null) {
     if (gateView.screen === 'welcome') {
@@ -746,6 +795,7 @@ export function App() {
             onLogin={() => setGateView({ screen: 'auth', mode: 'login' })}
             onOpenParents={() => setGateView({ screen: 'auth', mode: 'login' })}
             onOpenFeedback={() => setShellFeedbackOpen(true)}
+            onOpenLegal={openLegalPage}
           />
           {shellFeedbackOpen && (
             <Suspense fallback={null}>
@@ -772,6 +822,7 @@ export function App() {
             setAuthUrlError(null);
             setGateView({ screen: 'welcome' });
           }}
+          onOpenLegal={openLegalPage}
           onAuthenticated={handleAuthenticatedSuccess}
         />
       </Suspense>
@@ -793,6 +844,7 @@ export function App() {
             setAuthUrlError(null);
             setPinResetAuthOpen(false);
           }}
+          onOpenLegal={openLegalPage}
           onAuthenticated={(payload) => {
             if (payload.session.id !== currentAcc.id) {
               setAuthUrlError(
@@ -833,6 +885,7 @@ export function App() {
             setAuthUrlError(null);
             setUpgradeAuthOpen(false);
           }}
+          onOpenLegal={openLegalPage}
           onAuthenticated={handleAuthenticatedSuccess}
         />
       </Suspense>
@@ -860,6 +913,7 @@ export function App() {
             handleOpenParentButton();
           }}
           onOpenFeedback={() => setShellFeedbackOpen(true)}
+          onOpenLegal={openLegalPage}
         />
         {shellFeedbackOpen && (
           <Suspense fallback={null}>
@@ -1029,6 +1083,7 @@ export function App() {
           }}
           onSignOut={handleSignOut}
           onOpenGuestUpgrade={() => setUpgradeAuthOpen(true)}
+          onOpenLegal={openLegalPage}
           onMarkNotificationsRead={(ids) => {
             setState((prev) => ({
               ...prev,
