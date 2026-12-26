@@ -1,11 +1,17 @@
 import { motion } from 'framer-motion';
 import { getLetterCategory } from '../data/curriculum';
+import {
+  DEFAULT_UZBEK_SCRIPT_MODE,
+  formatReadingText,
+  type UzbekScriptMode,
+} from '../utils/uzbekScript';
 
 interface LetterBlockProps {
   text: string;
   size?: 'md' | 'lg' | 'xl';
   highlighted?: boolean;
   variant?: 'alifbe' | 'sky-cube' | 'exam-clean';
+  scriptMode?: UzbekScriptMode;
   onClick?: () => void;
   /** Optional per-letter Tap-to-Recall callback; turns each letter inside the syllable/word into an interactive button. */
   onLetterTap?: (letter: string) => void;
@@ -28,11 +34,13 @@ export function LetterBlock({
   size = 'lg',
   highlighted = false,
   variant = 'alifbe',
+  scriptMode = DEFAULT_UZBEK_SCRIPT_MODE,
   onClick,
   onLetterTap,
 }: LetterBlockProps) {
   const rawUnits = tokenizeUzbekLettersOrdered(text);
   const chars = rawUnits.length > 0 ? rawUnits : [...text];
+  const displayText = formatReadingText(text, scriptMode);
   const isSingleVowel = chars.length === 1 && isVowelUnit(chars[0] ?? '');
   const isSingleConsonant = chars.length === 1 && !isVowelUnit(chars[0] ?? '');
 
@@ -59,11 +67,12 @@ export function LetterBlock({
         whileHover={{ scale: 1.03 }}
         className={`${blockClass} ${blockClass}-interactive size-${size} ${highlighted ? 'tile-highlighted' : ''}`}
         role="group"
-        aria-label={`${text} — harflarni bosib tovushini eshiting`}
+        aria-label={`${displayText} — harflarni bosib tovushini eshiting`}
       >
         <span className="tile-chars">
           {chars.map((unit, idx) => {
             const normalizedUnit = unit.toUpperCase().replace(/[‘ʻʼ`´]/g, "'");
+            const displayUnit = formatReadingText(unit, scriptMode);
             const vowel = isVowelUnit(unit);
             return (
               <motion.button
@@ -72,14 +81,14 @@ export function LetterBlock({
                 whileTap={{ scale: 1.24, y: -4 }}
                 transition={{ type: 'spring', stiffness: 450, damping: 20 }}
                 className={`tile-letter-btn ${getCharClass(vowel)}`}
-                title={`«${unit}» tovushini eslash`}
-                aria-label={`«${unit}» harf tovushini eshitish`}
+                title={`«${displayUnit}» tovushini eslash`}
+                aria-label={`«${displayUnit}» harf tovushini eshitish`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onLetterTap(normalizedUnit);
                 }}
               >
-                {unit}
+                {displayUnit}
               </motion.button>
             );
           })}
@@ -93,14 +102,14 @@ export function LetterBlock({
       type="button"
       onClick={onClick}
       className={`${blockClass} size-${size} ${highlighted ? 'tile-highlighted' : ''}`}
-      aria-label={`${text} tovushini eshitish`}
+      aria-label={`${displayText} tovushini eshitish`}
     >
       <span className="tile-chars">
         {chars.map((ch, idx) => {
           const vowel = isVowelUnit(ch);
           return (
             <span key={`${ch}-${idx}`} className={getCharClass(vowel)}>
-              {ch}
+              {formatReadingText(ch, scriptMode)}
             </span>
           );
         })}

@@ -68,6 +68,7 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { playFeedbackChime, preloadLessonSessionAudio, startGestureAudioClip } from './utils/audioRecorder';
 import { setPwaReloadDeferral } from './utils/pwa';
 import { getTelegramWebAppInitData, initTelegramWebAppViewport } from './utils/telegramWebApp';
+import { normalizeUzbekScriptMode } from './utils/uzbekScript';
 
 const LazyAlphabetRecallDrawer = lazy(() =>
   import('./components/AlphabetRecallDrawer').then((m) => ({ default: m.AlphabetRecallDrawer })),
@@ -1030,6 +1031,7 @@ export function App() {
           avatarId="fox"
           aiOnline={aiOnline}
           bismillahAlhamdulillahEnabled={state.bismillahAlhamdulillahEnabled}
+          scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
           isGuest={isGuest}
           onLetterHintTap={handleLetterHintTap}
           onWordCompleted={handleWordCompleted}
@@ -1060,6 +1062,7 @@ export function App() {
           avatarId="fox"
           aiOnline={aiOnline}
           totalStars={totalStarsAll}
+          scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
           onLetterHintTap={handleLetterHintTap}
           onLetterReviewed={handleLetterReviewed}
           onClose={() => setTab('home')}
@@ -1102,6 +1105,9 @@ export function App() {
           onToggleBismillahAlhamdulillah={(enabled) =>
             setState((prev) => ({ ...prev, bismillahAlhamdulillahEnabled: enabled }))
           }
+          onUpdateScriptMode={(mode) =>
+            setState((prev) => ({ ...prev, scriptMode: mode }))
+          }
           onResetProgress={() => {
             setState((prev) => ({
               ...createInitialState(),
@@ -1111,6 +1117,7 @@ export function App() {
               pinHash: prev.pinHash,
               recoveryCodeHash: prev.recoveryCodeHash,
               dailyLimitMinutes: prev.dailyLimitMinutes,
+              scriptMode: normalizeUzbekScriptMode(prev.scriptMode),
               surveyData: prev.surveyData,
               parentOnboardingDone: prev.parentOnboardingDone,
               bismillahAlhamdulillahEnabled: prev.bismillahAlhamdulillahEnabled,

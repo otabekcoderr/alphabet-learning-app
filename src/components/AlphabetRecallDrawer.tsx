@@ -30,6 +30,11 @@ import {
   type MicSession,
 } from '../utils/audioRecorder';
 import { triggerCelebrationBurst } from '../utils/soundEffects';
+import {
+  DEFAULT_UZBEK_SCRIPT_MODE,
+  formatReadingText,
+  type UzbekScriptMode,
+} from '../utils/uzbekScript';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { GameVisual } from './GameVisual';
 import { ArrowLeft, ArrowRight, BookOpen, Check, Gamepad2, Mic, RotateCcw, Square, Star, Volume2 } from './Icons';
@@ -41,6 +46,7 @@ interface AlphabetRecallDrawerProps {
   avatarId: string;
   aiOnline: boolean;
   totalStars?: number;
+  scriptMode?: UzbekScriptMode;
   onLetterHintTap: (letter: string) => void;
   onLetterReviewed: (payload: {
     letter: string;
@@ -103,6 +109,7 @@ export function AlphabetRecallDrawer({
   avatarId,
   aiOnline,
   totalStars = 0,
+  scriptMode = DEFAULT_UZBEK_SCRIPT_MODE,
   onLetterHintTap,
   onLetterReviewed,
   onClose,
@@ -564,7 +571,10 @@ export function AlphabetRecallDrawer({
     const isMastered = letterMastery[entry.letter]?.status === 'mastered';
     const isMark = entry.category === 'mark';
     const accentClass = TILE_ACCENTS[idxInGrid % TILE_ACCENTS.length] ?? 'tile-accent-blue';
-    const shortLabel = isMark ? entry.letter : (entry.display.split(' ')[0] ?? entry.letter);
+    const rawShortLabel = isMark ? entry.letter : (entry.display.split(' ')[0] ?? entry.letter);
+    const shortLabel = isMark ? rawShortLabel : formatReadingText(rawShortLabel, scriptMode);
+    const displayPair = isMark ? entry.display : formatReadingText(entry.display, scriptMode);
+    const displayExample = formatReadingText(entry.exampleWord, scriptMode);
 
     return (
       <motion.button
@@ -577,7 +587,7 @@ export function AlphabetRecallDrawer({
           isMark ? 'alifbo-3d-tile-mark' : ''
         } ${isSelected ? 'alifbo-3d-tile-selected' : ''}`}
         onClick={() => handleChartTap(entry)}
-        aria-label={`${entry.display} — ${entry.exampleWord}`}
+        aria-label={`${displayPair} — ${displayExample}`}
       >
         {isMastered && (
           <span className="alphabet-mastery-check" aria-label="Mustahkamlangan">
@@ -610,8 +620,21 @@ export function AlphabetRecallDrawer({
       )
     : 0;
 
-  const selectedUpper = selected ? selected.display.split(' ')[0] ?? selected.letter : '';
-  const selectedLower = selected ? selected.display.split(' ')[1] ?? '' : '';
+  const selectedUpperRaw = selected ? selected.display.split(' ')[0] ?? selected.letter : '';
+  const selectedLowerRaw = selected ? selected.display.split(' ')[1] ?? '' : '';
+  const selectedUpper =
+    selected && selected.category !== 'mark'
+      ? formatReadingText(selectedUpperRaw, scriptMode)
+      : selectedUpperRaw;
+  const selectedLower =
+    selected && selected.category !== 'mark'
+      ? formatReadingText(selectedLowerRaw, scriptMode)
+      : selectedLowerRaw;
+  const selectedDisplay =
+    selected && selected.category !== 'mark'
+      ? formatReadingText(selected.display, scriptMode)
+      : (selected?.display ?? '');
+  const selectedExampleWord = selected ? formatReadingText(selected.exampleWord, scriptMode) : '';
 
   return (
     <div className="alphabet-screen-shell">
@@ -700,7 +723,7 @@ export function AlphabetRecallDrawer({
                 >
                   <div className="alphabet-showcase-main">
                     <div className="alphabet-showcase-top">
-                      <div className="alphabet-pair-display" aria-label={selected.display}>
+                      <div className="alphabet-pair-display" aria-label={selectedDisplay}>
                         <span className="pair-upper">{selectedUpper}</span>
                         {selected.category === 'mark' ? (
                           <span className="pair-mark-label">Tutuq</span>
@@ -723,7 +746,7 @@ export function AlphabetRecallDrawer({
                       </div>
 
                       <div className="alphabet-showcase-meta">
-                        <div className="alphabet-showcase-word">{selected.exampleWord}</div>
+                        <div className="alphabet-showcase-word">{selectedExampleWord}</div>
                         <div className="alphabet-showcase-sound">
                           Tovushi: «{selected.soundTextUz}»
                         </div>
@@ -801,7 +824,11 @@ export function AlphabetRecallDrawer({
                       alt={entry.exampleWord}
                       size={22}
                     />
-                    <span>{entry.display}</span>
+                    <span>
+                      {entry.category === 'mark'
+                        ? entry.display
+                        : formatReadingText(entry.display, scriptMode)}
+                    </span>
                     <span>{usedVoiceAi ? '🎤' : perfect ? '★' : '✓'}</span>
                   </span>
                 ))}
@@ -888,7 +915,11 @@ export function AlphabetRecallDrawer({
                         }`}
                         onClick={() => handlePickLetterChoice(entry)}
                       >
-                        <strong className="alifbo-tile-glyph">{entry.display}</strong>
+                        <strong className="alifbo-tile-glyph">
+                          {entry.category === 'mark'
+                            ? entry.display
+                            : formatReadingText(entry.display, scriptMode)}
+                        </strong>
                       </motion.button>
                     );
                   })}
@@ -910,7 +941,9 @@ export function AlphabetRecallDrawer({
 
                 <div className="alphabet-target-badge">
                   <strong className="pair-upper alphabet-target-glyph">
-                    {current.display}
+                    {current.category === 'mark'
+                      ? current.display
+                      : formatReadingText(current.display, scriptMode)}
                   </strong>
                   <span className="muted-text alphabet-target-sound">
                     Tovushi: «{current.soundTextUz}»
@@ -961,10 +994,12 @@ export function AlphabetRecallDrawer({
                     size={76}
                   />
                   <strong className="pair-upper alphabet-target-glyph">
-                    {current.display}
+                    {current.category === 'mark'
+                      ? current.display
+                      : formatReadingText(current.display, scriptMode)}
                   </strong>
                   <span className="alphabet-showcase-word alphabet-target-word">
-                    {current.exampleWord}
+                    {formatReadingText(current.exampleWord, scriptMode)}
                   </span>
                 </div>
 
@@ -1010,7 +1045,7 @@ export function AlphabetRecallDrawer({
                         ? 'Tekshirilmoqda...'
                         : isRecording
                           ? 'Tinglayapman — gapirib bo‘lgach bosing'
-                          : `«${current.exampleWord}» deb ayt`}
+                          : `«${formatReadingText(current.exampleWord, scriptMode)}» deb ayt`}
                     </span>
 
                     {isRecording && (

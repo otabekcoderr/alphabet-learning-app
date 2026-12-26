@@ -1,4 +1,5 @@
 import { DYNAMIC_WORD_POOL, formatGraphemeForScript } from '../data/curriculum';
+import { formatReadingText, normalizeUzbekScriptMode } from '../utils/uzbekScript';
 import type { AlifboState } from '../storage/progressStorage';
 import { DEFAULT_TELEGRAM_BOT_USERNAME, isGuestAccount } from './auth';
 import { computeProblemGraphemes } from './pedagogy';
@@ -130,7 +131,11 @@ export function buildParentNotifications(params: {
   const problemGraphemes = computeProblemGraphemes(state.wordProgress, DYNAMIC_WORD_POOL);
   if (problemGraphemes.length > 0) {
     const top = problemGraphemes[0]!;
-    const label = formatGraphemeForScript(top.grapheme, 'standard_latin').toUpperCase();
+    const scriptMode = normalizeUzbekScriptMode(state.scriptMode);
+    const label = formatReadingText(
+      formatGraphemeForScript(top.grapheme, 'standard_latin').toUpperCase(),
+      scriptMode,
+    );
     const id = `local:struggling_letter:${top.grapheme}`;
     items.push({
       id,

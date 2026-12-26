@@ -18,6 +18,12 @@ import {
 } from '../logic/auth';
 import { clearPinLockout, sha256Hex, type PinLockoutState } from '../logic/pin';
 import { clampDailyLimitMinutes, DEFAULT_DAILY_LIMIT_MINUTES } from '../logic/wordPoolEngine';
+import {
+  DEFAULT_UZBEK_SCRIPT_MODE,
+  isValidUzbekScriptMode,
+  normalizeUzbekScriptMode,
+  type UzbekScriptMode,
+} from '../utils/uzbekScript';
 
 export interface ChildProfileData {
   name: string;
@@ -92,6 +98,8 @@ export interface AlifboState {
   progressOwnerId: string | null;
   readNotificationIds: string[];
   pendingRemoteSync: boolean;
+  // Alifbo 2.5-A fields (optional for backward compatibility)
+  scriptMode?: UzbekScriptMode;
 }
 
 export function createDefaultProfile(): ChildProfileData {
@@ -159,6 +167,7 @@ export function createInitialState(): AlifboState {
     progressOwnerId: null,
     readNotificationIds: [],
     pendingRemoteSync: false,
+    scriptMode: DEFAULT_UZBEK_SCRIPT_MODE,
   };
 }
 
@@ -552,6 +561,7 @@ function normalizeLoadedState(rawObj: Record<string, unknown>, parsed: AlifboSta
     readNotificationIds,
     pendingRemoteSync:
       typeof rawObj.pendingRemoteSync === 'boolean' ? rawObj.pendingRemoteSync : false,
+    scriptMode: normalizeUzbekScriptMode(rawObj.scriptMode),
   };
 }
 
@@ -603,7 +613,8 @@ function isValidState(value: unknown): value is AlifboState {
       obj.progressOwnerId !== null &&
       typeof obj.progressOwnerId !== 'string') ||
     (obj.readNotificationIds !== undefined && !Array.isArray(obj.readNotificationIds)) ||
-    (obj.pendingRemoteSync !== undefined && typeof obj.pendingRemoteSync !== 'boolean')
+    (obj.pendingRemoteSync !== undefined && typeof obj.pendingRemoteSync !== 'boolean') ||
+    (obj.scriptMode !== undefined && !isValidUzbekScriptMode(obj.scriptMode))
   ) {
     return false;
   }
@@ -1301,6 +1312,7 @@ export function mergeAlifboStates(params: {
       firstSessionFeedbackPrompted:
         remoteState.firstSessionFeedbackPrompted || guestState.firstSessionFeedbackPrompted,
       readNotificationIds: mergedReadNotifs,
+      scriptMode: normalizeUzbekScriptMode(remoteState.scriptMode ?? guestState.scriptMode),
     },
   };
 }
