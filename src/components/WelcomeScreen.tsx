@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { DYNAMIC_WORD_POOL } from '../data/curriculum';
 import { BookOpen, Compass, Mic, Sparkles, Volume2 } from './Icons';
 import { CloseIcon } from './Icons';
+import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import { StorybookBackdrop } from './StorybookBackdrop';
 import { playAudioClip, playFeedbackChime, stopActiveAudio } from '../utils/audioRecorder';
 
@@ -12,6 +13,7 @@ interface WelcomeScreenProps {
   onLogin: () => void;
   onOpenParents: () => void;
   onOpenFeedback?: () => void;
+  onOpenLegal?: (kind: LegalKind) => void;
   hasActiveSession?: boolean;
   onReturnToMap?: () => void;
 }
@@ -54,6 +56,7 @@ export function WelcomeScreen({
   onLogin,
   onOpenParents,
   onOpenFeedback,
+  onOpenLegal,
   hasActiveSession = false,
   onReturnToMap,
 }: WelcomeScreenProps) {
@@ -469,6 +472,21 @@ export function WelcomeScreen({
             Fikr va taklif qoldirish
           </button>
         )}
+        <span className="legal-links-inline">
+          <a
+            href={LEGAL_PATHS.privacy}
+            onClick={createLegalLinkHandler('privacy', onOpenLegal, () => playFeedbackChime('pop'))}
+          >
+            Maxfiylik siyosati
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href={LEGAL_PATHS.terms}
+            onClick={createLegalLinkHandler('terms', onOpenLegal, () => playFeedbackChime('pop'))}
+          >
+            Foydalanish shartlari
+          </a>
+        </span>
       </footer>
     </div>
   );
