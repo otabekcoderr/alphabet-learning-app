@@ -80,6 +80,7 @@ import {
   type MicSession,
 } from '../utils/audioRecorder';
 import { triggerCelebrationBurst } from '../utils/soundEffects';
+import { trackEvent } from '../services/analytics';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { AlhamdulillahHabitBlock } from './BismillahAlhamdulillah';
 import { GameVisual } from './GameVisual';
@@ -101,6 +102,7 @@ export interface WordAttemptReport {
 interface LessonPlayerProps {
   sessionItems: AdaptiveSessionWord[];
   wordProgressMap: Record<string, WordProgress>;
+  worldId?: 1 | 2 | 3 | 4 | 5;
   worldTitle: string;
   avatarId: string;
   aiOnline: boolean;
@@ -238,6 +240,7 @@ const CONSTRUCTOR_BTN_CLASSES = ['cube-btn-orange', 'cube-btn-emerald', 'cube-bt
 export function LessonPlayer({
   sessionItems,
   wordProgressMap,
+  worldId = 1,
   worldTitle,
   avatarId: _avatarId,
   aiOnline,
@@ -266,6 +269,9 @@ export function LessonPlayer({
   >({});
 
   const roundReportedRef = useRef(false);
+  const lessonStartedTrackedRef = useRef(false);
+  const lessonStartMsRef = useRef<number>(Date.now());
+  const roundStarsRef = useRef<number>(0);
   const isMountedRef = useRef(true);
   const onRoundFinishedRef = useRef(onRoundFinished);
   onRoundFinishedRef.current = onRoundFinished;
@@ -527,6 +533,9 @@ export function LessonPlayer({
     prevSessionItemsRef.current = sessionItems;
     recordedIdsRef.current.clear();
     roundReportedRef.current = false;
+    lessonStartedTrackedRef.current = false;
+    lessonStartMsRef.current = Date.now();
+    roundStarsRef.current = 0;
     setCompletedResults({});
     setRoundStars(0);
     setRoundPraiseDone(false);
@@ -664,6 +673,17 @@ export function LessonPlayer({
     };
   }, []);
 
+  // Track lesson_started once per round start
+  useEffect(() => {
+    if (roundFinished || sessionItems.length === 0 || lessonStartedTrackedRef.current) return;
+    lessonStartedTrackedRef.current = true;
+    lessonStartMsRef.current = Date.now();
+    trackEvent('lesson_started', {
+      world: worldId,
+      kind: sessionItems[0]?.item.kind ?? 'word',
+    });
+  }, [roundFinished, sessionItems, worldId]);
+
   // Auto-play static instruction clip on stage/mode transitions (Stage 3 never reads target word)
   useEffect(() => {
     if (roundFinished || !currentItem) return;
@@ -765,6 +785,12 @@ export function LessonPlayer({
     setAlhamdulillahDone(false);
     if (!roundReportedRef.current) {
       roundReportedRef.current = true;
+      const durationSec = Math.max(0, Math.round((Date.now() - lessonStartMsRef.current) / 1000));
+      trackEvent('lesson_completed', {
+        world: worldId,
+        stars: roundStarsRef.current,
+        durationSec,
+      });
       onRoundFinishedRef.current?.();
     }
     triggerCelebrationBurst('round');
@@ -832,6 +858,7 @@ export function LessonPlayer({
       });
 
       if (validation.decision === 'accepted' || (resp.accepted && !resp.is_silence)) {
+        trackEvent('voice_attempt', { result: 'ok' });
         playFeedbackChime('chime');
         setHunterFeedback(null);
         void playWordItemAudio(currentItem);
@@ -842,12 +869,14 @@ export function LessonPlayer({
       playFeedbackChime('soft-bonk');
       setHunterAttempts((prev) => prev + 1);
       if (validation.decision === 'silence') {
+        trackEvent('voice_attempt', { result: 'fail', reason: 'no_speech' });
         setHunterFeedback({
           text: 'Ovozing eshitilmadi — yana bir bor balandroq o‘qi!',
           audioKey: 'fb_no_speech',
         });
         void playFeedbackAudio('fb_no_speech');
       } else {
+        trackEvent('voice_attempt', { result: 'fail' });
         setHunterFeedback({
           text: `«${currentItem.text}» so‘zini bo‘g‘inlarga qarab yana bir bor o‘qi!`,
           audioKey: 'fb_louder_clearer',
@@ -856,6 +885,7 @@ export function LessonPlayer({
       }
     } catch (err) {
       if (bubbleGenRef.current !== myGen) return;
+      trackEvent('voice_attempt', { result: 'fail', reason: 'server' });
       const nextFailures = computeNextSttFailureCount(consecutiveSttFailuresRef.current, err);
       consecutiveSttFailuresRef.current = nextFailures;
       setConsecutiveSttFailures(nextFailures);
@@ -938,6 +968,7 @@ export function LessonPlayer({
       setHunterMicRecording(true);
     } catch {
       if (bubbleGenRef.current === myGen) {
+        trackEvent('voice_attempt', { result: 'fail', reason: 'mic_blocked' });
         setMicPermissionBlocked(true);
         void playWordItemAudio(currentItem);
         scheduleStage1Advance(850);
@@ -1021,6 +1052,7 @@ export function LessonPlayer({
   const recordWordCompletion = (report: WordAttemptReport) => {
     if (!recordedIdsRef.current.has(report.item.id)) {
       recordedIdsRef.current.add(report.item.id);
+      roundStarsRef.current += report.starsEarned;
       setRoundStars((prev) => prev + report.starsEarned);
       setCompletedResults((prev) => ({
         ...prev,
@@ -1156,6 +1188,7 @@ export function LessonPlayer({
         (sttResp.accepted && !sttResp.is_silence) ||
         bubbleSyllableAccepted
       ) {
+        trackEvent('voice_attempt', { result: 'ok' });
         playFeedbackChime('chime');
         const nextGate = applyBubbleSpeechResult(bubbleGate, true);
         setBubbleGate(nextGate);
@@ -1172,12 +1205,14 @@ export function LessonPlayer({
       playFeedbackChime('soft-bonk');
       setBubbleGate((prev) => applyBubbleSpeechResult(prev, false));
       if (sttResp.is_silence) {
+        trackEvent('voice_attempt', { result: 'fail', reason: 'no_speech' });
         setBubbleFeedback({
           text: 'Ovozing eshitilmadi — yana bir bor balandroq aytib ko‘r!',
           audioKey: 'fb_no_speech',
         });
         void playFeedbackAudio('fb_no_speech');
       } else {
+        trackEvent('voice_attempt', { result: 'fail' });
         setBubbleFeedback({
           text: `«${targetSpoken}» ni aniqroq aytib ko‘r-chi!`,
           audioKey: 'fb_bubble_try_again',
@@ -1186,6 +1221,7 @@ export function LessonPlayer({
       }
     } catch (err) {
       if (bubbleGenRef.current !== myGen) return;
+      trackEvent('voice_attempt', { result: 'fail', reason: 'server' });
       const nextFailures = computeNextSttFailureCount(consecutiveSttFailuresRef.current, err);
       consecutiveSttFailuresRef.current = nextFailures;
       setConsecutiveSttFailures(nextFailures);
@@ -1257,6 +1293,7 @@ export function LessonPlayer({
     setBubbleMicRecording(false);
     setBubbleMicLevel(0);
     if (reason === 'stop_no_speech' && result.maxRms < 0.01) {
+      trackEvent('voice_attempt', { result: 'fail', reason: 'no_speech' });
       playFeedbackChime('soft-bonk');
       setBubbleGate((prev) => applyBubbleSpeechResult(prev, false));
       setBubbleFeedback({
@@ -1288,6 +1325,7 @@ export function LessonPlayer({
         bubbleMicRef.current = session;
         setBubbleMicRecording(true);
       } catch {
+        trackEvent('voice_attempt', { result: 'fail', reason: 'mic_blocked' });
         if (!isOfflineFallbackActive) {
           suppressNextAutoInstrRef.current = true;
         }
@@ -1404,6 +1442,10 @@ export function LessonPlayer({
           : validation.decision;
 
       if (resolvedDecision === 'silence' || resolvedDecision === 'low_confidence') {
+        trackEvent('voice_attempt', {
+          result: 'fail',
+          ...(resolvedDecision === 'silence' ? { reason: 'no_speech' as const } : {}),
+        });
         if (lowConfRetriesRef.current < READING_THRESHOLDS.maxLowConfidenceRetries) {
           lowConfRetriesRef.current += 1;
           scaffoldingRef.current = resumeScaffoldingAfterFalseStart(
@@ -1441,6 +1483,7 @@ export function LessonPlayer({
       }
 
       if (resolvedDecision === 'word_collision') {
+        trackEvent('voice_attempt', { result: 'fail' });
         scaffoldingRef.current = markScaffoldingAudioHint(scaffoldingRef.current);
         setShowVisualSplit(true);
         setShowAudioHint(true);
@@ -1454,6 +1497,7 @@ export function LessonPlayer({
       }
 
       if (resolvedDecision === 'mismatch') {
+        trackEvent('voice_attempt', { result: 'fail' });
         scaffoldingRef.current = markScaffoldingAudioHint(scaffoldingRef.current);
         setShowVisualSplit(true);
         setShowAudioHint(true);
@@ -1466,6 +1510,7 @@ export function LessonPlayer({
         return;
       }
 
+      trackEvent('voice_attempt', { result: 'ok' });
       const durations = computeReadingDurations({
         examRenderTimeMs: scaffoldingRef.current.examRenderTimeMs,
         recordingStartWallMs: result.recordingStartWallMs,
@@ -1529,6 +1574,7 @@ export function LessonPlayer({
       });
     } catch (err) {
       if (bubbleGenRef.current !== stepGen) return;
+      trackEvent('voice_attempt', { result: 'fail', reason: 'server' });
       scaffoldingRef.current = resumeScaffoldingAfterFalseStart(
         scaffoldingRef.current,
         performance.now(),
@@ -1564,6 +1610,7 @@ export function LessonPlayer({
     setMicLevel(0);
 
     if (reason === 'stop_no_speech' && result.maxRms < 0.01) {
+      trackEvent('voice_attempt', { result: 'fail', reason: 'no_speech' });
       if (lowConfRetriesRef.current < READING_THRESHOLDS.maxLowConfidenceRetries) {
         lowConfRetriesRef.current += 1;
         scaffoldingRef.current = resumeScaffoldingAfterFalseStart(
@@ -1617,6 +1664,7 @@ export function LessonPlayer({
         micRef.current = session;
         setIsRecording(true);
       } catch {
+        trackEvent('voice_attempt', { result: 'fail', reason: 'mic_blocked' });
         if (!isOfflineFallbackActive) {
           suppressNextAutoInstrRef.current = true;
         }
@@ -1902,6 +1950,9 @@ export function LessonPlayer({
                     playFeedbackChime('pop');
                     recordedIdsRef.current.clear();
                     roundReportedRef.current = false;
+                    lessonStartedTrackedRef.current = false;
+                    lessonStartMsRef.current = Date.now();
+                    roundStarsRef.current = 0;
                     prevConstructorCorrectIdxRef.current = null;
                     prevBubbleCorrectIdxRef.current = null;
                     prevSpotlightCorrectIdxRef.current = null;
@@ -2060,6 +2111,9 @@ export function LessonPlayer({
           type="button"
           className="btn-circle-close-coral"
           onClick={() => {
+            if (!roundFinished) {
+              trackEvent('lesson_abandoned', { world: worldId, stepIndex: stepIdx });
+            }
             playFeedbackChime('pop');
             onBack();
           }}

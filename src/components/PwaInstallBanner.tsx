@@ -9,6 +9,7 @@ import {
   triggerNativePwaInstall,
 } from '../utils/pwa';
 import { playFeedbackChime } from '../utils/audioRecorder';
+import { trackEvent } from '../services/analytics';
 import { CloseIcon, Download, Smartphone } from './Icons';
 
 interface PwaInstallBannerProps {
@@ -51,7 +52,10 @@ export function PwaInstallBanner({ variant = 'home' }: PwaInstallBannerProps) {
     const outcome = await triggerNativePwaInstall();
     setInstalling(false);
     if (outcome === 'accepted') {
+      trackEvent('pwa_install', { result: 'accepted' });
       playFeedbackChime('chime');
+    } else if (outcome === 'dismissed') {
+      trackEvent('pwa_install', { result: 'dismissed' });
     } else if (outcome === 'unavailable' && isIos) {
       setIosGuideOpen(true);
     }
@@ -102,6 +106,7 @@ export function PwaInstallBanner({ variant = 'home' }: PwaInstallBannerProps) {
             type="button"
             className="pwa-dismiss-btn"
             onClick={() => {
+              trackEvent('pwa_install', { result: 'dismissed' });
               playFeedbackChime('pop');
               dismissPwaBanner(variant);
             }}
