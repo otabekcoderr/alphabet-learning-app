@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { ensureSchema, getSql, isDbConfigured, type UserRow } from './_lib/db.js';
 import {
   consumeRateLimit,
@@ -669,6 +669,232 @@ export async function handleCronDailyReminder(request: Request): Promise<Respons
   }
 }
 
+export interface SanitizedServerErrorPayload {
+  errorCode: string;
+  message: string;
+  route: string;
+  appVersion: string;
+  userAgent: string;
+  timestamp: string;
+}
+
+const MAX_ERROR_BODY_BYTES = 4096;
+
+function redactErrorText(raw: string): string {
+  return raw
+    .replace(/https?:\/\/([^\s?#]+)[?#][^\s]*/gi, 'https://$1')
+    .replace(/\b\d{6,12}:[A-Za-z0-9_-]{20,}\b/g, '[token]')
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[token]')
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[email]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(
+      /\b(token|secret|password|cookie|authorization|api_key|apikey|session|initData|childName|publicId|fullName|username|phone|email|transcript|audio|name)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,&;]+)/gi,
+      '$1=[redacted]',
+    )
+    .replace(/(?:\+?\d[\s\-()]{0,2}){9,15}/g, '[phone]')
+    .replace(/\b\d{8}\b/g, '[id]')
+    .replace(/[A-Za-z0-9+/=_-]{48,}/g, '[blob]')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function sanitizeServerRoute(raw: unknown): string {
+  if (typeof raw !== 'string') return '/';
+  let candidate = raw.trim();
+  if (!candidate) return '/';
+  try {
+    if (/^https?:\/\//i.test(candidate)) {
+      candidate = new URL(candidate).pathname;
+    }
+  } catch {
+    // Fall back to string stripping
+  }
+  const withoutQuery = candidate.split(/[?#]/)[0] || '/';
+  const cleaned = redactErrorText(withoutQuery)
+    .replace(/[\r\n]/g, '')
+    .slice(0, 80);
+  if (!cleaned) return '/';
+  return cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
+}
+
+export function sanitizeServerErrorPayload(raw: unknown): SanitizedServerErrorPayload | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+
+  const rawCode = typeof obj.errorCode === 'string' ? obj.errorCode.trim() : '';
+  const errorCode =
+    rawCode.replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 64) || 'UNKNOWN_ERROR';
+
+  const rawMessage = typeof obj.message === 'string' ? obj.message : '';
+  const message = redactErrorText(rawMessage).slice(0, 220);
+  if (message.length < 2) {
+    return null;
+  }
+
+  const route = sanitizeServerRoute(obj.route);
+
+  const rawVersion = typeof obj.appVersion === 'string' ? obj.appVersion.trim() : '';
+  const appVersion = rawVersion.replace(/[^A-Za-z0-9._+-]/g, '').slice(0, 32) || '2.4';
+
+  const rawUa = typeof obj.userAgent === 'string' ? obj.userAgent : '';
+  const userAgent = redactErrorText(rawUa).slice(0, 120) || 'unknown';
+
+  const rawTs = typeof obj.timestamp === 'string' ? obj.timestamp.trim() : '';
+  const parsedTs = rawTs ? Date.parse(rawTs) : Number.NaN;
+  const timestamp = Number.isFinite(parsedTs)
+    ? new Date(parsedTs).toISOString().slice(0, 40)
+    : new Date().toISOString();
+
+  return {
+    errorCode,
+    message,
+    route,
+    appVersion,
+    userAgent,
+    timestamp,
+  };
+}
+
+async function handleErrorReport(request: Request): Promise<Response> {
+  if (!isAllowedAppOrigin(request)) {
+    return jsonResponse(
+      { ok: false, code: 'forbidden_origin', errorUz: 'Ruxsat etilmagan manba.' },
+      403,
+    );
+  }
+
+  let rawText = '';
+  try {
+    rawText = await request.text();
+  } catch {
+    return jsonResponse({ ok: false, errorUz: "So‘rovni o‘qib bo‘lmadi." }, 400);
+  }
+
+  if (Buffer.byteLength(rawText, 'utf8') > MAX_ERROR_BODY_BYTES) {
+    return jsonResponse(
+      { ok: false, code: 'payload_too_large', errorUz: "So‘rov hajmi juda katta." },
+      413,
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri JSON formati." }, 400);
+  }
+
+  const payload = sanitizeServerErrorPayload(parsed);
+  if (!payload) {
+    return jsonResponse({ ok: false, errorUz: 'Xato ma’lumoti noto‘g‘ri.' }, 400);
+  }
+
+  const ipRl = await consumeRateLimit({
+    scope: 'client_error_ip',
+    key: getClientIp(request),
+    limit: 6,
+    windowSec: 300,
+  });
+  if (!ipRl.allowed) {
+    return jsonResponse(
+      { ok: false, code: 'rate_limited', errorUz: "Juda ko‘p xato hisoboti yuborildi." },
+      429,
+      { 'Retry-After': String(ipRl.retryAfterSec) },
+    );
+  }
+
+  const fpHash = createHash('sha256')
+    .update(`${payload.errorCode}|${payload.route}|${payload.message.toLowerCase()}`)
+    .digest('hex')
+    .slice(0, 24);
+  const fpRl = await consumeRateLimit({
+    scope: 'client_error_fp',
+    key: fpHash,
+    limit: 1,
+    windowSec: 600,
+  });
+  if (!fpRl.allowed) {
+    return jsonResponse({ ok: true, deduplicated: true });
+  }
+
+  const globalRl = await consumeRateLimit({
+    scope: 'client_error_global',
+    key: 'all',
+    limit: 30,
+    windowSec: 3600,
+  });
+  if (!globalRl.allowed) {
+    return jsonResponse(
+      { ok: false, code: 'rate_limited', errorUz: 'Global xato limiti to‘ldi.' },
+      429,
+      { 'Retry-After': String(globalRl.retryAfterSec) },
+    );
+  }
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
+  const adminChatId =
+    process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() || process.env.TELEGRAM_CHAT_ID?.trim() || '';
+
+  if (!botToken || !adminChatId) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'admin_tg_not_configured',
+        errorUz: 'Admin Telegram kanali hali sozlanmagan.',
+      },
+      503,
+    );
+  }
+
+  const alertText = [
+    '🚨 ZUKKO KIDS — CLIENT ERROR (PII-free)',
+    `Code: ${payload.errorCode}`,
+    `Route: ${payload.route}`,
+    `Message: ${payload.message}`,
+    `Version: ${payload.appVersion}`,
+    `UA: ${payload.userAgent}`,
+    `Time: ${payload.timestamp}`,
+  ].join('\n');
+
+  try {
+    const safeTokenPath = botToken.split(':').map(encodeURIComponent).join(':');
+    const resp = await fetch(`https://api.telegram.org/bot${safeTokenPath}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: adminChatId,
+        text: alertText,
+        disable_web_page_preview: true,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!resp.ok) {
+      return jsonResponse(
+        { ok: false, code: 'upstream_error', errorUz: 'Telegramga yuborishda xatolik.' },
+        502,
+      );
+    }
+
+    const respJson = (await resp.json().catch(() => null)) as { ok?: boolean } | null;
+    if (respJson && respJson.ok === false) {
+      return jsonResponse(
+        { ok: false, code: 'upstream_error', errorUz: 'Telegram xabarni rad etdi.' },
+        502,
+      );
+    }
+
+    return jsonResponse({ ok: true, sent: true });
+  } catch {
+    return jsonResponse(
+      { ok: false, code: 'network_error', errorUz: 'Telegram serveri bilan bog‘lanib bo‘lmadi.' },
+      502,
+    );
+  }
+}
+
 export async function GET(request: Request): Promise<Response> {
   const action = resolveAction(request);
   if (action === 'list') {
@@ -693,6 +919,9 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (action === 'admin-alert') {
     return handleAdminAlert(request);
+  }
+  if (action === 'error') {
+    return handleErrorReport(request);
   }
   if (action === 'cron-daily-reminder') {
     return handleCronDailyReminder(request);
