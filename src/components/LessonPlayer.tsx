@@ -82,14 +82,9 @@ import {
 import { triggerCelebrationBurst } from '../utils/soundEffects';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { AlhamdulillahHabitBlock } from './BismillahAlhamdulillah';
-import {
-  FeedbackModal,
-  shouldAutoOpenFirstSessionFeedback,
-  shouldShowResultFeedbackButton,
-} from './FeedbackModal';
 import { GameVisual } from './GameVisual';
 import { GuestSaveBanner } from './GuestSaveBanner';
-import { ArrowRight, Check, CloseIcon, Home, MessageCircle, Mic, Sparkles, Square, Star, Volume2 } from './Icons';
+import { ArrowRight, Check, CloseIcon, Home, Mic, Sparkles, Square, Star, Volume2 } from './Icons';
 import { LetterBlock, tokenizeUzbekLettersOrdered } from './LetterBlock';
 import { StorybookBackdrop } from './StorybookBackdrop';
 
@@ -110,15 +105,10 @@ interface LessonPlayerProps {
   avatarId: string;
   aiOnline: boolean;
   bismillahAlhamdulillahEnabled?: boolean;
-  completedSessionsCount?: number;
-  firstSessionFeedbackPrompted?: boolean;
-  childName?: string;
-  publicId?: string;
   isGuest?: boolean;
   onLetterHintTap: (letter: string) => void;
   onWordCompleted: (report: WordAttemptReport) => void;
   onRoundFinished?: () => void;
-  onFirstSessionFeedbackPrompted?: () => void;
   onOpenGuestUpgrade?: () => void;
   onPlayAnotherRound: () => void;
   onBack: () => void;
@@ -156,6 +146,40 @@ export function getLessonInstructionKey(params: {
 
 export const BUBBLES_INSTRUCTION_TEXT_UZ =
   'Rasmga qara! Uning nomidagi bo‘g‘inlarni ketma-ket yor!';
+
+export function getStage1TipInfo(
+  buildGameMode: Stage1GameMode,
+  hunterMatched: boolean,
+): { textUz: string; audioKey: InstructionAudioKey } {
+  if (buildGameMode === 'bubbles') {
+    return {
+      textUz: 'Bo‘g‘inni eshitish va ochish uchun kerakli pufakcha ustiga bos!',
+      audioKey: 'instr_stage1_bubbles',
+    };
+  }
+  if (buildGameMode === 'sentence_builder') {
+    return {
+      textUz: 'Gapni tuzish uchun so‘zlarni tartib bilan ustiga bos!',
+      audioKey: 'instr_stage1_sentence',
+    };
+  }
+  if (buildGameMode === 'word_hunter' && !hunterMatched) {
+    return {
+      textUz: 'Rasmga mos bo‘g‘inli so‘zni tanlab «Tekshirish»ni bos!',
+      audioKey: 'instr_stage1_word_hunter',
+    };
+  }
+  if (buildGameMode === 'constructor') {
+    return {
+      textUz: 'Harfni eshitish uchun ustiga bos, variantni tanlab «Tekshirish»ni bos!',
+      audioKey: 'instr_letter_help_tip',
+    };
+  }
+  return {
+    textUz: 'Harfni unutdingmi? Istalgan harf ustiga bos!',
+    audioKey: 'instr_letter_help_tip',
+  };
+}
 
 export function shouldRunExamScaffoldingTimer(params: {
   roundFinished: boolean;
@@ -218,15 +242,10 @@ export function LessonPlayer({
   avatarId: _avatarId,
   aiOnline,
   bismillahAlhamdulillahEnabled = true,
-  completedSessionsCount = 0,
-  firstSessionFeedbackPrompted = false,
-  childName,
-  publicId,
   isGuest = false,
   onLetterHintTap,
   onWordCompleted,
   onRoundFinished,
-  onFirstSessionFeedbackPrompted,
   onOpenGuestUpgrade,
   onPlayAnotherRound,
   onBack,
@@ -242,18 +261,14 @@ export function LessonPlayer({
   const [roundStars, setRoundStars] = useState(0);
   const [roundPraiseDone, setRoundPraiseDone] = useState(false);
   const [alhamdulillahDone, setAlhamdulillahDone] = useState(false);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [completedResults, setCompletedResults] = useState<
     Record<string, ReadingAttemptEvaluation['status']>
   >({});
 
   const roundReportedRef = useRef(false);
-  const autoFeedbackTriggeredRef = useRef(false);
   const isMountedRef = useRef(true);
   const onRoundFinishedRef = useRef(onRoundFinished);
   onRoundFinishedRef.current = onRoundFinished;
-  const onFirstSessionFeedbackPromptedRef = useRef(onFirstSessionFeedbackPrompted);
-  onFirstSessionFeedbackPromptedRef.current = onFirstSessionFeedbackPrompted;
 
   const currentStep = sessionQueue[stepIdx] ?? sessionQueue[0] ?? null;
   const wordPhase: WordPhase = showingWordDone
@@ -512,12 +527,10 @@ export function LessonPlayer({
     prevSessionItemsRef.current = sessionItems;
     recordedIdsRef.current.clear();
     roundReportedRef.current = false;
-    autoFeedbackTriggeredRef.current = false;
     setCompletedResults({});
     setRoundStars(0);
     setRoundPraiseDone(false);
     setAlhamdulillahDone(false);
-    setFeedbackOpen(false);
     setRoundFinished(false);
     setShowingWordDone(false);
     setStepIdx(0);
@@ -650,36 +663,6 @@ export function LessonPlayer({
       releaseWarmMicStream();
     };
   }, []);
-
-  // Automatically open the 2nd survey once right after a new user completes their 1st session
-  useEffect(() => {
-    if (autoFeedbackTriggeredRef.current) return;
-    const shouldOpen = shouldAutoOpenFirstSessionFeedback({
-      completedSessionsCount,
-      firstSessionFeedbackPrompted,
-      roundFinished,
-      bismillahAlhamdulillahEnabled,
-      alhamdulillahDone,
-      roundPraiseDone,
-    });
-    if (!shouldOpen) return;
-    const timerId = window.setTimeout(() => {
-      if (!isMountedRef.current || autoFeedbackTriggeredRef.current) return;
-      autoFeedbackTriggeredRef.current = true;
-      onFirstSessionFeedbackPromptedRef.current?.();
-      setFeedbackOpen(true);
-    }, 450);
-    return () => {
-      window.clearTimeout(timerId);
-    };
-  }, [
-    completedSessionsCount,
-    firstSessionFeedbackPrompted,
-    roundFinished,
-    bismillahAlhamdulillahEnabled,
-    alhamdulillahDone,
-    roundPraiseDone,
-  ]);
 
   // Auto-play static instruction clip on stage/mode transitions (Stage 3 never reads target word)
   useEffect(() => {
@@ -1783,19 +1766,6 @@ export function LessonPlayer({
           <button type="button" className="brand" onClick={onBack} aria-label="ZukkoKids — Bosh sahifa">
             <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
           </button>
-          {shouldShowResultFeedbackButton(completedSessionsCount) && (
-            <button
-              type="button"
-              className="btn-3d-cream btn-compact btn-with-icon victory-feedback-btn"
-              onClick={() => {
-                playFeedbackChime('pop');
-                setFeedbackOpen(true);
-              }}
-            >
-              <MessageCircle size={15} />
-              <span>Fikr bildirish</span>
-            </button>
-          )}
         </header>
 
         <main className="victory-card-stage">
@@ -1932,7 +1902,6 @@ export function LessonPlayer({
                     playFeedbackChime('pop');
                     recordedIdsRef.current.clear();
                     roundReportedRef.current = false;
-                    autoFeedbackTriggeredRef.current = false;
                     prevConstructorCorrectIdxRef.current = null;
                     prevBubbleCorrectIdxRef.current = null;
                     prevSpotlightCorrectIdxRef.current = null;
@@ -1944,7 +1913,6 @@ export function LessonPlayer({
                     setRoundStars(0);
                     setRoundPraiseDone(false);
                     setAlhamdulillahDone(false);
-                    setFeedbackOpen(false);
                     setRoundFinished(false);
                     onPlayAnotherRound();
                   }}
@@ -1968,15 +1936,6 @@ export function LessonPlayer({
             )}
           </motion.div>
         </main>
-
-        <FeedbackModal
-          isOpen={feedbackOpen}
-          onClose={() => setFeedbackOpen(false)}
-          childName={childName}
-          publicId={publicId}
-          isGuest={isGuest}
-          sessionsCompleted={completedSessionsCount}
-        />
       </div>
     );
   }
@@ -2866,21 +2825,22 @@ export function LessonPlayer({
                 </div>
               )}
 
-              <button
-                type="button"
-                className="audio-tip-pill btn-with-icon"
-                onClick={() => {
-                  playFeedbackChime('pop');
-                  void playInstructionAudio('instr_letter_help_tip');
-                }}
-              >
-                <Volume2 size={15} />
-                <span>
-                  {buildGameMode === 'constructor'
-                    ? 'Harfni eshitish uchun ustiga bos, variantni tanlab «Tekshirish»ni bos!'
-                    : 'Harfni unutdingmi? Istalgan harf ustiga bos!'}
-                </span>
-              </button>
+              {(() => {
+                const stage1Tip = getStage1TipInfo(buildGameMode, hunterMatched);
+                return (
+                  <button
+                    type="button"
+                    className="audio-tip-pill btn-with-icon"
+                    onClick={() => {
+                      playFeedbackChime('pop');
+                      void playInstructionAudio(stage1Tip.audioKey);
+                    }}
+                  >
+                    <Volume2 size={15} />
+                    <span>{stage1Tip.textUz}</span>
+                  </button>
+                );
+              })()}
             </div>
           )}
 

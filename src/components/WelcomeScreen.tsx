@@ -27,8 +27,8 @@ const FLOATING_TILES = [
 
 const WELCOME_FAQS = [
   {
-    q: 'Zukko Kids nima va necha yoshli bolalar uchun?',
-    a: 'Zukko Kids — 5–7 yoshli bolalarni maktabga tayyorlash uchun yaratilgan o‘zbekcha interaktiv o‘qish o‘yini. Zukko tulki qahramoni bilan bolalar 1-sinf «Alifbe» ketma-ketligida harflar, bo‘g‘inlar va ravon o‘qishni o‘yin orqali o‘rganadi.',
+    q: 'ZukkoKids nima va necha yoshli bolalar uchun?',
+    a: 'ZukkoKids — 5–7 yoshli bolalarni maktabga tayyorlash uchun yaratilgan o‘zbekcha interaktiv o‘qish o‘yini. Zukko tulki qahramoni bilan bolalar 1-sinf «Alifbe» ketma-ketligida harflar, bo‘g‘inlar va ravon o‘qishni o‘yin orqali o‘rganadi.',
   },
   {
     q: 'Bola o‘zbek alifbosi va bo‘g‘inlab o‘qishni qanday o‘rganadi?',
@@ -36,7 +36,7 @@ const WELCOME_FAQS = [
   },
   {
     q: 'O‘yin bepulmi va telefonga o‘rnatish mumkinmi?',
-    a: 'Ha, Zukko Kids mutlaqo bepul va ro‘yxatdan o‘tmasdan darhol sinab ko‘rish mumkin. Ilova PWA texnologiyasida ishlaydi — uni Android va iPhone telefonlarining bosh ekraniga ilova sifatida o‘rnatib ishlatish mumkin.',
+    a: 'Ha, ZukkoKids mutlaqo bepul va ro‘yxatdan o‘tmasdan darhol sinab ko‘rish mumkin. Ilova PWA texnologiyasida ishlaydi — uni Android va iPhone telefonlarining bosh ekraniga ilova sifatida o‘rnatib ishlatish mumkin.',
   },
   {
     q: 'Ota-ona bolaning natijalarini qayerdan ko‘radi?',
@@ -303,9 +303,9 @@ export function WelcomeScreen({
         </motion.section>
       </main>
 
-      <section className="welcome-seo-sections" aria-label="Zukko Kids haqida batafsil">
+      <section className="welcome-seo-sections" aria-label="ZukkoKids haqida batafsil">
         <div className="welcome-how-section">
-          <h2 className="welcome-section-heading">Zukko Kids qanday o‘rgatadi?</h2>
+          <h2 className="welcome-section-heading">ZukkoKids qanday o‘rgatadi?</h2>
           <div className="welcome-how-grid">
             <article className="welcome-how-card">
               <span className="welcome-how-step">1</span>
@@ -456,7 +456,7 @@ export function WelcomeScreen({
       </AnimatePresence>
 
       <footer className="welcome-beta-footer">
-        <span>Zukko Kids · Sinov (Beta) versiyasi</span>
+        <span>ZukkoKids · Sinov (Beta) versiyasi</span>
         {onOpenFeedback && (
           <button
             type="button"

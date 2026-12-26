@@ -1439,7 +1439,7 @@ export function ParentCorner({
                 <span className="beta-pill-badge">Sinov (Beta)</span>
               </div>
               <p className="muted-text" style={{ marginTop: 0 }}>
-                Zukko Kids hozir sinov (Beta) bosqichida. Ilova bo‘yicha fikr, taklif yoki xatolik
+                ZukkoKids hozir sinov (Beta) bosqichida. Ilova bo‘yicha fikr, taklif yoki xatolik
                 topilsa, bevosita bizga yuboring.
               </p>
               <button

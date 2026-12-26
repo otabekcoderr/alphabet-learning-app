@@ -10,10 +10,10 @@ export interface AssetManifestEntry {
 export const ASSET_LICENSE_MANIFEST: AssetManifestEntry[] = [
   {
     id: 'mascot_zukko_tulki',
-    nameUz: 'Zukko Tulki maskoti va Zukko Kids logotipi',
+    nameUz: 'Zukko Tulki maskoti va ZukkoKids logotipi',
     path: 'public/images/zukko.webp, public/images/logo.webp',
     kind: 'vector_svg',
-    originUz: 'Zukko Kids loyihasi uchun maxsus tayyorlangan shaffof WebP maskot va brend logotipi',
+    originUz: 'ZukkoKids loyihasi uchun maxsus tayyorlangan shaffof WebP maskot va brend logotipi',
     license: 'First-Party Original Asset (Loyiha mulki / MIT)',
   },
   {
@@ -21,7 +21,7 @@ export const ASSET_LICENSE_MANIFEST: AssetManifestEntry[] = [
     nameUz: 'Maxsus o‘zbekcha so‘z illustratsiyalari (29 ta)',
     path: 'public/images/words/*.svg',
     kind: 'vector_svg',
-    originUz: 'Zukko Kids uchun maxsus chizilgan bolalarbop SVG rasmlar (anor, doska, dasturxon, paxta va boshqalar)',
+    originUz: 'ZukkoKids uchun maxsus chizilgan bolalarbop SVG rasmlar (anor, doska, dasturxon, paxta va boshqalar)',
     license: 'First-Party Original Asset (Loyiha mulki / MIT)',
   },
   {
@@ -54,6 +54,6 @@ export const ASSET_LICENSE_MANIFEST: AssetManifestEntry[] = [
     path: 'public/audio/*.mp3',
     kind: 'audio',
     originUz: 'Yagona VoiceLab Lison v2 (Malika) ovoz modeli orqali oldindan generatsiya qilingan statik MP3 audiolari',
-    license: 'Zukko Kids — VoiceLab Lison v2 (Malika) yagona ovoz paketi',
+    license: 'ZukkoKids — VoiceLab Lison v2 (Malika) yagona ovoz paketi',
   },
 ];
