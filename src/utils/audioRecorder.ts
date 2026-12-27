@@ -891,16 +891,57 @@ export async function playPraiseAudio(
   await playAudioClip(`/audio/praise_${idx + 1}.mp3`, fallback);
 }
 
+/**
+ * Resolve static audio candidates for a syllable or single-letter bubble.
+ *
+ * QA Audit note (Letter `L`):
+ * - `public/audio/syl_l.mp3` was generated as the Russian/alphabet name "El."
+ * - `public/audio/letter_l.mp3` swallowed the standalone "L." and only says "Lola."
+ * - `public/audio/sound_l.mp3` is a genuine VoiceLab Malika clip saying "Le tovushi."
+ * Until `syl_l.mp3` ("Le.") and `letter_l.mp3` ("Le. Lola.") are re-recorded in
+ * VoiceLab, route `L` syllable taps to `/audio/sound_l.mp3` and letter-recall taps
+ * to `['/audio/sound_l.mp3', '/audio/letter_l.mp3']`.
+ */
+export function resolveSyllableAudioCandidates(syllable: string): string[] {
+  const slug = toSyllableSlug(syllable);
+  if (!slug) return [];
+  if (slug === 'l') {
+    return ['/audio/sound_l.mp3'];
+  }
+  return [`/audio/syl_${slug}.mp3`, `/audio/sound_${slug}.mp3`];
+}
+
+export function resolveLetterRecallAudioSequence(
+  letter: string,
+): { urls: string[]; fallbackUrl: string; ttsPrompt: string } | null {
+  const norm = letter.trim().toUpperCase().replace(/[‘ʻʼ`´]/g, "'");
+  const entry = ALIFBE_LETTERS_29.find(
+    (item) => item.letter.toUpperCase() === norm || (norm === "'" && item.letter === '’'),
+  );
+  if (!entry) return null;
+
+  if (entry.letter.toUpperCase() === 'L') {
+    return {
+      urls: [entry.audioSound, entry.audioRecall],
+      fallbackUrl: entry.audioSound,
+      ttsPrompt: entry.phoneticTtsPrompt,
+    };
+  }
+  return {
+    urls: [entry.audioRecall],
+    fallbackUrl: entry.audioSound,
+    ttsPrompt: entry.phoneticTtsPrompt,
+  };
+}
+
 /** Play static syllable MP3 first (syl_<slug>.mp3 or sound_<slug>.mp3), falling back to /api/tts and browser speech. */
 export async function playSyllableAudio(syllable: string): Promise<void> {
-  const slug = toSyllableSlug(syllable);
+  const candidates = resolveSyllableAudioCandidates(syllable);
   stopActiveAudio();
   const myGen = playbackGeneration;
-  if (slug) {
-    const sylRes = await tryPlayStaticUrl(`/audio/syl_${slug}.mp3`, myGen);
-    if (sylRes !== 'unavailable') return;
-    const soundRes = await tryPlayStaticUrl(`/audio/sound_${slug}.mp3`, myGen);
-    if (soundRes !== 'unavailable') return;
+  for (const url of candidates) {
+    const res = await tryPlayStaticUrl(url, myGen);
+    if (res !== 'unavailable') return;
   }
   if (myGen === playbackGeneration) {
     const prompt = `${syllable.toLowerCase()}.`;
@@ -913,11 +954,8 @@ export async function playLetterRecallAudio(
   letter: string,
   opts?: { skipChime?: boolean },
 ): Promise<void> {
-  const norm = letter.trim().toUpperCase().replace(/[‘ʻʼ`´]/g, "'");
-  const entry = ALIFBE_LETTERS_29.find(
-    (item) => item.letter.toUpperCase() === norm || (norm === "'" && item.letter === '’'),
-  );
-  if (!entry) {
+  const seq = resolveLetterRecallAudioSequence(letter);
+  if (!seq) {
     await speakUzbekText(letter);
     return;
   }
@@ -926,12 +964,21 @@ export async function playLetterRecallAudio(
   }
   stopActiveAudio();
   const myGen = playbackGeneration;
-  const recallRes = await tryPlayStaticUrl(entry.audioRecall, myGen);
-  if (recallRes !== 'unavailable') return;
-  const soundRes = await tryPlayStaticUrl(entry.audioSound, myGen);
-  if (soundRes !== 'unavailable') return;
+
+  let playedAny = false;
+  for (const url of seq.urls) {
+    const res = await tryPlayStaticUrl(url, myGen);
+    if (res === 'aborted') return;
+    if (res === 'played' || res === 'autoplay_blocked') {
+      playedAny = true;
+    }
+  }
+  if (playedAny) return;
+
+  const fallbackRes = await tryPlayStaticUrl(seq.fallbackUrl, myGen);
+  if (fallbackRes !== 'unavailable') return;
   if (myGen === playbackGeneration) {
-    await synthesizeAndPlayVoiceLab(entry.phoneticTtsPrompt, 'neutral');
+    await synthesizeAndPlayVoiceLab(seq.ttsPrompt, 'neutral');
   }
 }
 
