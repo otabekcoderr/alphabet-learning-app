@@ -10,6 +10,7 @@ import {
   canRenderInTrainRace,
   computeAdaptiveZukkoPace,
   computeChildBoostStation,
+  computeFinishArchRightPct,
   computeRaceTrackLeftPct,
   computeZukkoWaitCap,
   guardRaceWordCompletion,
@@ -202,7 +203,7 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
     expect(computeRaceTrackLeftPct(5, 5)).toBe(RACE_SCENE_ALIGNMENT.trackRange.finishLeftPct);
   });
 
-  it('freezes Zukko Bot completely when recording, checking, or prefersReducedMotion', () => {
+  it('freezes Zukko Bot on recording/reduced-motion while cruising smoothly during isChecking', () => {
     expect(
       stepZukkoRaceBot({
         currentBotStation: 1.5,
@@ -229,7 +230,7 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
         prefersReducedMotion: false,
         raceFinished: false,
       }),
-    ).toBe(1.5);
+    ).toBeGreaterThan(1.5);
 
     expect(
       stepZukkoRaceBot({
@@ -244,6 +245,40 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
         raceFinished: false,
       }),
     ).toBe(1.5);
+
+    // Finish marker stays off-screen until the final station
+    expect(
+      computeFinishArchRightPct({
+        stationIdx: 0,
+        totalStations: 5,
+        raceFinished: false,
+        introActive: true,
+      }),
+    ).toBe(-45);
+    expect(
+      computeFinishArchRightPct({
+        stationIdx: 2,
+        totalStations: 5,
+        raceFinished: false,
+        introActive: false,
+      }),
+    ).toBe(-45);
+    expect(
+      computeFinishArchRightPct({
+        stationIdx: 4,
+        totalStations: 5,
+        raceFinished: false,
+        introActive: false,
+      }),
+    ).toBe(2);
+    expect(
+      computeFinishArchRightPct({
+        stationIdx: 4,
+        totalStations: 5,
+        raceFinished: true,
+        introActive: false,
+      }),
+    ).toBe(4);
   });
 });
 
@@ -400,6 +435,8 @@ describe('TrainRaceGame — source-level invariants', () => {
     expect(src).toContain('playGameShellVoiceSlot');
     expect(src).toContain('Boshladik!');
     expect(src).toContain('train-race-bg-strip');
+    expect(src).toContain('train-race-sun');
+    expect(src).toContain('[0.22, 1, 0.36, 1]');
     expect(src).toContain('Barakalla! Marraga birga yetdik!');
   });
 
@@ -427,6 +464,7 @@ describe('TrainRaceGame — source-level invariants', () => {
     expect(viewportRule).toContain('overflow: hidden');
     expect(viewportRule).toContain('1280 / 540');
     expect(css).toContain('@keyframes trainRaceParallax');
+    expect(css).toContain('.train-race-sun');
     expect(css).toMatch(/\.train-race-bg-strip\.is-paused\s*\{[^}]*animation-play-state:\s*paused/s);
     expect(childLocoRules.some((r) => r.includes('scaleX(-1)'))).toBe(true);
     expect(css).toMatch(/\.train-race-prompt\s*\{[^}]*#134E4A/s);

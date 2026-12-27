@@ -32,6 +32,7 @@ import {
   canRenderInTrainRace,
   computeAdaptiveZukkoPace,
   computeChildBoostStation,
+  computeFinishArchRightPct,
   computeRaceTrackLeftPct,
   isMicTapDebounced,
   LETTER_TRAIN_FAILURE_THRESHOLD,
@@ -39,7 +40,6 @@ import {
   RACE_SCENE_ALIGNMENT,
   shouldActivateTrainTouchFallback,
   shouldAutoPlayTrainInstruction,
-  shouldPauseAmbientMotion,
   stepChildCruiseStation,
   stepZukkoRaceBot,
   ZUKKO_TRAIN_ASSETS,
@@ -425,12 +425,14 @@ export function TrainRaceGame({
     ? 100
     : Math.round(((childCompletedStations + 0.2) / totalStations) * 100);
 
-  const ambientPaused = shouldPauseAmbientMotion({
-    isRecording,
-    isChecking,
-    prefersReducedMotion,
+  const ambientPaused = isRecording || prefersReducedMotion;
+  const parallaxPaused = isRecording || prefersReducedMotion || introActive || raceFinished;
+  const finishArchRightPct = computeFinishArchRightPct({
+    stationIdx,
+    totalStations,
+    raceFinished,
+    introActive,
   });
-  const parallaxPaused = ambientPaused || introActive || raceFinished;
 
   const replayRaceInstruction = () => {
     playFeedbackChime('pop');
@@ -511,7 +513,7 @@ export function TrainRaceGame({
     boostTimerRef.current = window.setTimeout(() => {
       boostTimerRef.current = null;
       if (isMountedRef.current) setIsChildBoosting(false);
-    }, 650);
+    }, 1000);
 
     setFeedback({
       kind: 'success',
@@ -956,15 +958,24 @@ export function TrainRaceGame({
             />
           </div>
 
-          <img
+          {/* Stationary sky sun (decoupled from parallax strip, zero inline SVG) */}
+          <div className="train-race-sun" aria-hidden="true" />
+
+          <motion.img
             src={RACE_SCENE_ALIGNMENT.finishArch.src}
-            alt="Marra arkasi"
+            alt="Marra belgisi"
             className="train-race-finish-arch"
             style={{
               bottom: `${RACE_SCENE_ALIGNMENT.finishArch.bottomPct}%`,
-              right: `${RACE_SCENE_ALIGNMENT.finishArch.rightPct}%`,
               height: `${RACE_SCENE_ALIGNMENT.finishArch.heightPct}%`,
             }}
+            initial={{ right: '-45%' }}
+            animate={{ right: `${finishArchRightPct}%` }}
+            transition={
+              prefersReducedMotion
+                ? { duration: 0 }
+                : { duration: 1.1, ease: [0.22, 1, 0.36, 1] }
+            }
             draggable={false}
           />
 
@@ -982,7 +993,7 @@ export function TrainRaceGame({
             transition={{
               left: prefersReducedMotion
                 ? { duration: 0 }
-                : { type: 'spring', stiffness: 110, damping: 20 },
+                : { duration: 0.35, ease: 'linear' },
               y: parallaxPaused
                 ? { duration: 0 }
                 : { duration: 1.7, repeat: Infinity, ease: 'easeInOut' },
@@ -1012,9 +1023,7 @@ export function TrainRaceGame({
             transition={{
               left: prefersReducedMotion
                 ? { duration: 0 }
-                : isChildBoosting
-                  ? { type: 'spring', stiffness: 210, damping: 18 }
-                  : { type: 'spring', stiffness: 110, damping: 22 },
+                : { duration: isChildBoosting ? 1.0 : 0.45, ease: [0.22, 1, 0.36, 1] },
               y: parallaxPaused
                 ? { duration: 0 }
                 : { duration: 1.45, repeat: Infinity, ease: 'easeInOut' },

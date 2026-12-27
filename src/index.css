@@ -8248,6 +8248,19 @@ h4,
   z-index: 1;
 }
 
+.train-race-sun {
+  position: absolute;
+  top: 8%;
+  right: 8%;
+  width: clamp(32px, 6.2vw, 54px);
+  height: clamp(32px, 6.2vw, 54px);
+  border-radius: 999px;
+  background: #FDE68A;
+  box-shadow: 0 0 0 10px rgba(254, 243, 199, 0.65);
+  z-index: 2;
+  pointer-events: none;
+}
+
 .train-race-finish-arch {
   position: absolute;
   width: auto;

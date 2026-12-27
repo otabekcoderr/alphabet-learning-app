@@ -212,11 +212,29 @@ export function computeZukkoWaitCap(totalStations: number): number {
 }
 
 /**
+ * Determine horizontal `right%` position of the 2D side-profile finish post:
+ * stays hidden off-screen right (`-45%`) during intro & stations 1..N-1,
+ * then glides smoothly into view (`2%` -> `4%`) on the final station & finish.
+ */
+export function computeFinishArchRightPct(params: {
+  stationIdx: number;
+  totalStations: number;
+  raceFinished: boolean;
+  introActive: boolean;
+}): number {
+  const safeTotal = Math.max(1, params.totalStations);
+  if (params.introActive) return -45;
+  if (params.raceFinished) return 4;
+  if (params.stationIdx >= safeTotal - 1) return 2;
+  return -45;
+}
+
+/**
  * Advance Zukko Bot deterministically:
  * - Stays parked during the 1-time race intro (`introPending`).
- * - Freezes completely during speech/checking or `prefersReducedMotion` (No Split-Attention).
- * - Continuously moves forward during active race, never exceeding `1.2` stations ahead.
- * - Smoothly decelerates into the ~88–90% wait zone before the finish arch so the child always finishes together.
+ * - Freezes only during active mic recording (`isRecording`) or `prefersReducedMotion`.
+ * - Keeps cruising smoothly during `isChecking` / touch selections so trains never stall!
+ * - Smoothly decelerates into the ~88–90% wait zone before the finish marker.
  */
 export function stepZukkoRaceBot(params: {
   currentBotStation: number;
@@ -237,7 +255,6 @@ export function stepZukkoRaceBot(params: {
   if (
     params.introPending ||
     params.isRecording ||
-    params.isChecking ||
     params.prefersReducedMotion ||
     params.deltaMs <= 0
   ) {
@@ -261,9 +278,9 @@ export function stepZukkoRaceBot(params: {
 }
 
 /**
- * Gentle continuous forward cruise for the child's train while thinking/reading
- * so neither train ever feels frozen. Freezes immediately during intro, speech,
- * checking, finish, or `prefersReducedMotion`.
+ * Gentle continuous forward cruise for the child's train while thinking,
+ * checking, or tapping choices so neither train ever stalls abruptly.
+ * Freezes only during intro, active mic recording, finish, or `prefersReducedMotion`.
  */
 export function stepChildCruiseStation(params: {
   currentChildVisual: number;
@@ -283,7 +300,6 @@ export function stepChildCruiseStation(params: {
   if (
     params.introPending ||
     params.isRecording ||
-    params.isChecking ||
     params.prefersReducedMotion ||
     params.deltaMs <= 0
   ) {
