@@ -18,13 +18,16 @@ import {
   LETTER_TRAIN_FAILURE_THRESHOLD,
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
   LETTER_TRAIN_STT_DEBOUNCE_MS,
+  RACE_ASSET_VERSION,
   RACE_MAX_BOT_LEAD_STATIONS,
   RACE_SCENE_ALIGNMENT,
   RACE_SPRINT_WORD_COUNT,
   resolveRaceWorldId,
   shouldActivateTrainTouchFallback,
+  shouldShowFinishMarker,
   stepChildCruiseStation,
   stepZukkoRaceBot,
+  withRaceAssetVersion,
 } from '../trainRaceEngine';
 import { GAME_SHELL_VOICE_SLOTS, resolveGameShellVoiceSlot } from '../../utils/audioRecorder';
 import { formatReadingText } from '../../utils/uzbekScript';
@@ -279,6 +282,45 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
         introActive: false,
       }),
     ).toBe(4);
+
+    // Finish marker is NOT rendered during intro or stations 1..4
+    expect(
+      shouldShowFinishMarker({
+        stationIdx: 0,
+        totalStations: 5,
+        raceFinished: false,
+        introActive: true,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowFinishMarker({
+        stationIdx: 3,
+        totalStations: 5,
+        raceFinished: false,
+        introActive: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowFinishMarker({
+        stationIdx: 4,
+        totalStations: 5,
+        raceFinished: false,
+        introActive: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowFinishMarker({
+        stationIdx: 4,
+        totalStations: 5,
+        raceFinished: true,
+        introActive: false,
+      }),
+    ).toBe(true);
+
+    // Cache-busting version query string bypasses stale 24h /images/* cache
+    expect(withRaceAssetVersion('/images/games/race-track-bg.webp')).toBe(
+      `/images/games/race-track-bg.webp?v=${RACE_ASSET_VERSION}`,
+    );
   });
 });
 
@@ -436,6 +478,8 @@ describe('TrainRaceGame — source-level invariants', () => {
     expect(src).toContain('Boshladik!');
     expect(src).toContain('train-race-bg-strip');
     expect(src).toContain('train-race-sun');
+    expect(src).toContain('shouldShowFinishMarker');
+    expect(src).toContain('withRaceAssetVersion');
     expect(src).toContain('[0.22, 1, 0.36, 1]');
     expect(src).toContain('Barakalla! Marraga birga yetdik!');
   });

@@ -40,8 +40,10 @@ import {
   RACE_SCENE_ALIGNMENT,
   shouldActivateTrainTouchFallback,
   shouldAutoPlayTrainInstruction,
+  shouldShowFinishMarker,
   stepChildCruiseStation,
   stepZukkoRaceBot,
+  withRaceAssetVersion,
   ZUKKO_TRAIN_ASSETS,
 } from '../../logic/trainRaceEngine';
 import { getOfflineFallbackEmojiChoices } from '../../logic/wordPoolEngine';
@@ -85,7 +87,6 @@ export interface TrainRaceGameProps {
   onExit: () => void;
 }
 
-const STATION_ADVANCE_DELAY_MS = 900;
 const BOT_TICK_INTERVAL_MS = 150;
 
 function computeNextFailureCount(currentFailures: number, err: unknown): number {
@@ -427,6 +428,12 @@ export function TrainRaceGame({
 
   const ambientPaused = isRecording || prefersReducedMotion;
   const parallaxPaused = isRecording || prefersReducedMotion || introActive || raceFinished;
+  const showFinishMarker = shouldShowFinishMarker({
+    stationIdx,
+    totalStations,
+    raceFinished,
+    introActive,
+  });
   const finishArchRightPct = computeFinishArchRightPct({
     stationIdx,
     totalStations,
@@ -523,30 +530,40 @@ export function TrainRaceGame({
     triggerCelebrationBurst(nextCompletedCount >= totalStations ? 'round' : 'word');
 
     const myGen = genRef.current;
-    const waitMs = prefersReducedMotion ? 450 : STATION_ADVANCE_DELAY_MS;
+    const isFinalStation = stationIdx + 1 >= totalStations;
+    if (!isFinalStation) {
+      // Non-blocking audio on stations 1..4 so boost flows continuously with zero stall
+      void playWordItemAudio(report.item).catch(() => undefined);
+      const quickWaitMs = prefersReducedMotion ? 300 : 650;
+      advanceTimerRef.current = window.setTimeout(() => {
+        advanceTimerRef.current = null;
+        if (!isMountedRef.current || genRef.current !== myGen) return;
+        setStationIdx((prev) => prev + 1);
+      }, quickWaitMs);
+      return;
+    }
+
+    // Final station: let trains glide smoothly to the finish marker before celebratory card
+    const finalWaitMs = prefersReducedMotion ? 400 : 850;
     const delayWait = new Promise<void>((resolve) => {
       advanceTimerRef.current = window.setTimeout(() => {
         advanceTimerRef.current = null;
         resolve();
-      }, waitMs);
+      }, finalWaitMs);
     });
     const audioWait = playWordItemAudio(report.item).catch(() => undefined);
 
     void Promise.all([audioWait, delayWait]).then(() => {
       if (!isMountedRef.current || genRef.current !== myGen) return;
-      if (stationIdx + 1 < totalStations) {
-        setStationIdx((prev) => prev + 1);
-      } else {
-        setZukkoBotStation(totalStations);
-        setChildVisualStation(totalStations);
-        setRaceFinished(true);
-        raceFinishedRef.current = true;
-        void playGameShellVoiceSlot('race_victory');
-        onRaceFinishedRef.current?.({
-          totalStars: nextStars,
-          completedWords: nextCompleted,
-        });
-      }
+      setZukkoBotStation(totalStations);
+      setChildVisualStation(totalStations);
+      setRaceFinished(true);
+      raceFinishedRef.current = true;
+      void playGameShellVoiceSlot('race_victory');
+      onRaceFinishedRef.current?.({
+        totalStars: nextStars,
+        completedWords: nextCompleted,
+      });
     });
   };
 
@@ -945,13 +962,13 @@ export function TrainRaceGame({
             aria-hidden="true"
           >
             <img
-              src={RACE_SCENE_ALIGNMENT.trackBg.src}
+              src={withRaceAssetVersion(RACE_SCENE_ALIGNMENT.trackBg.src)}
               alt=""
               className="train-race-bg-tile"
               draggable={false}
             />
             <img
-              src={RACE_SCENE_ALIGNMENT.trackBg.src}
+              src={withRaceAssetVersion(RACE_SCENE_ALIGNMENT.trackBg.src)}
               alt=""
               className="train-race-bg-tile"
               draggable={false}
@@ -961,23 +978,25 @@ export function TrainRaceGame({
           {/* Stationary sky sun (decoupled from parallax strip, zero inline SVG) */}
           <div className="train-race-sun" aria-hidden="true" />
 
-          <motion.img
-            src={RACE_SCENE_ALIGNMENT.finishArch.src}
-            alt="Marra belgisi"
-            className="train-race-finish-arch"
-            style={{
-              bottom: `${RACE_SCENE_ALIGNMENT.finishArch.bottomPct}%`,
-              height: `${RACE_SCENE_ALIGNMENT.finishArch.heightPct}%`,
-            }}
-            initial={{ right: '-45%' }}
-            animate={{ right: `${finishArchRightPct}%` }}
-            transition={
-              prefersReducedMotion
-                ? { duration: 0 }
-                : { duration: 1.1, ease: [0.22, 1, 0.36, 1] }
-            }
-            draggable={false}
-          />
+          {showFinishMarker && (
+            <motion.img
+              src={withRaceAssetVersion(RACE_SCENE_ALIGNMENT.finishArch.src)}
+              alt="Marra belgisi"
+              className="train-race-finish-arch"
+              style={{
+                bottom: `${RACE_SCENE_ALIGNMENT.finishArch.bottomPct}%`,
+                height: `${RACE_SCENE_ALIGNMENT.finishArch.heightPct}%`,
+              }}
+              initial={{ right: '-24%', opacity: 0 }}
+              animate={{ right: `${finishArchRightPct}%`, opacity: 1 }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0 }
+                  : { duration: 1.0, ease: [0.22, 1, 0.36, 1] }
+              }
+              draggable={false}
+            />
+          )}
 
           {/* Upper Lane: Adaptive friendly Zukko Bot (natively faces RIGHT) */}
           <motion.div
@@ -1000,7 +1019,7 @@ export function TrainRaceGame({
             }}
           >
             <img
-              src={RACE_SCENE_ALIGNMENT.zukkoLoco.src}
+              src={withRaceAssetVersion(RACE_SCENE_ALIGNMENT.zukkoLoco.src)}
               alt="Zukko poyezdi"
               className="train-race-zukko-loco-img"
               draggable={false}

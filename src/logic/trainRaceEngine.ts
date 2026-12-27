@@ -39,8 +39,15 @@ export const RACE_SPRINT_WORD_COUNT = 5;
 export const RACE_MAX_BOT_LEAD_STATIONS = 1.2;
 export const RACE_DEFAULT_CHILD_AVG_SEC = 4.5;
 export const RACE_CHILD_CRUISE_SPEED_PER_SEC = 0.045;
-export const RACE_CHILD_CRUISE_LEAD_CAP = 0.35;
+export const RACE_CHILD_CRUISE_LEAD_CAP = 0.45;
 export const RACE_BOT_WAIT_RATIO = 0.89;
+export const RACE_ASSET_VERSION = '25a4';
+
+/** Append cache-busting version query string so browsers drop stale 24h `/images/*` cache. */
+export function withRaceAssetVersion(url: string): string {
+  if (!url || url.includes('?')) return url;
+  return `${url}?v=${RACE_ASSET_VERSION}`;
+}
 
 /**
  * Pixel-verified alignment constants for the 2-lane «Poyezd poygasi» track.
@@ -78,9 +85,9 @@ export const RACE_SCENE_ALIGNMENT = {
     width: 512,
     height: 420,
     bottomPadPx: 24,
-    heightPct: 66,
-    bottomPct: 12.2,
-    rightPct: 1.0,
+    heightPct: 54,
+    bottomPct: 14.5,
+    rightPct: 2.0,
   },
   trackRange: {
     startLeftPct: 3,
@@ -209,6 +216,20 @@ export function computeAdaptiveZukkoPace(recentReadingTimesMs: readonly number[]
 export function computeZukkoWaitCap(totalStations: number): number {
   const safeTotal = Math.max(1, totalStations);
   return Number(Math.max(0.65, safeTotal * RACE_BOT_WAIT_RATIO).toFixed(2));
+}
+
+/**
+ * Finish marker is not rendered at all during intro or stations 1..N-1.
+ * It enters only on the final station and during the cooperative finish screen.
+ */
+export function shouldShowFinishMarker(params: {
+  stationIdx: number;
+  totalStations: number;
+  raceFinished: boolean;
+  introActive: boolean;
+}): boolean {
+  const safeTotal = Math.max(1, params.totalStations);
+  return !params.introActive && (params.raceFinished || params.stationIdx >= safeTotal - 1);
 }
 
 /**
