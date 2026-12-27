@@ -10,8 +10,11 @@ import {
   LETTER_TRAIN_FAILURE_THRESHOLD,
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
   LETTER_TRAIN_STT_DEBOUNCE_MS,
+  resolveLocomotiveTheme,
+  resolveWagonVariant,
   resolveZukkoTrainMood,
   shouldActivateTrainTouchFallback,
+  shouldAutoPlayTrainInstruction,
   shouldPauseAmbientMotion,
   TRAIN_SCENE_ALIGNMENT,
   TRAIN_WAGON_ASSETS,
@@ -303,5 +306,62 @@ describe('LetterTrainGame — source-level invariants', () => {
     const src = fs.readFileSync(path.join(ROOT, 'src/components/games/LetterTrainGame.tsx'), 'utf8');
     expect(src).not.toContain('letter-train-replay-btn');
     expect(src).toMatch(/\{!isTouchFallbackActive && \(\s*<div className="exam-mystery-stage/);
+  });
+
+  it('auto-plays Zukko train intro instruction only once on the 1st exam word', () => {
+    expect(shouldAutoPlayTrainInstruction(0, false)).toBe(true);
+    expect(shouldAutoPlayTrainInstruction(0, true)).toBe(false);
+    expect(shouldAutoPlayTrainInstruction(1, false)).toBe(false);
+    expect(shouldAutoPlayTrainInstruction(1, true)).toBe(false);
+    expect(shouldAutoPlayTrainInstruction(2, false)).toBe(false);
+
+    const lessonSrc = fs.readFileSync(path.join(ROOT, 'src/components/LessonPlayer.tsx'), 'utf8');
+    expect(lessonSrc).toContain('trainIntroPlayedRef');
+    expect(lessonSrc).toContain('shouldAutoPlayTrainInstruction(');
+    expect(lessonSrc).toContain('wordIndex={trainWordIndex}');
+    expect(lessonSrc).toContain('onReplayAudio={() => {');
+  });
+
+  it('rotates wagon colors and locomotive accents by wordIndex and animates consist transitions', () => {
+    const twoSylWord = DYNAMIC_WORD_POOL.find((w) => w.kind === 'word' && w.syllables.length === 2)!;
+    const threeSylWord = DYNAMIC_WORD_POOL.find((w) => w.kind === 'word' && w.syllables.length === 3)!;
+
+    const w0 = buildTrainWagons(twoSylWord, 'new_2027', 0).map((w) => w.variant);
+    const w1 = buildTrainWagons(twoSylWord, 'new_2027', 1).map((w) => w.variant);
+    const w2 = buildTrainWagons(twoSylWord, 'new_2027', 2).map((w) => w.variant);
+    expect(w0).toEqual(['orange', 'emerald']);
+    expect(w1).toEqual(['emerald', 'gold']);
+    expect(w2).toEqual(['gold', 'orange']);
+
+    expect(buildTrainWagons(threeSylWord, 'new_2027', 0).map((w) => w.variant)).toEqual([
+      'orange',
+      'emerald',
+      'gold',
+    ]);
+    expect(buildTrainWagons(threeSylWord, 'new_2027', 1).map((w) => w.variant)).toEqual([
+      'emerald',
+      'gold',
+      'orange',
+    ]);
+    expect(buildTrainWagons(threeSylWord, 'new_2027', 2).map((w) => w.variant)).toEqual([
+      'gold',
+      'orange',
+      'emerald',
+    ]);
+
+    expect(resolveWagonVariant(0, 1, 0)).toBe('orange');
+    expect(resolveWagonVariant(0, 1, 1)).toBe('emerald');
+    expect(resolveWagonVariant(0, 1, 2)).toBe('gold');
+
+    expect(resolveLocomotiveTheme(0).accent).toBe('orange');
+    expect(resolveLocomotiveTheme(1).accent).toBe('emerald');
+    expect(resolveLocomotiveTheme(2).accent).toBe('gold');
+    expect(resolveLocomotiveTheme(3).accent).toBe('orange');
+
+    const trainSrc = fs.readFileSync(path.join(ROOT, 'src/components/games/LetterTrainGame.tsx'), 'utf8');
+    expect(trainSrc).toContain('key={`${item.id}-${wordIndex}`}');
+    expect(trainSrc).toContain("x: '115%'");
+    expect(trainSrc).toContain("x: '-125%'");
+    expect(trainSrc).toContain('resolveLocomotiveTheme(wordIndex)');
   });
 });
