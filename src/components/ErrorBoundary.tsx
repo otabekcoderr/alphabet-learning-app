@@ -71,7 +71,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           </div>
           <h1
             style={{
-              fontFamily: "'Fredoka', 'Nunito', system-ui, sans-serif",
+              fontFamily: "'Baloo 2', 'Nunito', system-ui, sans-serif",
               fontSize: '24px',
               fontWeight: 700,
               margin: '0 0 10px',

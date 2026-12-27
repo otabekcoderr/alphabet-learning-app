@@ -52,6 +52,11 @@ import {
   verifyAudioWithStt,
   type SttApiResponse,
 } from '../utils/audioRecorder';
+import {
+  formatReadingText,
+  normalizeUzbekScriptMode,
+  type UzbekScriptMode,
+} from '../utils/uzbekScript';
 import { AccountIdBadge } from './AccountIdBadge';
 import { AvatarVisual } from './AvatarVisual';
 import { FeedbackModal } from './FeedbackModal';
@@ -115,6 +120,7 @@ interface ParentCornerProps {
   onParentVerifyWord: (wordId: string, confirmedMastered: boolean) => void;
   onImportState: (imported: AlifboState) => void;
   onToggleBismillahAlhamdulillah: (enabled: boolean) => void;
+  onUpdateScriptMode: (mode: UzbekScriptMode) => void;
   onResetProgress: () => void;
   onSignOut: () => void;
   onOpenGuestUpgrade: () => void;
@@ -155,6 +161,7 @@ export function ParentCorner({
   onParentVerifyWord,
   onImportState,
   onToggleBismillahAlhamdulillah,
+  onUpdateScriptMode,
   onResetProgress,
   onSignOut,
   onOpenGuestUpgrade,
@@ -279,9 +286,16 @@ export function ParentCorner({
         )
       : null;
 
+  const activeScriptMode = normalizeUzbekScriptMode(state.scriptMode);
+
   const headlineProblemLetters: string[] = problemGraphemes
     .slice(0, 5)
-    .map((g) => formatGraphemeForScript(g.grapheme, 'standard_latin').toUpperCase());
+    .map((g) =>
+      formatReadingText(
+        formatGraphemeForScript(g.grapheme, 'standard_latin').toUpperCase(),
+        activeScriptMode,
+      ),
+    );
 
   const firstPendingWord = pendingVerifyItems[0] ?? null;
 
@@ -958,7 +972,10 @@ export function ParentCorner({
               ) : (
                 <div className="verify-inbox-list">
                   {problemGraphemes.map((stat) => {
-                    const label = formatGraphemeForScript(stat.grapheme, 'standard_latin').toUpperCase();
+                    const label = formatReadingText(
+                      formatGraphemeForScript(stat.grapheme, 'standard_latin').toUpperCase(),
+                      activeScriptMode,
+                    );
                     const pct = Math.round(stat.errorRate * 100);
                     return (
                       <article key={stat.grapheme} className="verify-inbox-card">
@@ -1219,6 +1236,58 @@ export function ParentCorner({
                   <AccountIdBadge publicId={displayPublicId} label="Foydalanuvchi ID:" />
                 </div>
               )}
+            </section>
+
+            <section className="parent-card">
+              <div className="parent-toggle-row">
+                <div className="parent-toggle-copy">
+                  <strong id="script-mode-label">
+                    Alifbo: Yangi (Ö, Ğ, Ş, Ç) / Amaldagi (Oʻ, Gʻ, Sh, Ch)
+                  </strong>
+                  <p className="muted-text" style={{ margin: '4px 0 0' }}>
+                    Bolaga ko‘rinadigan harf, bo‘g‘in va so‘z kartochkalari qaysi o‘zbek lotin
+                    alifbosida chiqishini tanlang.
+                  </p>
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-labelledby="script-mode-label"
+                  style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={activeScriptMode === 'new_2027'}
+                    className={
+                      activeScriptMode === 'new_2027'
+                        ? 'btn-3d-emerald btn-compact'
+                        : 'btn-3d-cream btn-compact'
+                    }
+                    onClick={() => {
+                      playFeedbackChime('pop');
+                      onUpdateScriptMode('new_2027');
+                    }}
+                  >
+                    Yangi (Ö, Ğ, Ş, Ç)
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={activeScriptMode === 'legacy_1995'}
+                    className={
+                      activeScriptMode === 'legacy_1995'
+                        ? 'btn-3d-emerald btn-compact'
+                        : 'btn-3d-cream btn-compact'
+                    }
+                    onClick={() => {
+                      playFeedbackChime('pop');
+                      onUpdateScriptMode('legacy_1995');
+                    }}
+                  >
+                    Amaldagi (Oʻ, Gʻ, Sh, Ch)
+                  </button>
+                </div>
+              </div>
             </section>
 
             <section className="parent-card">

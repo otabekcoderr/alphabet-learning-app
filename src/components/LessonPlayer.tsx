@@ -80,6 +80,12 @@ import {
   type MicSession,
 } from '../utils/audioRecorder';
 import { triggerCelebrationBurst } from '../utils/soundEffects';
+import {
+  DEFAULT_UZBEK_SCRIPT_MODE,
+  formatReadingParts,
+  formatReadingText,
+  type UzbekScriptMode,
+} from '../utils/uzbekScript';
 import { trackEvent } from '../services/analytics';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { AlhamdulillahHabitBlock } from './BismillahAlhamdulillah';
@@ -107,6 +113,7 @@ interface LessonPlayerProps {
   avatarId: string;
   aiOnline: boolean;
   bismillahAlhamdulillahEnabled?: boolean;
+  scriptMode?: UzbekScriptMode;
   isGuest?: boolean;
   onLetterHintTap: (letter: string) => void;
   onWordCompleted: (report: WordAttemptReport) => void;
@@ -245,6 +252,7 @@ export function LessonPlayer({
   avatarId: _avatarId,
   aiOnline,
   bismillahAlhamdulillahEnabled = true,
+  scriptMode = DEFAULT_UZBEK_SCRIPT_MODE,
   isGuest = false,
   onLetterHintTap,
   onWordCompleted,
@@ -1878,7 +1886,7 @@ export function LessonPlayer({
                       alt={item.text}
                       size={20}
                     />
-                    <span>{item.text}</span>
+                    <span>{formatReadingText(item.text, scriptMode)}</span>
                   </span>
                 );
               })}
@@ -2003,7 +2011,7 @@ export function LessonPlayer({
         if (hunterMatched) {
           return canWordHunterSpeak
             ? INSTRUCTION_FALLBACK_TEXT.instr_stage1_word_hunter_speak
-            : `Barakalla! «${currentItem.text}» so‘zini topding! Endi o‘zing ovoz chiqarib takrorla.`;
+            : `Barakalla! «${formatReadingText(currentItem.text, scriptMode)}» so‘zini topding! Endi o‘zing ovoz chiqarib takrorla.`;
         }
         return INSTRUCTION_FALLBACK_TEXT.instr_stage1_word_hunter;
       }
@@ -2035,7 +2043,7 @@ export function LessonPlayer({
           ? INSTRUCTION_FALLBACK_TEXT.instr_stage3_exam_offline_sentence
           : INSTRUCTION_FALLBACK_TEXT.instr_stage3_exam_offline_word;
       }
-      if (examRevealed) return `Barakalla! «${currentItem.text}» rasmi ochildi!`;
+      if (examRevealed) return `Barakalla! «${formatReadingText(currentItem.text, scriptMode)}» rasmi ochildi!`;
       if (isRecording) return 'Tinglayapman... bemalol o‘qi!';
       if (examFeedback?.kind === 'gentle') return 'Yana bir bor urinib ko‘r!';
       return currentItem.kind === 'sentence'
@@ -2043,8 +2051,8 @@ export function LessonPlayer({
         : INSTRUCTION_FALLBACK_TEXT.instr_stage3_exam_voice_word;
     }
     return lastEval?.status === 'mastered'
-      ? `Barakalla! «${currentItem.text}» ni ravon o‘qiding!`
-      : `Ajoyib urinish! «${currentItem.text}» mashq qilindi!`;
+      ? `Barakalla! «${formatReadingText(currentItem.text, scriptMode)}» ni ravon o‘qiding!`
+      : `Ajoyib urinish! «${formatReadingText(currentItem.text, scriptMode)}» mashq qilindi!`;
   })();
 
   const charMoodForScreen =
@@ -2195,6 +2203,7 @@ export function LessonPlayer({
                             text={part}
                             size="lg"
                             variant="sky-cube"
+                            scriptMode={scriptMode}
                             onLetterTap={handleTapLetterRecall}
                           />
                         ))}
@@ -2210,7 +2219,7 @@ export function LessonPlayer({
                               transition={{ type: 'spring', stiffness: 380, damping: 24 }}
                               className="constructor-landed-tile"
                             >
-                              {pickedMissingPart}
+                              {formatReadingText(pickedMissingPart, scriptMode)}
                             </motion.span>
                           ) : (
                             <span className="constructor-qmark" aria-hidden="true">
@@ -2275,6 +2284,7 @@ export function LessonPlayer({
                                         const normalizedUnit = unit
                                           .toUpperCase()
                                           .replace(/[‘ʻʼ`´]/g, "'");
+                                        const displayUnit = formatReadingText(unit, scriptMode);
                                         return (
                                           <motion.button
                                             key={`${part}-l-${unit}-${letterIdx}`}
@@ -2286,8 +2296,8 @@ export function LessonPlayer({
                                               damping: 20,
                                             }}
                                             className="constructor-cube-letter-btn"
-                                            aria-label={`«${unit}» harf tovushini eshitish`}
-                                            title={`«${unit}» tovushini eshitish`}
+                                            aria-label={`«${displayUnit}» harf tovushini eshitish`}
+                                            title={`«${displayUnit}» tovushini eshitish`}
                                             onPointerDown={(e) => e.stopPropagation()}
                                             onClick={(e) => {
                                               e.stopPropagation();
@@ -2295,7 +2305,7 @@ export function LessonPlayer({
                                               handleTapLetterRecall(normalizedUnit);
                                             }}
                                           >
-                                            {unit}
+                                            {displayUnit}
                                           </motion.button>
                                         );
                                       },
@@ -2410,7 +2420,7 @@ export function LessonPlayer({
                               <span className="word-hunter-syllables">
                                 {choice.parts.map((part, pIdx) => (
                                   <span key={`${choice.id}-p-${pIdx}`} className="word-hunter-syl-chip">
-                                    {part}
+                                    {formatReadingText(part, scriptMode)}
                                   </span>
                                 ))}
                               </span>
@@ -2443,6 +2453,7 @@ export function LessonPlayer({
                             text={part}
                             size="lg"
                             highlighted
+                            scriptMode={scriptMode}
                             onLetterTap={handleTapLetterRecall}
                           />
                         ))}
@@ -2474,7 +2485,7 @@ export function LessonPlayer({
                             ) : (
                               <>
                                 <Mic size={22} />
-                                <span>Mikrofonga «{currentItem.text}» de</span>
+                                <span>Mikrofonga «{formatReadingText(currentItem.text, scriptMode)}» de</span>
                               </>
                             )}
                           </button>
@@ -2545,7 +2556,7 @@ export function LessonPlayer({
                                 layoutId={`sent-word-${currentItem.id}-${placedKey}`}
                                 transition={{ type: 'spring', stiffness: 360, damping: 24 }}
                               >
-                                {part}
+                                {formatReadingText(part, scriptMode)}
                               </motion.span>
                             ) : (
                               `${idx + 1}. ___`
@@ -2606,7 +2617,7 @@ export function LessonPlayer({
                               }
                             }}
                           >
-                            {tile.text}
+                            {formatReadingText(tile.text, scriptMode)}
                           </motion.button>
                         );
                       })}
@@ -2673,7 +2684,7 @@ export function LessonPlayer({
                               animate={{ scale: 1, y: 0, opacity: 1 }}
                               transition={{ type: 'spring', stiffness: 420, damping: 20 }}
                             >
-                              {displayText}
+                              {formatReadingText(displayText, scriptMode)}
                             </motion.span>
                           ) : (
                             <span
@@ -2717,7 +2728,7 @@ export function LessonPlayer({
                               className={`syllable-bubble ${isWrong ? 'bubble-shake' : ''}`}
                               onClick={() => handleBubbleTap(bubble.key, bubble.text)}
                             >
-                              {bubble.text}
+                              {formatReadingText(bubble.text, scriptMode)}
                             </motion.button>
                           );
                         })}
@@ -2735,7 +2746,7 @@ export function LessonPlayer({
                         role="status"
                         aria-live="polite"
                       >
-                        <strong>«{bubbleGate.activePart}» — ovoz chiqarib qaytar!</strong>
+                        <strong>«{formatReadingText(bubbleGate.activePart, scriptMode)}» — ovoz chiqarib qaytar!</strong>
                         <div className="bubble-pause-bar" aria-hidden="true">
                           <motion.div
                             key={`pause-${bubbleGate.confirmedCount}-${bubbleGate.activePart}`}
@@ -2753,8 +2764,8 @@ export function LessonPlayer({
                       <div className="bubble-gate-panel">
                         <strong>
                           {bubbleGate.phase === 'awaiting_word_speech'
-                            ? `Endi yig‘ilgan so‘zni o‘qi: «${currentItem.text}»`
-                            : `Ochilgan bo‘g‘inni ovoz chiqarib ayt: «${bubbleGate.activePart}»`}
+                            ? `Endi yig‘ilgan so‘zni o‘qi: «${formatReadingText(currentItem.text, scriptMode)}»`
+                            : `Ochilgan bo‘g‘inni ovoz chiqarib ayt: «${formatReadingText(bubbleGate.activePart ?? '', scriptMode)}»`}
                         </strong>
 
                         {bubbleFeedback && (
@@ -2800,8 +2811,8 @@ export function LessonPlayer({
                               : bubbleMicRecording
                                 ? 'Gapirib bo‘lgach bosing'
                                 : bubbleGate.phase === 'awaiting_word_speech'
-                                  ? `«${currentItem.text}» deb ayt`
-                                  : `«${bubbleGate.activePart}» deb ayt`}
+                                  ? `«${formatReadingText(currentItem.text, scriptMode)}» deb ayt`
+                                  : `«${formatReadingText(bubbleGate.activePart ?? '', scriptMode)}» deb ayt`}
                           </span>
 
                           {bubbleMicRecording && (
@@ -2830,7 +2841,7 @@ export function LessonPlayer({
 
                     {bubbleGate.phase === 'offline_word_confirm' && (
                       <div className="bubble-gate-panel">
-                        <strong>Zo‘r! Endi «{currentItem.text}» so‘ziga mos rasmni tanla:</strong>
+                        <strong>Zo‘r! Endi «{formatReadingText(currentItem.text, scriptMode)}» so‘ziga mos rasmni tanla:</strong>
                         <div className="emoji-choices-row bubble-confirm-grid">
                           {spotlightEmojiChoices.map((emoji) => {
                             const isWrong = wrongBubblePicEmoji === emoji;
@@ -2933,6 +2944,7 @@ export function LessonPlayer({
                         text={part}
                         size="xl"
                         highlighted={idx === spotlightIndex}
+                        scriptMode={scriptMode}
                         onLetterTap={handleTapLetterRecall}
                       />
                     </motion.div>
@@ -3045,6 +3057,7 @@ export function LessonPlayer({
                         text={currentItem.text}
                         size="xl"
                         variant="exam-clean"
+                        scriptMode={scriptMode}
                         onLetterTap={handleExamLetterRecall}
                       />
                     </div>
@@ -3196,6 +3209,7 @@ export function LessonPlayer({
                                   size="xl"
                                   variant="exam-clean"
                                   highlighted={showAudioHint}
+                                  scriptMode={scriptMode}
                                   onLetterTap={handleExamLetterRecall}
                                 />
                               </span>
@@ -3206,6 +3220,7 @@ export function LessonPlayer({
                             text={currentItem.text}
                             size="xl"
                             variant="exam-clean"
+                            scriptMode={scriptMode}
                             onLetterTap={handleExamLetterRecall}
                           />
                         )}
@@ -3356,8 +3371,8 @@ export function LessonPlayer({
 
                 <div className="word-done-title">
                   {currentItem.kind === 'word'
-                    ? currentItem.syllables.join('-')
-                    : currentItem.text}
+                    ? formatReadingParts(currentItem.syllables, scriptMode).join('-')
+                    : formatReadingText(currentItem.text, scriptMode)}
                 </div>
 
                 <span className={`status-badge status-badge-${lastEval.status}`}>

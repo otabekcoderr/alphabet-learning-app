@@ -26,7 +26,7 @@
   --consonant: #2563EB;
   --consonant-bg: #EFF6FF;
 
-  --font-display: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  --font-display: 'Baloo 2', 'Nunito', system-ui, sans-serif;
   --font-body: 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --shell-pad-x: 24px;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -6563,7 +6563,7 @@ h4,
   border-radius: 10px;
   background: #FEF3C7;
   color: #92400E;
-  font-family: 'Fredoka', 'Nunito', sans-serif;
+  font-family: 'Baloo 2', 'Nunito', sans-serif;
   font-size: clamp(15px, 3.6vw, 20px);
   font-weight: 700;
   letter-spacing: 0.03em;
@@ -6702,7 +6702,7 @@ h4,
   border: 2px solid #E2E8F0;
   background: #FFFFFF;
   box-shadow: 0 3px 0 #CBD5E1;
-  font-family: 'Fredoka', 'Nunito', sans-serif;
+  font-family: 'Baloo 2', 'Nunito', sans-serif;
   font-size: 20px;
   font-weight: 700;
   color: #1E293B;
