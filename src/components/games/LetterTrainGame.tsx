@@ -889,127 +889,124 @@ export function LetterTrainGame({
         </div>
       )}
 
-      {/* Main station reading card + Zukko character strip */}
+      {/* Compact unified station reading card (no duplicate replay button; Hud owns replay) */}
       <div className="letter-train-card">
-        <div className="letter-train-zukko-row">
-          <motion.div
-            className="letter-train-zukko-avatar"
-            animate={
-              ambientPaused
-                ? { y: 0, scale: 1 }
-                : stationCleared
-                  ? { y: [0, -6, 0], scale: [1, 1.05, 1] }
-                  : { y: [0, -3, 0] }
-            }
-            transition={
-              ambientPaused
-                ? { duration: 0 }
-                : { duration: stationCleared ? 0.9 : 2.6, repeat: Infinity, ease: 'easeInOut' }
-            }
-          >
-            <img
-              src={ZUKKO_TRAIN_ASSETS[zukkoMood]}
-              alt="Zukko"
-              className="letter-train-zukko-img"
-              draggable={false}
-            />
-          </motion.div>
+        <div className="letter-train-card-main">
+          <div className="letter-train-zukko-row">
+            <motion.div
+              className="letter-train-zukko-avatar"
+              animate={
+                ambientPaused
+                  ? { y: 0, scale: 1 }
+                  : stationCleared
+                    ? { y: [0, -6, 0], scale: [1, 1.05, 1] }
+                    : { y: [0, -3, 0] }
+              }
+              transition={
+                ambientPaused
+                  ? { duration: 0 }
+                  : { duration: stationCleared ? 0.9 : 2.6, repeat: Infinity, ease: 'easeInOut' }
+              }
+            >
+              <img
+                src={ZUKKO_TRAIN_ASSETS[zukkoMood]}
+                alt="Zukko"
+                className="letter-train-zukko-img"
+                draggable={false}
+              />
+            </motion.div>
 
-          <div className="letter-train-bubble">
-            <span className="step-pill-tag letter-train-pill">
-              {expressExamOnly ? 'Ekspress-Bekat' : 'Harflar poyezdi'}
-            </span>
-            <p className="letter-train-prompt">{promptText}</p>
+            <div className="letter-train-bubble">
+              <span className="step-pill-tag letter-train-pill">
+                {expressExamOnly ? 'Ekspress-Bekat' : 'Harflar poyezdi'}
+              </span>
+              <p className="letter-train-prompt">{promptText}</p>
+            </div>
           </div>
 
-          <button
-            type="button"
-            className="btn-3d-cream letter-train-replay-btn"
-            onClick={replayStationInstruction}
-            aria-label="Yo‘riqnomani eshitish"
-          >
-            <Volume2 size={24} />
-          </button>
-        </div>
-
-        {/* Mystery reward card reveals word picture upon station clear */}
-        <div className="exam-mystery-stage letter-train-mystery-stage">
-          <AnimatePresence mode="wait">
-            {!stationCleared ? (
-              <motion.div
-                key="train-mystery-closed"
-                className="exam-mystery-card"
-                initial={{ opacity: 0, scale: 0.92 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ rotateY: -90, scale: 0.85, opacity: 0 }}
-                transition={{ duration: prefersReducedMotion ? 0 : 0.22 }}
-                aria-label="Yashirilgan sirli rasm"
-              >
-                <span className="exam-mystery-qmark" aria-hidden="true">
-                  ?
-                </span>
-                <span className="exam-mystery-label">Sirli rasm</span>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="train-mystery-open"
-                className="exam-mystery-card exam-mystery-card-revealed"
-                initial={{ rotateY: 90, scale: 0.7, opacity: 0 }}
-                animate={{ rotateY: 0, scale: 1, opacity: 1 }}
-                transition={
-                  prefersReducedMotion
-                    ? { duration: 0 }
-                    : { type: 'spring', stiffness: 320, damping: 18 }
-                }
-              >
-                <GameVisual
-                  emoji={item.emoji}
-                  image={item.image}
-                  wordId={item.id}
-                  alt={displayWord}
-                  size={80}
-                />
-                <span className="exam-revealed-badge">
-                  <Sparkles size={13} />
-                  <span>Ochildi!</span>
-                </span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Interactive Word Display: intact for 1-syllable words even at 4.5s split! */}
-        <div className="exam-word-hero letter-train-word-hero">
-          {showVisualSplit && !isSingleSyllable ? (
-            <div className="exam-split-row" aria-label="Bo‘g‘in yordami">
-              {item.syllables.map((syl, idx) => (
-                <span key={`train-split-${syl}-${idx}`} className="exam-split-item">
-                  {idx > 0 && (
-                    <span className="exam-split-dash" aria-hidden="true">
-                      -
-                    </span>
+          <div className="letter-train-reading-group">
+            {/* Mystery reward card is hidden in touch-fallback mode to save vertical space */}
+            {!isTouchFallbackActive && (
+              <div className="exam-mystery-stage letter-train-mystery-stage">
+                <AnimatePresence mode="wait">
+                  {!stationCleared ? (
+                    <motion.div
+                      key="train-mystery-closed"
+                      className="exam-mystery-card letter-train-mystery-card"
+                      initial={{ opacity: 0, scale: 0.92 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ rotateY: -90, scale: 0.85, opacity: 0 }}
+                      transition={{ duration: prefersReducedMotion ? 0 : 0.22 }}
+                      aria-label="Yashirilgan sirli rasm"
+                    >
+                      <span className="exam-mystery-qmark" aria-hidden="true">
+                        ?
+                      </span>
+                      <span className="exam-mystery-label">Sirli rasm</span>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="train-mystery-open"
+                      className="exam-mystery-card exam-mystery-card-revealed letter-train-mystery-card"
+                      initial={{ rotateY: 90, scale: 0.7, opacity: 0 }}
+                      animate={{ rotateY: 0, scale: 1, opacity: 1 }}
+                      transition={
+                        prefersReducedMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 320, damping: 18 }
+                      }
+                    >
+                      <GameVisual
+                        emoji={item.emoji}
+                        image={item.image}
+                        wordId={item.id}
+                        alt={displayWord}
+                        size={60}
+                      />
+                      <span className="exam-revealed-badge">
+                        <Sparkles size={13} />
+                        <span>Ochildi!</span>
+                      </span>
+                    </motion.div>
                   )}
-                  <LetterBlock
-                    text={syl}
-                    size="xl"
-                    variant="exam-clean"
-                    highlighted={showAudioHint}
-                    scriptMode={scriptMode}
-                    onLetterTap={handleExamLetterRecall}
-                  />
-                </span>
-              ))}
+                </AnimatePresence>
+              </div>
+            )}
+
+            {/* Interactive Word Display: intact for 1-syllable words even at 4.5s split! */}
+            <div className="exam-word-hero letter-train-word-hero">
+              {showVisualSplit && !isSingleSyllable ? (
+                <div className="exam-split-row" aria-label="Bo‘g‘in yordami">
+                  {item.syllables.map((syl, idx) => (
+                    <span key={`train-split-${syl}-${idx}`} className="exam-split-item">
+                      {idx > 0 && (
+                        <span className="exam-split-dash" aria-hidden="true">
+                          -
+                        </span>
+                      )}
+                      <LetterBlock
+                        text={syl}
+                        size="xl"
+                        variant="exam-clean"
+                        highlighted={showAudioHint}
+                        scriptMode={scriptMode}
+                        onLetterTap={handleExamLetterRecall}
+                      />
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <LetterBlock
+                  text={item.text}
+                  size="xl"
+                  variant="exam-clean"
+                  highlighted={showVisualSplit || showAudioHint}
+                  scriptMode={scriptMode}
+                  onLetterTap={handleExamLetterRecall}
+                />
+              )}
             </div>
-          ) : (
-            <LetterBlock
-              text={item.text}
-              size="xl"
-              variant="exam-clean"
-              highlighted={showVisualSplit || showAudioHint}
-              scriptMode={scriptMode}
-              onLetterTap={handleExamLetterRecall}
-            />
-          )}
+          </div>
         </div>
 
         {feedback &&
@@ -1065,7 +1062,7 @@ export function LetterTrainGame({
                     image={emoji === item.emoji ? item.image : undefined}
                     wordId={emoji === item.emoji ? item.id : undefined}
                     alt={emoji === item.emoji ? displayWord : undefined}
-                    size={80}
+                    size={64}
                   />
                 </motion.button>
               );

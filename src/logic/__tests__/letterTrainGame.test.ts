@@ -290,9 +290,18 @@ describe('LetterTrainGame — source-level invariants', () => {
     const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
     const viewportRule = css.match(/\.letter-train-viewport\s*\{([^}]*)\}/)?.[1] ?? '';
     const wagonTextRule = css.match(/\.letter-train-wagon-text\s*\{([^}]*)\}/)?.[1] ?? '';
+    const fallbackGridRule = css.match(/\.letter-train-fallback-grid\s*\{([^}]*)\}/)?.[1] ?? '';
 
     expect(viewportRule).toContain('overflow: hidden');
+    expect(viewportRule).toContain('max-height: clamp(160px, 28dvh, 240px)');
     expect(wagonTextRule).toContain('#134E4A');
     expect(wagonTextRule).toContain('var(--font-display)');
+    expect(fallbackGridRule).toContain('repeat(4, minmax(0, 1fr))');
+  });
+
+  it('keeps single-screen 100dvh layout without duplicate replay button or fallback mystery box', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'src/components/games/LetterTrainGame.tsx'), 'utf8');
+    expect(src).not.toContain('letter-train-replay-btn');
+    expect(src).toMatch(/\{!isTouchFallbackActive && \(\s*<div className="exam-mystery-stage/);
   });
 });

@@ -7568,24 +7568,25 @@ h4,
 
 .letter-train-shell {
   width: 100%;
-  max-width: 820px;
+  max-width: 860px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: clamp(8px, 1.4dvh, 12px);
   overflow-x: hidden;
 }
 
 .letter-train-viewport {
   position: relative;
-  width: 100%;
+  width: min(100%, calc(clamp(160px, 28dvh, 240px) * 1280 / 480));
   aspect-ratio: 1280 / 480;
-  min-height: 184px;
-  border-radius: 24px;
+  max-height: clamp(160px, 28dvh, 240px);
+  min-height: 148px;
+  border-radius: 22px;
   overflow: hidden;
   border: 3px solid #E9D9BA;
-  box-shadow: 0 10px 24px rgba(19, 78, 74, 0.12);
+  box-shadow: 0 8px 20px rgba(19, 78, 74, 0.11);
   background: #FEFCE8;
 }
 
@@ -7740,26 +7741,34 @@ h4,
   width: 100%;
   background: #FFFFFF;
   border: 2.5px solid var(--border-warm);
-  border-radius: 26px;
-  padding: 16px;
-  box-shadow: 0 10px 24px rgba(19, 78, 74, 0.07);
+  border-radius: 22px;
+  padding: 10px 16px;
+  box-shadow: 0 8px 18px rgba(19, 78, 74, 0.07);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
-.letter-train-zukko-row {
+.letter-train-card-main {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
+}
+
+.letter-train-zukko-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .letter-train-zukko-avatar {
-  width: 72px;
-  height: 72px;
+  width: 60px;
+  height: 60px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -7770,7 +7779,7 @@ h4,
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 6px 10px rgba(194, 65, 12, 0.16));
+  filter: drop-shadow(0 5px 8px rgba(194, 65, 12, 0.15));
 }
 
 .letter-train-bubble {
@@ -7779,38 +7788,55 @@ h4,
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 3px;
 }
 
 .letter-train-pill {
-  font-size: 12px;
+  font-size: 11px;
+  padding: 2px 10px;
 }
 
 .letter-train-prompt {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.25;
   color: var(--text-teal);
 }
 
-.letter-train-replay-btn {
-  width: 56px;
-  height: 56px;
-  min-width: 56px;
-  min-height: 56px;
-  padding: 0;
-  border-radius: 999px;
+.letter-train-reading-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   flex-shrink: 0;
 }
 
 .letter-train-mystery-stage {
   margin: 0;
+  min-height: auto;
+}
+
+.letter-train-mystery-card {
+  width: 78px;
+  height: 78px;
+  border-radius: 16px;
+  border-width: 2.5px;
+  padding: 4px;
+}
+
+.letter-train-mystery-card .exam-mystery-qmark {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.letter-train-mystery-card .exam-mystery-label {
+  font-size: 10px;
 }
 
 .letter-train-word-hero {
-  width: 100%;
+  width: auto;
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
@@ -7819,6 +7845,8 @@ h4,
 .letter-train-feedback {
   width: 100%;
   justify-content: center;
+  padding: 6px 12px;
+  font-size: 14px;
 }
 
 .letter-train-controls {
@@ -7826,18 +7854,21 @@ h4,
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  margin-top: 0;
 }
 
 .letter-train-mic-btn {
-  min-width: 76px;
-  min-height: 76px;
+  min-width: 68px;
+  min-height: 68px;
+  width: 68px;
+  height: 68px;
 }
 
 .letter-train-assist-btn {
   min-height: 56px;
-  padding: 10px 22px;
-  font-size: 16px;
+  padding: 8px 20px;
+  font-size: 15px;
 }
 
 .letter-train-fallback-panel {
@@ -7846,11 +7877,71 @@ h4,
 
 .letter-train-fallback-grid {
   width: 100%;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .letter-train-pic-btn {
-  min-height: 88px;
-  min-width: 88px;
+  min-height: 84px;
+  min-width: 56px;
+  padding: 8px;
+  border-radius: 18px;
+  border-bottom-width: 5px;
+}
+
+@media (max-width: 639px) {
+  .letter-train-card {
+    padding: 10px 12px;
+    border-radius: 20px;
+    gap: 6px;
+  }
+
+  .letter-train-card-main {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .letter-train-zukko-row {
+    width: 100%;
+  }
+
+  .letter-train-zukko-avatar {
+    width: 52px;
+    height: 52px;
+  }
+
+  .letter-train-prompt {
+    font-size: 14px;
+  }
+
+  .letter-train-reading-group {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .letter-train-mystery-card {
+    width: 68px;
+    height: 68px;
+  }
+
+  .letter-train-word-hero {
+    width: 100%;
+  }
+
+  .letter-train-fallback-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .letter-train-pic-btn {
+    min-height: 76px;
+    min-width: 56px;
+    padding: 6px;
+  }
 }
 
 @media (max-width: 420px) {
@@ -7861,20 +7952,6 @@ h4,
   .game-shell-hud-counter {
     padding: 4px 8px;
     font-size: 13px;
-  }
-
-  .letter-train-card {
-    padding: 12px;
-    border-radius: 20px;
-  }
-
-  .letter-train-zukko-avatar {
-    width: 60px;
-    height: 60px;
-  }
-
-  .letter-train-prompt {
-    font-size: 14px;
   }
 }
 
