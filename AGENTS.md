@@ -24,7 +24,7 @@
 ## 4. Ovoz, Dizayn va Mobil UX Qoidalari
 
 - **Ovoz:** Brauzerning standart `window.speechSynthesis` ishlatilmasin — faqat pre-generatsiya qilingan `/audio/*.mp3` (VoiceLab Lison v2 — Malika) yoki server `/api/tts` ishlatilsin.
-- **Ranglar va Shriftlar:** Iliq krem (`#FFFBF2`), apelsin (`#F97316`), zumrad yashil (`#059669`), sariq (`#FBBF24`), to‘q teal (`#134E4A`); **Fredoka + Nunito** shriftlari.
+- **Ranglar va Shriftlar:** Iliq krem (`#FFFBF2`), apelsin (`#F97316`), zumrad yashil (`#059669`), sariq (`#FBBF24`), to‘q teal (`#134E4A`); **Baloo 2 (sarlavha) + Nunito** shriftlari.
 - **Bolalar ekrani:** Bolalar interfeysida tashqi reklama, agressiv to‘lov oynasi yoki account o‘chirish tugmasi bo‘lmasin (ota-ona amallari `PinModal` ortida).
 - **Mobil-first:** Barcha o‘zgarishlar `<= 640px` telefon ekranlarida gorizontal scroll (`overflow-x`) va ortiqcha vertikal scroll chiqarmasligi shart.
 
