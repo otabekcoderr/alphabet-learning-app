@@ -19,7 +19,6 @@ import {
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
   LETTER_TRAIN_STT_DEBOUNCE_MS,
   RACE_ASSET_VERSION,
-  RACE_FINISH_GATE_DONE_RIGHT_PCT,
   RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
   RACE_FINISH_GATE_TARGET_RIGHT_PCT,
   RACE_MAX_BOT_LEAD_STATIONS,
@@ -255,12 +254,11 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
       }),
     ).toBe(1.5);
 
-    // Finish gate advances linearly at exact railway scroll speed ONLY on the final station
+    // Finish gate stays hidden until the child clears the FINAL word, then rolls in with the rails
     expect(
       stepFinishGateRightPct({
         currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
-        stationIdx: 2,
-        totalStations: 5,
+        childFinished: false,
         deltaMs: 1000,
         raceFinished: false,
         introActive: false,
@@ -270,8 +268,7 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
 
     const after1Sec = stepFinishGateRightPct({
       currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
-      stationIdx: 4,
-      totalStations: 5,
+      childFinished: true,
       deltaMs: 1000,
       raceFinished: false,
       introActive: false,
@@ -282,11 +279,21 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
       3,
     );
 
+    // Never jumps: a single 150ms tick moves at most rail speed
+    const oneTick = stepFinishGateRightPct({
+      currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+      childFinished: true,
+      deltaMs: 150,
+      raceFinished: false,
+      introActive: false,
+      prefersReducedMotion: false,
+    });
+    expect(oneTick - RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT).toBeLessThanOrEqual(0.7);
+
     expect(
       stepFinishGateRightPct({
         currentRightPct: 1.8,
-        stationIdx: 4,
-        totalStations: 5,
+        childFinished: true,
         deltaMs: 1000,
         raceFinished: false,
         introActive: false,
@@ -294,17 +301,34 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
       }),
     ).toBe(RACE_FINISH_GATE_TARGET_RIGHT_PCT);
 
+    // After finish the gate holds position (no extra slide)
     expect(
       stepFinishGateRightPct({
         currentRightPct: 2,
-        stationIdx: 4,
-        totalStations: 5,
+        childFinished: true,
         deltaMs: 1000,
         raceFinished: true,
         introActive: false,
-        prefersReducedMotion: true,
+        prefersReducedMotion: false,
       }),
-    ).toBe(RACE_FINISH_GATE_DONE_RIGHT_PCT);
+    ).toBe(2);
+
+    // Child crosses first; Zukko then rolls past the wait cap to arrive second
+    let zukkoAfterChild = computeZukkoWaitCap(5);
+    for (let i = 0; i < 40; i++) {
+      zukkoAfterChild = stepZukkoRaceBot({
+        currentBotStation: zukkoAfterChild,
+        childCompletedStations: 5,
+        totalStations: 5,
+        deltaMs: 150,
+        zukkoSecondsPerStation: 4,
+        isRecording: false,
+        isChecking: false,
+        prefersReducedMotion: false,
+        raceFinished: false,
+      });
+    }
+    expect(zukkoAfterChild).toBe(5);
 
     // Finish marker stays off-screen until the final station
     expect(
@@ -542,7 +566,8 @@ describe('TrainRaceGame — source-level invariants', () => {
     expect(src).toContain('shouldShowFinishMarker');
     expect(src).toContain('withRaceAssetVersion');
     expect(src).toContain('[0.22, 1, 0.36, 1]');
-    expect(src).toContain('Barakalla! Marraga birga yetdik!');
+    expect(src).toContain('Barakalla! Poyezding marraga birinchi yetdi!');
+    expect(src).not.toContain('Marraga birga yetdik');
   });
 
   it('defines VoiceLab audio slots with valid existing static Malika MP3 fallbacks and no temp files', () => {

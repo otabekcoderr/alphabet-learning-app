@@ -47,7 +47,6 @@ export const RACE_TRACK_SCROLL_PCT_PER_SEC = Number(
 );
 export const RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT = -25;
 export const RACE_FINISH_GATE_TARGET_RIGHT_PCT = 2;
-export const RACE_FINISH_GATE_DONE_RIGHT_PCT = 4;
 export const RACE_ASSET_VERSION = '25a6';
 
 /** Append cache-busting version query string so browsers drop stale 24h `/images/*` cache. */
@@ -283,34 +282,31 @@ export function computeFinishArchRightPct(params: {
 /**
  * Step the 2-layer finish gate linearly at the exact same horizontal speed as the
  * scrolling railway tracks (`100% / 22s = 4.5455% / sec`), as if bolted to the rails.
- * Stays hidden off-screen right (`-25%`) during intro & stations 1..N-1, then glides
- * smoothly into view only on the final station.
+ * Stays hidden off-screen right until the child clears the FINAL word (`childFinished`),
+ * then rolls in with the rails (never jumps) and stops exactly at the target.
+ * Once `raceFinished`, it holds its position (no extra slide).
  */
 export function stepFinishGateRightPct(params: {
   currentRightPct: number;
-  stationIdx: number;
-  totalStations: number;
+  childFinished: boolean;
   deltaMs: number;
   raceFinished: boolean;
   introActive: boolean;
   prefersReducedMotion: boolean;
 }): number {
-  const safeTotal = Math.max(1, params.totalStations);
-  const onFinalPhase = params.raceFinished || params.stationIdx >= safeTotal - 1;
-  if (params.introActive || !onFinalPhase) {
+  if (params.introActive || (!params.childFinished && !params.raceFinished)) {
     return RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT;
   }
-  const target = params.raceFinished
-    ? RACE_FINISH_GATE_DONE_RIGHT_PCT
-    : RACE_FINISH_GATE_TARGET_RIGHT_PCT;
   if (params.prefersReducedMotion) {
-    return target;
+    return RACE_FINISH_GATE_TARGET_RIGHT_PCT;
   }
-  if (params.deltaMs <= 0) {
+  if (params.raceFinished || params.deltaMs <= 0) {
     return params.currentRightPct;
   }
   const step = (params.deltaMs / 1000) * RACE_TRACK_SCROLL_PCT_PER_SEC;
-  return Number(Math.min(target, params.currentRightPct + step).toFixed(4));
+  return Number(
+    Math.min(RACE_FINISH_GATE_TARGET_RIGHT_PCT, params.currentRightPct + step).toFixed(4),
+  );
 }
 
 /**
@@ -340,11 +336,13 @@ export function stepZukkoRaceBot(params: {
     return params.currentBotStation;
   }
 
-  const waitCap = computeZukkoWaitCap(safeTotal);
+  // After the child crosses first, Zukko keeps rolling at normal pace to arrive second.
+  const childFinished = params.childCompletedStations >= safeTotal;
+  const waitCap = childFinished ? safeTotal : computeZukkoWaitCap(safeTotal);
   const rubberBandCap = Math.min(waitCap, params.childCompletedStations + RACE_MAX_BOT_LEAD_STATIONS);
   const slowZoneStart = safeTotal * 0.78;
   const decelFactor =
-    params.currentBotStation >= slowZoneStart && waitCap > slowZoneStart
+    !childFinished && params.currentBotStation >= slowZoneStart && waitCap > slowZoneStart
       ? Math.max(0.22, (waitCap - params.currentBotStation) / (waitCap - slowZoneStart))
       : 1;
   const step = (params.deltaMs / 1000 / Math.max(1, params.zukkoSecondsPerStation)) * decelFactor;

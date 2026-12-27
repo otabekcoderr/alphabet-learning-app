@@ -36,8 +36,8 @@ import {
   isMicTapDebounced,
   LETTER_TRAIN_FAILURE_THRESHOLD,
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
-  RACE_FINISH_GATE_DONE_RIGHT_PCT,
   RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+  RACE_FINISH_GATE_TARGET_RIGHT_PCT,
   RACE_SCENE_ALIGNMENT,
   shouldActivateTrainTouchFallback,
   shouldAutoPlayTrainInstruction,
@@ -139,6 +139,8 @@ export function TrainRaceGame({
     RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
   );
   const [raceFinished, setRaceFinished] = useState(false);
+  const [isFinishing, setIsFinishing] = useState(false);
+  const [finishAudioDone, setFinishAudioDone] = useState(false);
   const [raceStars, setRaceStars] = useState(0);
   const [completedWords, setCompletedWords] = useState<WordPoolItem[]>([]);
 
@@ -186,6 +188,11 @@ export function TrainRaceGame({
   const completedWordsRef = useRef<WordPoolItem[]>([]);
   const childCompletedRef = useRef<number>(0);
   const stationIdxRef = useRef<number>(0);
+  const isFinishingRef = useRef<boolean>(false);
+  const pendingFinishSummaryRef = useRef<{
+    totalStars: number;
+    completedWords: WordPoolItem[];
+  } | null>(null);
   const lastBotTickRef = useRef<number>(0);
   const raceQueueRef = useRef<WordPoolItem[]>(safeInitialQueue);
   const wordProgressMapRef = useRef(wordProgressMap);
@@ -219,6 +226,10 @@ export function TrainRaceGame({
     setZukkoBotStation(0);
     zukkoBotRef.current = 0;
     setFinishGateRightPct(RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT);
+    setIsFinishing(false);
+    isFinishingRef.current = false;
+    setFinishAudioDone(false);
+    pendingFinishSummaryRef.current = null;
     setRaceFinished(false);
     raceFinishedRef.current = false;
     setRaceStars(0);
@@ -378,8 +389,7 @@ export function TrainRaceGame({
       setFinishGateRightPct((prev) =>
         stepFinishGateRightPct({
           currentRightPct: prev,
-          stationIdx: stationIdxRef.current,
-          totalStations,
+          childFinished: isFinishingRef.current,
           deltaMs,
           raceFinished: raceFinishedRef.current,
           introActive: introActiveRef.current,
@@ -389,6 +399,28 @@ export function TrainRaceGame({
     }, BOT_TICK_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
   }, [raceFinished, introActive, raceQueue.length, totalStations, zukkoSecondsPerStation, prefersReducedMotion]);
+
+  // Finish only after: word audio done + gate rolled in with the rails + Zukko crossed second.
+  useEffect(() => {
+    if (!isFinishing || raceFinished || !finishAudioDone) return;
+    const gateReady = finishGateRightPct >= RACE_FINISH_GATE_TARGET_RIGHT_PCT - 0.001;
+    const zukkoReady = prefersReducedMotion || zukkoBotStation >= totalStations - 0.001;
+    if (!gateReady || !zukkoReady) return;
+    setZukkoBotStation(totalStations);
+    setRaceFinished(true);
+    raceFinishedRef.current = true;
+    void playGameShellVoiceSlot('race_victory');
+    const summary = pendingFinishSummaryRef.current;
+    if (summary) onRaceFinishedRef.current?.(summary);
+  }, [
+    isFinishing,
+    raceFinished,
+    finishAudioDone,
+    finishGateRightPct,
+    zukkoBotStation,
+    totalStations,
+    prefersReducedMotion,
+  ]);
 
   // Full cleanup on unmount
   useEffect(() => {
@@ -556,29 +588,17 @@ export function TrainRaceGame({
       return;
     }
 
-    // Final station: let trains glide smoothly to the finish marker before celebratory card
-    const finalWaitMs = prefersReducedMotion ? 400 : 850;
-    const delayWait = new Promise<void>((resolve) => {
-      advanceTimerRef.current = window.setTimeout(() => {
-        advanceTimerRef.current = null;
-        resolve();
-      }, finalWaitMs);
-    });
-    const audioWait = playWordItemAudio(report.item).catch(() => undefined);
-
-    void Promise.all([audioWait, delayWait]).then(() => {
-      if (!isMountedRef.current || genRef.current !== myGen) return;
-      setZukkoBotStation(totalStations);
-      setChildVisualStation(totalStations);
-      setFinishGateRightPct(RACE_FINISH_GATE_DONE_RIGHT_PCT);
-      setRaceFinished(true);
-      raceFinishedRef.current = true;
-      void playGameShellVoiceSlot('race_victory');
-      onRaceFinishedRef.current?.({
-        totalStars: nextStars,
-        completedWords: nextCompleted,
+    // Final station: the child's train keeps rolling, the finish gate rolls in WITH the rails,
+    // child crosses first, Zukko arrives second — then the celebratory card appears.
+    isFinishingRef.current = true;
+    setIsFinishing(true);
+    pendingFinishSummaryRef.current = { totalStars: nextStars, completedWords: nextCompleted };
+    void playWordItemAudio(report.item)
+      .catch(() => undefined)
+      .then(() => {
+        if (!isMountedRef.current || genRef.current !== myGen) return;
+        setFinishAudioDone(true);
       });
-    });
   };
 
   const bumpStationAttempt = (): number => {
@@ -944,7 +964,9 @@ export function TrainRaceGame({
   const wordDisplay = currentItem ? buildRaceWordDisplay(currentItem, scriptMode) : null;
   const zukkoMood = raceFinished || stationCleared ? 'celebrate' : isRecording || isChecking ? 'listening' : 'conductor';
 
-  const promptText = stationCleared
+  const promptText = isFinishing
+    ? 'Barakalla! Marraga yaqinlashyapmiz!'
+    : stationCleared
     ? 'Barakalla! Keyingi bekatga kettik!'
     : isTouchFallbackActive
       ? INSTRUCTION_FALLBACK_TEXT.instr_stage3_exam_offline_word
@@ -1193,7 +1215,7 @@ export function TrainRaceGame({
                   <Sparkles size={13} />
                   <span>Poyga tugadi</span>
                 </span>
-                <h2 className="train-race-finish-title">Barakalla! Marraga birga yetdik!</h2>
+                <h2 className="train-race-finish-title">Barakalla! Poyezding marraga birinchi yetdi!</h2>
                 <span className="stars-pill-3d train-race-stars-pill">
                   <Star size={17} fill="#F59E0B" color="#B45309" />
                   <span>+{raceStars} Yulduz</span>
