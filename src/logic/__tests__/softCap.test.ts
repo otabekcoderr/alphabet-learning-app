@@ -246,6 +246,7 @@ describe('SoftCapModal — source invariants', () => {
     const src = fs.readFileSync(path.join(ROOT, 'src/components/games/SoftCapModal.tsx'), 'utf8');
     expect(src).not.toMatch(/<svg[\s>]/i);
     expect(src).toContain('ZUKKO_SLEEPY_ASSET');
+    expect(src).toContain("playGameShellVoiceSlot('softcap_sleepy')");
     expect(src).toContain('Dam olaman');
     expect(src).toContain('Yana 1 ta o‘ynayman');
     expect(src).toContain('Ota-ona (+5 daqiqa)');

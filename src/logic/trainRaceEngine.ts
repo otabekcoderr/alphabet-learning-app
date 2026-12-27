@@ -38,6 +38,9 @@ export {
 export const RACE_SPRINT_WORD_COUNT = 5;
 export const RACE_MAX_BOT_LEAD_STATIONS = 1.2;
 export const RACE_DEFAULT_CHILD_AVG_SEC = 4.5;
+export const RACE_CHILD_CRUISE_SPEED_PER_SEC = 0.045;
+export const RACE_CHILD_CRUISE_LEAD_CAP = 0.35;
+export const RACE_BOT_WAIT_RATIO = 0.89;
 
 /**
  * Pixel-verified alignment constants for the 2-lane «Poyezd poygasi» track.
@@ -202,17 +205,18 @@ export function computeAdaptiveZukkoPace(recentReadingTimesMs: readonly number[]
   return { childAvgSec, zukkoSecondsPerStation };
 }
 
-/** Zukko Bot waits patiently just before the finish arch until the child clears the final station. */
+/** Zukko Bot smoothly slows down and waits around 88–90% (4.45 of 5) before the finish arch. */
 export function computeZukkoWaitCap(totalStations: number): number {
   const safeTotal = Math.max(1, totalStations);
-  return Number(Math.max(0.65, safeTotal - 0.35).toFixed(2));
+  return Number(Math.max(0.65, safeTotal * RACE_BOT_WAIT_RATIO).toFixed(2));
 }
 
 /**
  * Advance Zukko Bot deterministically:
+ * - Stays parked during the 1-time race intro (`introPending`).
  * - Freezes completely during speech/checking or `prefersReducedMotion` (No Split-Attention).
- * - Never pulls more than `1.2` stations ahead of the child.
- * - Always waits before the finish arch (`4.65` of `5`) until the child completes the sprint.
+ * - Continuously moves forward during active race, never exceeding `1.2` stations ahead.
+ * - Smoothly decelerates into the ~88–90% wait zone before the finish arch so the child always finishes together.
  */
 export function stepZukkoRaceBot(params: {
   currentBotStation: number;
@@ -224,12 +228,14 @@ export function stepZukkoRaceBot(params: {
   isChecking: boolean;
   prefersReducedMotion: boolean;
   raceFinished: boolean;
+  introPending?: boolean;
 }): number {
   const safeTotal = Math.max(1, params.totalStations);
   if (params.raceFinished) {
     return safeTotal;
   }
   if (
+    params.introPending ||
     params.isRecording ||
     params.isChecking ||
     params.prefersReducedMotion ||
@@ -240,13 +246,74 @@ export function stepZukkoRaceBot(params: {
 
   const waitCap = computeZukkoWaitCap(safeTotal);
   const rubberBandCap = Math.min(waitCap, params.childCompletedStations + RACE_MAX_BOT_LEAD_STATIONS);
-  const step = params.deltaMs / 1000 / Math.max(1, params.zukkoSecondsPerStation);
+  const slowZoneStart = safeTotal * 0.78;
+  const decelFactor =
+    params.currentBotStation >= slowZoneStart && waitCap > slowZoneStart
+      ? Math.max(0.22, (waitCap - params.currentBotStation) / (waitCap - slowZoneStart))
+      : 1;
+  const step = (params.deltaMs / 1000 / Math.max(1, params.zukkoSecondsPerStation)) * decelFactor;
 
   return Number(
     Math.min(rubberBandCap, Math.max(params.currentBotStation, params.currentBotStation + step)).toFixed(
       4,
     ),
   );
+}
+
+/**
+ * Gentle continuous forward cruise for the child's train while thinking/reading
+ * so neither train ever feels frozen. Freezes immediately during intro, speech,
+ * checking, finish, or `prefersReducedMotion`.
+ */
+export function stepChildCruiseStation(params: {
+  currentChildVisual: number;
+  childCompletedStations: number;
+  totalStations: number;
+  deltaMs: number;
+  isRecording: boolean;
+  isChecking: boolean;
+  prefersReducedMotion: boolean;
+  raceFinished: boolean;
+  introPending: boolean;
+}): number {
+  const safeTotal = Math.max(1, params.totalStations);
+  if (params.raceFinished) {
+    return safeTotal;
+  }
+  if (
+    params.introPending ||
+    params.isRecording ||
+    params.isChecking ||
+    params.prefersReducedMotion ||
+    params.deltaMs <= 0
+  ) {
+    return params.currentChildVisual;
+  }
+
+  const cruiseCap = Math.min(safeTotal - 0.1, params.childCompletedStations + RACE_CHILD_CRUISE_LEAD_CAP);
+  if (params.currentChildVisual >= cruiseCap) {
+    return params.currentChildVisual;
+  }
+  const step = (params.deltaMs / 1000) * RACE_CHILD_CRUISE_SPEED_PER_SEC;
+  return Number(Math.min(cruiseCap, params.currentChildVisual + step).toFixed(4));
+}
+
+/**
+ * Lively overtake boost applied whenever the child clears a station word:
+ * surges past Zukko Bot when close so the child experiences exciting race momentum.
+ */
+export function computeChildBoostStation(params: {
+  nextCompletedStations: number;
+  zukkoBotStation: number;
+  totalStations: number;
+}): number {
+  const safeTotal = Math.max(1, params.totalStations);
+  if (params.nextCompletedStations >= safeTotal) {
+    return safeTotal;
+  }
+  const base = params.nextCompletedStations;
+  const overtakeTarget = Math.min(base + 0.35, params.zukkoBotStation + 0.25);
+  return Number(Math.min(safeTotal - 0.15, Math.max(base, overtakeTarget)).toFixed(4));
 }
 
 /** Map station progress (`0..totalStations`) to horizontal left% (`3%..78%`) inside track viewport. */

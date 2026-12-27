@@ -31,6 +31,7 @@ import {
   buildRaceWordDisplay,
   canRenderInTrainRace,
   computeAdaptiveZukkoPace,
+  computeChildBoostStation,
   computeRaceTrackLeftPct,
   isMicTapDebounced,
   LETTER_TRAIN_FAILURE_THRESHOLD,
@@ -39,6 +40,7 @@ import {
   shouldActivateTrainTouchFallback,
   shouldAutoPlayTrainInstruction,
   shouldPauseAmbientMotion,
+  stepChildCruiseStation,
   stepZukkoRaceBot,
   ZUKKO_TRAIN_ASSETS,
 } from '../../logic/trainRaceEngine';
@@ -49,9 +51,9 @@ import {
   isSttTerminalOrLimitedError,
   playFeedbackAudio,
   playFeedbackChime,
+  playGameShellVoiceSlot,
   playInstructionAudio,
   playLetterRecallAudio,
-  playPraiseAudio,
   playWordItemAudio,
   startMicRecording,
   stopActiveAudio,
@@ -124,8 +126,11 @@ export function TrainRaceGame({
     [initialWords],
   );
   const [raceQueue, setRaceQueue] = useState<WordPoolItem[]>(() => safeInitialQueue);
+  const [introActive, setIntroActive] = useState(true);
   const [stationIdx, setStationIdx] = useState(0);
   const [childCompletedStations, setChildCompletedStations] = useState(0);
+  const [childVisualStation, setChildVisualStation] = useState(0);
+  const [isChildBoosting, setIsChildBoosting] = useState(false);
   const [zukkoBotStation, setZukkoBotStation] = useState(0);
   const [raceFinished, setRaceFinished] = useState(false);
   const [raceStars, setRaceStars] = useState(0);
@@ -161,6 +166,10 @@ export function TrainRaceGame({
   const isCheckingRef = useRef(false);
   const stationClearedRef = useRef(false);
   const raceFinishedRef = useRef(false);
+  const introActiveRef = useRef(true);
+  const boostTimerRef = useRef<number | null>(null);
+  const zukkoBotRef = useRef<number>(0);
+  const hasPlayedSessionIntroRef = useRef<boolean>(false);
   const lastMicTapRef = useRef<number>(0);
   const consecutiveSttFailuresRef = useRef<number>(0);
   const sttAttemptsRef = useRef<number>(0);
@@ -181,6 +190,8 @@ export function TrainRaceGame({
   isRecordingRef.current = isRecording;
   isCheckingRef.current = isChecking;
   raceFinishedRef.current = raceFinished;
+  introActiveRef.current = introActive;
+  zukkoBotRef.current = zukkoBotStation;
   childCompletedRef.current = childCompletedStations;
 
   const { zukkoSecondsPerStation } = useMemo(
@@ -195,7 +206,10 @@ export function TrainRaceGame({
     setStationIdx(0);
     setChildCompletedStations(0);
     childCompletedRef.current = 0;
+    setChildVisualStation(0);
+    setIsChildBoosting(false);
     setZukkoBotStation(0);
+    zukkoBotRef.current = 0;
     setRaceFinished(false);
     raceFinishedRef.current = false;
     setRaceStars(0);
@@ -204,8 +218,19 @@ export function TrainRaceGame({
     completedWordsRef.current = [];
     consecutiveMissesRef.current = 0;
     prevOfflineCorrectIdxRef.current = null;
-    hasAutoPlayedIntroRef.current = false;
+    if (!hasPlayedSessionIntroRef.current) {
+      setIntroActive(true);
+      introActiveRef.current = true;
+    }
   }, [safeInitialQueue]);
+
+  // 1-time race intro voice slot on initial entry
+  useEffect(() => {
+    if (!introActive || hasPlayedSessionIntroRef.current) return;
+    hasPlayedSessionIntroRef.current = true;
+    hasAutoPlayedIntroRef.current = true;
+    void playGameShellVoiceSlot('race_intro');
+  }, [introActive]);
 
   const totalStations = Math.max(1, raceQueue.length);
   const currentItem = raceQueue[stationIdx] ?? null;
@@ -252,7 +277,7 @@ export function TrainRaceGame({
 
   // Reset per-station state when station changes; auto-play intro audio ONLY ONCE at station 0
   useEffect(() => {
-    if (!currentItem || raceFinished) return;
+    if (!currentItem || raceFinished || introActive) return;
     genRef.current += 1;
     if (advanceTimerRef.current !== null) {
       window.clearTimeout(advanceTimerRef.current);
@@ -290,11 +315,11 @@ export function TrainRaceGame({
       void playInstructionAudio(instrKey);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stationIdx, currentItem?.id, raceFinished]);
+  }, [stationIdx, currentItem?.id, raceFinished, introActive]);
 
   // 3-step progressive scaffolding timer (`scaffoldingTimer.ts` untouched)
   useEffect(() => {
-    if (!currentItem || raceFinished || isTouchFallbackActive || stationCleared) return;
+    if (!currentItem || raceFinished || introActive || isTouchFallbackActive || stationCleared) return;
     const intervalId = window.setInterval(() => {
       if (!isMountedRef.current || isCheckingRef.current || stationClearedRef.current) return;
       const next = tickScaffolding(scaffoldingRef.current, performance.now(), READING_THRESHOLDS);
@@ -303,11 +328,11 @@ export function TrainRaceGame({
       if (next.usedAudioHint) setShowAudioHint(true);
     }, BOT_TICK_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
-  }, [currentItem, raceFinished, isTouchFallbackActive, stationCleared]);
+  }, [currentItem, raceFinished, introActive, isTouchFallbackActive, stationCleared]);
 
-  // Adaptive Zukko Bot ticker — pauses completely while recording/checking or reduced motion
+  // Live race ticker: continuous child cruise + adaptive Zukko Bot (both freeze during intro/recording/checking)
   useEffect(() => {
-    if (raceFinished || raceQueue.length === 0) return;
+    if (raceFinished || introActive || raceQueue.length === 0) return;
     lastBotTickRef.current = performance.now();
     const intervalId = window.setInterval(() => {
       if (!isMountedRef.current) return;
@@ -325,11 +350,25 @@ export function TrainRaceGame({
           isChecking: isCheckingRef.current,
           prefersReducedMotion,
           raceFinished: raceFinishedRef.current,
+          introPending: introActiveRef.current,
+        }),
+      );
+      setChildVisualStation((prev) =>
+        stepChildCruiseStation({
+          currentChildVisual: prev,
+          childCompletedStations: childCompletedRef.current,
+          totalStations,
+          deltaMs,
+          isRecording: isRecordingRef.current,
+          isChecking: isCheckingRef.current,
+          prefersReducedMotion,
+          raceFinished: raceFinishedRef.current,
+          introPending: introActiveRef.current,
         }),
       );
     }, BOT_TICK_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
-  }, [raceFinished, raceQueue.length, totalStations, zukkoSecondsPerStation, prefersReducedMotion]);
+  }, [raceFinished, introActive, raceQueue.length, totalStations, zukkoSecondsPerStation, prefersReducedMotion]);
 
   // Full cleanup on unmount
   useEffect(() => {
@@ -340,6 +379,10 @@ export function TrainRaceGame({
       if (advanceTimerRef.current !== null) {
         window.clearTimeout(advanceTimerRef.current);
         advanceTimerRef.current = null;
+      }
+      if (boostTimerRef.current !== null) {
+        window.clearTimeout(boostTimerRef.current);
+        boostTimerRef.current = null;
       }
       if (micRef.current) {
         micRef.current.cancel();
@@ -371,7 +414,7 @@ export function TrainRaceGame({
   }
 
   const childLeftPct = computeRaceTrackLeftPct(
-    raceFinished ? totalStations : childCompletedStations,
+    raceFinished ? totalStations : childVisualStation,
     totalStations,
   );
   const zukkoLeftPct = computeRaceTrackLeftPct(
@@ -387,9 +430,18 @@ export function TrainRaceGame({
     isChecking,
     prefersReducedMotion,
   });
+  const parallaxPaused = ambientPaused || introActive || raceFinished;
 
   const replayRaceInstruction = () => {
     playFeedbackChime('pop');
+    if (introActive) {
+      void playGameShellVoiceSlot('race_intro');
+      return;
+    }
+    if (raceFinished) {
+      void playGameShellVoiceSlot('race_victory');
+      return;
+    }
     const instrKey = isTouchFallbackActive
       ? 'instr_stage3_exam_offline_word'
       : 'instr_stage3_exam_voice_word';
@@ -446,9 +498,24 @@ export function TrainRaceGame({
     childCompletedRef.current = nextCompletedCount;
     setChildCompletedStations(nextCompletedCount);
 
+    const boostedStation = computeChildBoostStation({
+      nextCompletedStations: nextCompletedCount,
+      zukkoBotStation: zukkoBotRef.current,
+      totalStations,
+    });
+    setChildVisualStation((prev) => Math.max(prev, boostedStation));
+    setIsChildBoosting(true);
+    if (boostTimerRef.current !== null) {
+      window.clearTimeout(boostTimerRef.current);
+    }
+    boostTimerRef.current = window.setTimeout(() => {
+      boostTimerRef.current = null;
+      if (isMountedRef.current) setIsChildBoosting(false);
+    }, 650);
+
     setFeedback({
       kind: 'success',
-      text: 'Barakalla! Poyezding oldinga sakradi!',
+      text: 'Barakalla! Poyezding tezlab oldinga o‘tdi!',
     });
     playFeedbackChime('chime');
     triggerCelebrationBurst(nextCompletedCount >= totalStations ? 'round' : 'word');
@@ -469,9 +536,10 @@ export function TrainRaceGame({
         setStationIdx((prev) => prev + 1);
       } else {
         setZukkoBotStation(totalStations);
+        setChildVisualStation(totalStations);
         setRaceFinished(true);
         raceFinishedRef.current = true;
-        void playPraiseAudio();
+        void playGameShellVoiceSlot('race_victory');
         onRaceFinishedRef.current?.({
           totalStars: nextStars,
           completedWords: nextCompleted,
@@ -870,13 +938,23 @@ export function TrainRaceGame({
           className="train-race-viewport"
           aria-label={`Poyezd poygasi: ${Math.min(childCompletedStations, totalStations)}/${totalStations}`}
         >
-          <img
-            src={RACE_SCENE_ALIGNMENT.trackBg.src}
-            alt=""
+          <div
+            className={`train-race-bg-strip ${parallaxPaused ? 'is-paused' : ''}`}
             aria-hidden="true"
-            className="train-race-bg"
-            draggable={false}
-          />
+          >
+            <img
+              src={RACE_SCENE_ALIGNMENT.trackBg.src}
+              alt=""
+              className="train-race-bg-tile"
+              draggable={false}
+            />
+            <img
+              src={RACE_SCENE_ALIGNMENT.trackBg.src}
+              alt=""
+              className="train-race-bg-tile"
+              draggable={false}
+            />
+          </div>
 
           <img
             src={RACE_SCENE_ALIGNMENT.finishArch.src}
@@ -899,13 +977,13 @@ export function TrainRaceGame({
             }}
             animate={{
               left: `${zukkoLeftPct}%`,
-              y: ambientPaused ? 0 : [0, -1.5, 0],
+              y: parallaxPaused ? 0 : [0, -1.5, 0],
             }}
             transition={{
               left: prefersReducedMotion
                 ? { duration: 0 }
                 : { type: 'spring', stiffness: 110, damping: 20 },
-              y: ambientPaused
+              y: parallaxPaused
                 ? { duration: 0 }
                 : { duration: 1.7, repeat: Infinity, ease: 'easeInOut' },
             }}
@@ -920,20 +998,24 @@ export function TrainRaceGame({
 
           {/* Lower Lane: Child Locomotive (flipped horizontally to face RIGHT) */}
           <motion.div
-            className="train-race-loco train-race-loco-child"
+            className={`train-race-loco train-race-loco-child ${
+              isChildBoosting ? 'train-race-loco-boosting' : ''
+            }`}
             style={{
               bottom: `${RACE_SCENE_ALIGNMENT.childLoco.bottomPct}%`,
               height: `${RACE_SCENE_ALIGNMENT.childLoco.heightPct}%`,
             }}
             animate={{
               left: `${childLeftPct}%`,
-              y: ambientPaused ? 0 : [0, -1.5, 0],
+              y: parallaxPaused ? 0 : [0, -1.5, 0],
             }}
             transition={{
               left: prefersReducedMotion
                 ? { duration: 0 }
-                : { type: 'spring', stiffness: 140, damping: 18 },
-              y: ambientPaused
+                : isChildBoosting
+                  ? { type: 'spring', stiffness: 210, damping: 18 }
+                  : { type: 'spring', stiffness: 110, damping: 22 },
+              y: parallaxPaused
                 ? { duration: 0 }
                 : { duration: 1.45, repeat: Infinity, ease: 'easeInOut' },
             }}
@@ -965,7 +1047,43 @@ export function TrainRaceGame({
           })}
         </div>
 
-        {raceFinished ? (
+        {introActive ? (
+          <motion.div
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.22 }}
+            className="train-race-card train-race-intro-card"
+          >
+            <div className="train-race-intro-row">
+              <img
+                src={ZUKKO_TRAIN_ASSETS.conductor}
+                alt="Mashinist Zukko"
+                className="train-race-intro-zukko"
+                draggable={false}
+              />
+              <div className="train-race-intro-copy">
+                <span className="step-pill-tag letter-train-pill">Poyezd poygasi</span>
+                <h2 className="train-race-intro-title">Tayyormisan?</h2>
+                <p className="train-race-intro-desc">
+                  Har bir so‘zni ovoz chiqarib o‘qi — shunda poyezding tezlab marraga uchadi!
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-3d-emerald train-race-intro-btn btn-with-icon"
+              onClick={() => {
+                playFeedbackChime('pop');
+                stopActiveAudio();
+                introActiveRef.current = false;
+                setIntroActive(false);
+              }}
+            >
+              <span>Boshladik!</span>
+              <ArrowRight size={20} />
+            </button>
+          </motion.div>
+        ) : raceFinished ? (
           <motion.div
             initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}

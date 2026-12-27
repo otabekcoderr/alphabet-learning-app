@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { ZUKKO_SLEEPY_ASSET } from '../../logic/softCap';
-import { playFeedbackChime, playInstructionAudio } from '../../utils/audioRecorder';
+import { playFeedbackChime, playGameShellVoiceSlot } from '../../utils/audioRecorder';
 import { Clock, Lock, Volume2 } from '../Icons';
 
 export interface SoftCapModalProps {
@@ -84,7 +84,7 @@ export function SoftCapModal({
           className="btn-3d-cream soft-cap-audio-btn btn-with-icon"
           onClick={() => {
             playFeedbackChime('pop');
-            void playInstructionAudio('instr_home_sleep');
+            void playGameShellVoiceSlot('softcap_sleepy');
           }}
         >
           <Volume2 size={18} />

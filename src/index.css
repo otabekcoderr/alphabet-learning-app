@@ -8201,6 +8201,42 @@ h4,
   background: #FFFDF5;
 }
 
+@keyframes trainRaceParallax {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.train-race-bg-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  display: flex;
+  z-index: 1;
+  pointer-events: none;
+  will-change: transform;
+  animation: trainRaceParallax 22s linear infinite;
+}
+
+.train-race-bg-strip.is-paused {
+  animation-play-state: paused;
+}
+
+.train-race-bg-tile {
+  flex: 0 0 50%;
+  width: 50%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  pointer-events: none;
+  user-select: none;
+}
+
 .train-race-bg {
   position: absolute;
   inset: 0;
@@ -8247,6 +8283,61 @@ h4,
 .train-race-child-loco-img {
   transform: scaleX(-1);
   filter: drop-shadow(0 4px 8px rgba(5, 150, 105, 0.3));
+  transition: filter 0.25s ease;
+}
+
+.train-race-loco-boosting .train-race-child-loco-img {
+  filter: drop-shadow(0 0 12px rgba(251, 191, 36, 0.88)) brightness(1.06);
+}
+
+.train-race-intro-card {
+  gap: 12px;
+  padding: clamp(12px, 2dvh, 18px) clamp(14px, 3vw, 22px);
+}
+
+.train-race-intro-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.train-race-intro-zukko {
+  width: clamp(64px, 12dvh, 88px);
+  height: clamp(64px, 12dvh, 88px);
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.train-race-intro-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.train-race-intro-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(18px, 4.4vw, 22px);
+  font-weight: 800;
+  color: #134E4A;
+}
+
+.train-race-intro-desc {
+  margin: 0;
+  font-size: clamp(14px, 3.3vw, 15px);
+  line-height: 1.35;
+  color: #334155;
+  font-weight: 600;
+}
+
+.train-race-intro-btn {
+  width: 100%;
+  max-width: 280px;
+  min-height: 56px;
+  font-size: 18px;
+  justify-content: center;
 }
 
 .train-race-zukko-loco-img {
@@ -8576,6 +8667,10 @@ h4,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .train-race-bg-strip {
+    animation: none !important;
+  }
+
   .train-race-shell *,
   .train-race-shell *::before,
   .train-race-shell *::after,

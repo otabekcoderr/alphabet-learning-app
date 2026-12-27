@@ -9,6 +9,7 @@ import {
   buildRaceWordDisplay,
   canRenderInTrainRace,
   computeAdaptiveZukkoPace,
+  computeChildBoostStation,
   computeRaceTrackLeftPct,
   computeZukkoWaitCap,
   guardRaceWordCompletion,
@@ -21,8 +22,10 @@ import {
   RACE_SPRINT_WORD_COUNT,
   resolveRaceWorldId,
   shouldActivateTrainTouchFallback,
+  stepChildCruiseStation,
   stepZukkoRaceBot,
 } from '../trainRaceEngine';
+import { GAME_SHELL_VOICE_SLOTS, resolveGameShellVoiceSlot } from '../../utils/audioRecorder';
 import { formatReadingText } from '../../utils/uzbekScript';
 
 const ROOT = path.resolve(__dirname, '../../..');
@@ -94,9 +97,10 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
     expect(slow.zukkoSecondsPerStation).toBeLessThanOrEqual(9.5);
   });
 
-  it('never lets Zukko exceed 1.2 stations ahead and waits before the finish arch (child always finishes together)', () => {
+  it('never lets Zukko exceed 1.2 stations ahead and smoothly slows into ~88–90% before finish arch', () => {
     const waitCap = computeZukkoWaitCap(5);
-    expect(waitCap).toBe(4.65);
+    expect(waitCap).toBeGreaterThanOrEqual(4.4);
+    expect(waitCap).toBeLessThanOrEqual(4.5);
 
     let bot = 0;
     for (let i = 0; i < 400; i++) {
@@ -114,8 +118,8 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
     }
     expect(bot).toBeLessThanOrEqual(RACE_MAX_BOT_LEAD_STATIONS);
 
-    // Even at station 4, Zukko waits at 4.65 until raceFinished is true
-    let nearFinish = 4.2;
+    // Even at station 4, Zukko smoothly slows and waits at waitCap (89% = 4.45) until raceFinished
+    let nearFinish = 4.0;
     for (let i = 0; i < 200; i++) {
       nearFinish = stepZukkoRaceBot({
         currentBotStation: nearFinish,
@@ -129,7 +133,55 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
         raceFinished: false,
       });
     }
-    expect(nearFinish).toBe(4.65);
+    expect(nearFinish).toBe(waitCap);
+
+    // Child continuous cruise moves gently while thinking and freezes during intro/speech
+    const cruised = stepChildCruiseStation({
+      currentChildVisual: 0,
+      childCompletedStations: 0,
+      totalStations: 5,
+      deltaMs: 1000,
+      isRecording: false,
+      isChecking: false,
+      prefersReducedMotion: false,
+      raceFinished: false,
+      introPending: false,
+    });
+    expect(cruised).toBeGreaterThan(0);
+    expect(
+      stepChildCruiseStation({
+        currentChildVisual: cruised,
+        childCompletedStations: 0,
+        totalStations: 5,
+        deltaMs: 1000,
+        isRecording: true,
+        isChecking: false,
+        prefersReducedMotion: false,
+        raceFinished: false,
+        introPending: false,
+      }),
+    ).toBe(cruised);
+    expect(
+      stepChildCruiseStation({
+        currentChildVisual: 0,
+        childCompletedStations: 0,
+        totalStations: 5,
+        deltaMs: 1000,
+        isRecording: false,
+        isChecking: false,
+        prefersReducedMotion: false,
+        raceFinished: false,
+        introPending: true,
+      }),
+    ).toBe(0);
+
+    // Correct answer boosts child ahead of nearby Zukko Bot
+    const boosted = computeChildBoostStation({
+      nextCompletedStations: 2,
+      zukkoBotStation: 2.1,
+      totalStations: 5,
+    });
+    expect(boosted).toBeGreaterThan(2.1);
 
     // Cooperative finish moves Zukko right to finish line with the child
     expect(
@@ -345,10 +397,27 @@ describe('TrainRaceGame — source-level invariants', () => {
     expect(src).toContain('formatReadingText');
     expect(src).toContain('shouldAutoPlayTrainInstruction');
     expect(src).toContain('RACE_SCENE_ALIGNMENT');
+    expect(src).toContain('playGameShellVoiceSlot');
+    expect(src).toContain('Boshladik!');
+    expect(src).toContain('train-race-bg-strip');
     expect(src).toContain('Barakalla! Marraga birga yetdik!');
   });
 
-  it('defines 100dvh overflow-hidden viewport, scaleX(-1) child locomotive, and #134E4A Baloo 2 in CSS', () => {
+  it('defines VoiceLab audio slots with valid existing static Malika MP3 fallbacks and no temp files', () => {
+    for (const slot of ['race_intro', 'race_victory', 'softcap_sleepy'] as const) {
+      const entry = resolveGameShellVoiceSlot(slot);
+      expect(entry).toEqual(GAME_SHELL_VOICE_SLOTS[slot]);
+      expect(entry.futureStaticUrl).toMatch(/^\/audio\/instr_.*\.mp3$/);
+      expect(entry.scriptTextUz.length).toBeGreaterThan(20);
+      const fallbackDiskPath = path.join(ROOT, 'public', entry.fallbackStaticUrl.replace(/^\//, ''));
+      expect(fs.existsSync(fallbackDiskPath), `Missing fallback MP3: ${fallbackDiskPath}`).toBe(true);
+      // Future VoiceLab clips must NOT be faked with temporary files
+      const futureDiskPath = path.join(ROOT, 'public', entry.futureStaticUrl.replace(/^\//, ''));
+      expect(fs.existsSync(futureDiskPath), `Unexpected temp audio: ${futureDiskPath}`).toBe(false);
+    }
+  });
+
+  it('defines 100dvh overflow-hidden viewport, parallax pause rule, scaleX(-1) child locomotive, and #134E4A Baloo 2 in CSS', () => {
     const css = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
     const viewportRule = css.match(/\.train-race-viewport\s*\{([^}]*)\}/)?.[1] ?? '';
     const childLocoRules = [...css.matchAll(/\.train-race-child-loco-img\s*\{([^}]*)\}/g)].map(
@@ -357,9 +426,12 @@ describe('TrainRaceGame — source-level invariants', () => {
 
     expect(viewportRule).toContain('overflow: hidden');
     expect(viewportRule).toContain('1280 / 540');
+    expect(css).toContain('@keyframes trainRaceParallax');
+    expect(css).toMatch(/\.train-race-bg-strip\.is-paused\s*\{[^}]*animation-play-state:\s*paused/s);
     expect(childLocoRules.some((r) => r.includes('scaleX(-1)'))).toBe(true);
     expect(css).toMatch(/\.train-race-prompt\s*\{[^}]*#134E4A/s);
     expect(css).toContain('.train-race-word-badge');
+    expect(css).toContain('.train-race-loco-boosting');
     expect(css).toContain('.soft-cap-modal');
   });
 });
