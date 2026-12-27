@@ -41,7 +41,14 @@ export const RACE_DEFAULT_CHILD_AVG_SEC = 4.5;
 export const RACE_CHILD_CRUISE_SPEED_PER_SEC = 0.045;
 export const RACE_CHILD_CRUISE_LEAD_CAP = 0.45;
 export const RACE_BOT_WAIT_RATIO = 0.89;
-export const RACE_ASSET_VERSION = '25a5';
+export const RACE_PARALLAX_DURATION_SEC = 22;
+export const RACE_TRACK_SCROLL_PCT_PER_SEC = Number(
+  (100 / RACE_PARALLAX_DURATION_SEC).toFixed(4),
+);
+export const RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT = -25;
+export const RACE_FINISH_GATE_TARGET_RIGHT_PCT = 2;
+export const RACE_FINISH_GATE_DONE_RIGHT_PCT = 4;
+export const RACE_ASSET_VERSION = '25a6';
 
 /** Append cache-busting version query string so browsers drop stale 24h `/images/*` cache. */
 export function withRaceAssetVersion(url: string): string {
@@ -84,9 +91,9 @@ export const RACE_SCENE_ALIGNMENT = {
     src: '/images/games/race-sun-cloud.webp',
     width: 256,
     height: 180,
-    topPct: 2,
-    rightPct: 20,
-    heightPct: 26,
+    topPct: -11,
+    rightPct: -7.5,
+    heightPct: 36,
   },
   finishArchBack: {
     src: '/images/games/race-finish-arch-back.webp',
@@ -274,10 +281,43 @@ export function computeFinishArchRightPct(params: {
 }
 
 /**
+ * Step the 2-layer finish gate linearly at the exact same horizontal speed as the
+ * scrolling railway tracks (`100% / 22s = 4.5455% / sec`), as if bolted to the rails.
+ * Stays hidden off-screen right (`-25%`) during intro & stations 1..N-1, then glides
+ * smoothly into view only on the final station.
+ */
+export function stepFinishGateRightPct(params: {
+  currentRightPct: number;
+  stationIdx: number;
+  totalStations: number;
+  deltaMs: number;
+  raceFinished: boolean;
+  introActive: boolean;
+  prefersReducedMotion: boolean;
+}): number {
+  const safeTotal = Math.max(1, params.totalStations);
+  const onFinalPhase = params.raceFinished || params.stationIdx >= safeTotal - 1;
+  if (params.introActive || !onFinalPhase) {
+    return RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT;
+  }
+  const target = params.raceFinished
+    ? RACE_FINISH_GATE_DONE_RIGHT_PCT
+    : RACE_FINISH_GATE_TARGET_RIGHT_PCT;
+  if (params.prefersReducedMotion) {
+    return target;
+  }
+  if (params.deltaMs <= 0) {
+    return params.currentRightPct;
+  }
+  const step = (params.deltaMs / 1000) * RACE_TRACK_SCROLL_PCT_PER_SEC;
+  return Number(Math.min(target, params.currentRightPct + step).toFixed(4));
+}
+
+/**
  * Advance Zukko Bot deterministically:
- * - Stays parked during the 1-time race intro (`introPending`).
- * - Freezes only during active mic recording (`isRecording`) or `prefersReducedMotion`.
- * - Keeps cruising smoothly during `isChecking` / touch selections so trains never stall!
+ * - Stays parked during the 1-time race intro (`introPending`) or `prefersReducedMotion`.
+ * - Keeps cruising smoothly during both `isRecording` and `isChecking` so trains never stall
+ *   while waiting for the child's voice answer!
  * - Smoothly decelerates into the ~88–90% wait zone before the finish marker.
  */
 export function stepZukkoRaceBot(params: {
@@ -296,12 +336,7 @@ export function stepZukkoRaceBot(params: {
   if (params.raceFinished) {
     return safeTotal;
   }
-  if (
-    params.introPending ||
-    params.isRecording ||
-    params.prefersReducedMotion ||
-    params.deltaMs <= 0
-  ) {
+  if (params.introPending || params.prefersReducedMotion || params.deltaMs <= 0) {
     return params.currentBotStation;
   }
 
@@ -323,8 +358,8 @@ export function stepZukkoRaceBot(params: {
 
 /**
  * Gentle continuous forward cruise for the child's train while thinking,
- * checking, or tapping choices so neither train ever stalls abruptly.
- * Freezes only during intro, active mic recording, finish, or `prefersReducedMotion`.
+ * speaking (`isRecording`), checking, or tapping choices so neither train ever stalls.
+ * Freezes only during intro, finish, or `prefersReducedMotion`.
  */
 export function stepChildCruiseStation(params: {
   currentChildVisual: number;
@@ -341,12 +376,7 @@ export function stepChildCruiseStation(params: {
   if (params.raceFinished) {
     return safeTotal;
   }
-  if (
-    params.introPending ||
-    params.isRecording ||
-    params.prefersReducedMotion ||
-    params.deltaMs <= 0
-  ) {
+  if (params.introPending || params.prefersReducedMotion || params.deltaMs <= 0) {
     return params.currentChildVisual;
   }
 

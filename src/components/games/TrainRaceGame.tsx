@@ -32,16 +32,18 @@ import {
   canRenderInTrainRace,
   computeAdaptiveZukkoPace,
   computeChildBoostStation,
-  computeFinishArchRightPct,
   computeRaceTrackLeftPct,
   isMicTapDebounced,
   LETTER_TRAIN_FAILURE_THRESHOLD,
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
+  RACE_FINISH_GATE_DONE_RIGHT_PCT,
+  RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
   RACE_SCENE_ALIGNMENT,
   shouldActivateTrainTouchFallback,
   shouldAutoPlayTrainInstruction,
   shouldShowFinishMarker,
   stepChildCruiseStation,
+  stepFinishGateRightPct,
   stepZukkoRaceBot,
   withRaceAssetVersion,
   ZUKKO_TRAIN_ASSETS,
@@ -133,6 +135,9 @@ export function TrainRaceGame({
   const [childVisualStation, setChildVisualStation] = useState(0);
   const [isChildBoosting, setIsChildBoosting] = useState(false);
   const [zukkoBotStation, setZukkoBotStation] = useState(0);
+  const [finishGateRightPct, setFinishGateRightPct] = useState(
+    RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+  );
   const [raceFinished, setRaceFinished] = useState(false);
   const [raceStars, setRaceStars] = useState(0);
   const [completedWords, setCompletedWords] = useState<WordPoolItem[]>([]);
@@ -180,6 +185,7 @@ export function TrainRaceGame({
   const raceStarsRef = useRef<number>(0);
   const completedWordsRef = useRef<WordPoolItem[]>([]);
   const childCompletedRef = useRef<number>(0);
+  const stationIdxRef = useRef<number>(0);
   const lastBotTickRef = useRef<number>(0);
   const raceQueueRef = useRef<WordPoolItem[]>(safeInitialQueue);
   const wordProgressMapRef = useRef(wordProgressMap);
@@ -194,6 +200,7 @@ export function TrainRaceGame({
   introActiveRef.current = introActive;
   zukkoBotRef.current = zukkoBotStation;
   childCompletedRef.current = childCompletedStations;
+  stationIdxRef.current = stationIdx;
 
   const { zukkoSecondsPerStation } = useMemo(
     () => computeAdaptiveZukkoPace(recentReadingTimesMs),
@@ -211,6 +218,7 @@ export function TrainRaceGame({
     setIsChildBoosting(false);
     setZukkoBotStation(0);
     zukkoBotRef.current = 0;
+    setFinishGateRightPct(RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT);
     setRaceFinished(false);
     raceFinishedRef.current = false;
     setRaceStars(0);
@@ -367,6 +375,17 @@ export function TrainRaceGame({
           introPending: introActiveRef.current,
         }),
       );
+      setFinishGateRightPct((prev) =>
+        stepFinishGateRightPct({
+          currentRightPct: prev,
+          stationIdx: stationIdxRef.current,
+          totalStations,
+          deltaMs,
+          raceFinished: raceFinishedRef.current,
+          introActive: introActiveRef.current,
+          prefersReducedMotion,
+        }),
+      );
     }, BOT_TICK_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
   }, [raceFinished, introActive, raceQueue.length, totalStations, zukkoSecondsPerStation, prefersReducedMotion]);
@@ -427,14 +446,8 @@ export function TrainRaceGame({
     : Math.round(((childCompletedStations + 0.2) / totalStations) * 100);
 
   const ambientPaused = isRecording || prefersReducedMotion;
-  const parallaxPaused = isRecording || prefersReducedMotion || introActive || raceFinished;
+  const parallaxPaused = prefersReducedMotion || introActive || raceFinished;
   const showFinishMarker = shouldShowFinishMarker({
-    stationIdx,
-    totalStations,
-    raceFinished,
-    introActive,
-  });
-  const finishArchRightPct = computeFinishArchRightPct({
     stationIdx,
     totalStations,
     raceFinished,
@@ -557,6 +570,7 @@ export function TrainRaceGame({
       if (!isMountedRef.current || genRef.current !== myGen) return;
       setZukkoBotStation(totalStations);
       setChildVisualStation(totalStations);
+      setFinishGateRightPct(RACE_FINISH_GATE_DONE_RIGHT_PCT);
       setRaceFinished(true);
       raceFinishedRef.current = true;
       void playGameShellVoiceSlot('race_victory');
@@ -1000,12 +1014,12 @@ export function TrainRaceGame({
                 bottom: `${RACE_SCENE_ALIGNMENT.finishArchBack.bottomPct}%`,
                 height: `${RACE_SCENE_ALIGNMENT.finishArchBack.heightPct}%`,
               }}
-              initial={{ right: '-36%', opacity: 0 }}
-              animate={{ right: `${finishArchRightPct}%`, opacity: 1 }}
+              initial={false}
+              animate={{ right: `${finishGateRightPct}%` }}
               transition={
                 prefersReducedMotion
                   ? { duration: 0 }
-                  : { duration: 1.0, ease: [0.22, 1, 0.36, 1] }
+                  : { duration: 0.16, ease: 'linear' }
               }
               draggable={false}
             />
@@ -1077,12 +1091,12 @@ export function TrainRaceGame({
                 bottom: `${RACE_SCENE_ALIGNMENT.finishArchFront.bottomPct}%`,
                 height: `${RACE_SCENE_ALIGNMENT.finishArchFront.heightPct}%`,
               }}
-              initial={{ right: '-36%', opacity: 0 }}
-              animate={{ right: `${finishArchRightPct}%`, opacity: 1 }}
+              initial={false}
+              animate={{ right: `${finishGateRightPct}%` }}
               transition={
                 prefersReducedMotion
                   ? { duration: 0 }
-                  : { duration: 1.0, ease: [0.22, 1, 0.36, 1] }
+                  : { duration: 0.16, ease: 'linear' }
               }
             >
               <img

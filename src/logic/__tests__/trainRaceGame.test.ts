@@ -19,13 +19,18 @@ import {
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
   LETTER_TRAIN_STT_DEBOUNCE_MS,
   RACE_ASSET_VERSION,
+  RACE_FINISH_GATE_DONE_RIGHT_PCT,
+  RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+  RACE_FINISH_GATE_TARGET_RIGHT_PCT,
   RACE_MAX_BOT_LEAD_STATIONS,
   RACE_SCENE_ALIGNMENT,
   RACE_SPRINT_WORD_COUNT,
+  RACE_TRACK_SCROLL_PCT_PER_SEC,
   resolveRaceWorldId,
   shouldActivateTrainTouchFallback,
   shouldShowFinishMarker,
   stepChildCruiseStation,
+  stepFinishGateRightPct,
   stepZukkoRaceBot,
   withRaceAssetVersion,
 } from '../trainRaceEngine';
@@ -139,7 +144,8 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
     }
     expect(nearFinish).toBe(waitCap);
 
-    // Child continuous cruise moves gently while thinking and freezes during intro/speech
+    // Child continuous cruise moves gently while thinking AND while waiting for voice answer (isRecording),
+    // freezing only during intro or prefersReducedMotion
     const cruised = stepChildCruiseStation({
       currentChildVisual: 0,
       childCompletedStations: 0,
@@ -164,7 +170,7 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
         raceFinished: false,
         introPending: false,
       }),
-    ).toBe(cruised);
+    ).toBeGreaterThan(cruised);
     expect(
       stepChildCruiseStation({
         currentChildVisual: 0,
@@ -206,7 +212,7 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
     expect(computeRaceTrackLeftPct(5, 5)).toBe(RACE_SCENE_ALIGNMENT.trackRange.finishLeftPct);
   });
 
-  it('freezes Zukko Bot on recording/reduced-motion while cruising smoothly during isChecking', () => {
+  it('keeps Zukko Bot cruising smoothly during voice waiting (isRecording & isChecking) and freezes on reduced-motion/intro', () => {
     expect(
       stepZukkoRaceBot({
         currentBotStation: 1.5,
@@ -219,7 +225,7 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
         prefersReducedMotion: false,
         raceFinished: false,
       }),
-    ).toBe(1.5);
+    ).toBeGreaterThan(1.5);
 
     expect(
       stepZukkoRaceBot({
@@ -248,6 +254,57 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
         raceFinished: false,
       }),
     ).toBe(1.5);
+
+    // Finish gate advances linearly at exact railway scroll speed ONLY on the final station
+    expect(
+      stepFinishGateRightPct({
+        currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+        stationIdx: 2,
+        totalStations: 5,
+        deltaMs: 1000,
+        raceFinished: false,
+        introActive: false,
+        prefersReducedMotion: false,
+      }),
+    ).toBe(RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT);
+
+    const after1Sec = stepFinishGateRightPct({
+      currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+      stationIdx: 4,
+      totalStations: 5,
+      deltaMs: 1000,
+      raceFinished: false,
+      introActive: false,
+      prefersReducedMotion: false,
+    });
+    expect(after1Sec).toBeCloseTo(
+      RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT + RACE_TRACK_SCROLL_PCT_PER_SEC,
+      3,
+    );
+
+    expect(
+      stepFinishGateRightPct({
+        currentRightPct: 1.8,
+        stationIdx: 4,
+        totalStations: 5,
+        deltaMs: 1000,
+        raceFinished: false,
+        introActive: false,
+        prefersReducedMotion: false,
+      }),
+    ).toBe(RACE_FINISH_GATE_TARGET_RIGHT_PCT);
+
+    expect(
+      stepFinishGateRightPct({
+        currentRightPct: 2,
+        stationIdx: 4,
+        totalStations: 5,
+        deltaMs: 1000,
+        raceFinished: true,
+        introActive: false,
+        prefersReducedMotion: true,
+      }),
+    ).toBe(RACE_FINISH_GATE_DONE_RIGHT_PCT);
 
     // Finish marker stays off-screen until the final station
     expect(
