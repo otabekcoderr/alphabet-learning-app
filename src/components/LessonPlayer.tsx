@@ -87,8 +87,11 @@ import {
   type UzbekScriptMode,
 } from '../utils/uzbekScript';
 import { trackEvent } from '../services/analytics';
+import { canRenderInLetterTrain } from '../logic/letterTrainLayout';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { AlhamdulillahHabitBlock } from './BismillahAlhamdulillah';
+import { GameShellHud } from './games/GameShellHud';
+import { LetterTrainGame } from './games/LetterTrainGame';
 import { GameVisual } from './GameVisual';
 import { GuestSaveBanner } from './GuestSaveBanner';
 import { ArrowRight, Check, CloseIcon, Home, Mic, Sparkles, Square, Star, Volume2 } from './Icons';
@@ -195,12 +198,14 @@ export function shouldRunExamScaffoldingTimer(params: {
   wordPhase: WordPhase;
   hasCurrentItem: boolean;
   isOfflineFallbackActive: boolean;
+  isDelegatedToGameShell?: boolean;
 }): boolean {
   return (
     !params.roundFinished &&
     params.wordPhase === 'exam' &&
     params.hasCurrentItem &&
-    !params.isOfflineFallbackActive
+    !params.isOfflineFallbackActive &&
+    !params.isDelegatedToGameShell
   );
 }
 
@@ -692,9 +697,12 @@ export function LessonPlayer({
     });
   }, [roundFinished, sessionItems, worldId]);
 
+  const isLetterTrainExam =
+    wordPhase === 'exam' && Boolean(currentItem && canRenderInLetterTrain(currentItem));
+
   // Auto-play static instruction clip on stage/mode transitions (Stage 3 never reads target word)
   useEffect(() => {
-    if (roundFinished || !currentItem) return;
+    if (roundFinished || !currentItem || isLetterTrainExam) return;
     if (suppressNextAutoInstrRef.current) {
       suppressNextAutoInstrRef.current = false;
       return;
@@ -708,7 +716,7 @@ export function LessonPlayer({
     if (instrKey) {
       void playInstructionAudio(instrKey);
     }
-  }, [roundFinished, stepIdx, currentItem, wordPhase, buildGameMode, isOfflineFallbackActive]);
+  }, [roundFinished, stepIdx, currentItem, wordPhase, buildGameMode, isOfflineFallbackActive, isLetterTrainExam]);
 
   // Stage 3 Exam: Progressive Visual Scaffolding Timer (4.5s syllable split, no automatic word audio)
   useEffect(() => {
@@ -718,6 +726,7 @@ export function LessonPlayer({
         wordPhase,
         hasCurrentItem: Boolean(currentItem),
         isOfflineFallbackActive,
+        isDelegatedToGameShell: isLetterTrainExam,
       }) ||
       !currentItem
     ) {
@@ -742,7 +751,7 @@ export function LessonPlayer({
     }, 150);
 
     return () => window.clearInterval(intervalId);
-  }, [roundFinished, wordPhase, stepIdx, currentItem, isOfflineFallbackActive]);
+  }, [roundFinished, wordPhase, stepIdx, currentItem, isOfflineFallbackActive, isLetterTrainExam]);
 
   const handleTapLetterRecall = (letter: string) => {
     onLetterHintTap(letter);
@@ -2113,47 +2122,71 @@ export function LessonPlayer({
     <div className="lesson-immersive-shell">
       <StorybookBackdrop />
 
-      {/* Top HUD Bar matching Mockups 07, 08, 09, 12 */}
-      <header className="lesson-hud-bar" aria-label={worldTitle}>
-        <button
-          type="button"
-          className="btn-circle-close-coral"
-          onClick={() => {
+      {/* Top HUD Bar matching Mockups 07, 08, 09, 12 (unified GameShellHud for LetterTrainGame) */}
+      {isLetterTrainExam ? (
+        <GameShellHud
+          ariaLabel={worldTitle}
+          currentStepDisplay={currentStepDisplay}
+          totalSteps={totalSteps}
+          progressPct={progressPct}
+          onExit={() => {
             if (!roundFinished) {
               trackEvent('lesson_abandoned', { world: worldId, stepIndex: stepIdx });
             }
             playFeedbackChime('pop');
             onBack();
           }}
-          aria-label="O‘yindan chiqish"
-        >
-          <CloseIcon size={22} />
-        </button>
-
-        <div
-          className="lesson-hud-progress-track"
-          role="progressbar"
-          aria-label="Mashq jarayoni"
-          aria-valuenow={currentStepDisplay}
-          aria-valuemin={1}
-          aria-valuemax={totalSteps}
-        >
-          <motion.div
-            className="lesson-hud-progress-fill"
-            animate={{ width: `${progressPct}%` }}
-            transition={{ type: 'spring', stiffness: 220, damping: 24 }}
+          onReplayAudio={() => {
+            playFeedbackChime('pop');
+            void playInstructionAudio(
+              isOfflineFallbackActive
+                ? 'instr_stage3_exam_offline_word'
+                : 'instr_stage3_exam_voice_word',
+            );
+          }}
+        />
+      ) : (
+        <header className="lesson-hud-bar" aria-label={worldTitle}>
+          <button
+            type="button"
+            className="btn-circle-close-coral"
+            onClick={() => {
+              if (!roundFinished) {
+                trackEvent('lesson_abandoned', { world: worldId, stepIndex: stepIdx });
+              }
+              playFeedbackChime('pop');
+              onBack();
+            }}
+            aria-label="O‘yindan chiqish"
           >
-            <span className="lesson-hud-progress-gloss" aria-hidden="true" />
-          </motion.div>
-        </div>
+            <CloseIcon size={22} />
+          </button>
 
-        <span className="stars-pill-3d lesson-hud-counter">
-          <Star size={17} fill="#F59E0B" color="#B45309" />
-          <span>
-            {currentStepDisplay} / {totalSteps}
+          <div
+            className="lesson-hud-progress-track"
+            role="progressbar"
+            aria-label="Mashq jarayoni"
+            aria-valuenow={currentStepDisplay}
+            aria-valuemin={1}
+            aria-valuemax={totalSteps}
+          >
+            <motion.div
+              className="lesson-hud-progress-fill"
+              animate={{ width: `${progressPct}%` }}
+              transition={{ type: 'spring', stiffness: 220, damping: 24 }}
+            >
+              <span className="lesson-hud-progress-gloss" aria-hidden="true" />
+            </motion.div>
+          </div>
+
+          <span className="stars-pill-3d lesson-hud-counter">
+            <Star size={17} fill="#F59E0B" color="#B45309" />
+            <span>
+              {currentStepDisplay} / {totalSteps}
+            </span>
           </span>
-        </span>
-      </header>
+        </header>
+      )}
 
       <main className="lesson-stage-main">
         <motion.div
@@ -3041,10 +3074,39 @@ export function LessonPlayer({
             </div>
           )}
 
-          {/* STAGE 3: EXAM (Mockups 08 & 09 + Mobile Phone 3) */}
+          {/* STAGE 3: EXAM (LetterTrainGame for words; existing view for World 5 sentences) */}
           {wordPhase === 'exam' && (
             <>
-              {isOfflineFallbackActive ? (
+              {isLetterTrainExam ? (
+                <LetterTrainGame
+                  item={currentItem}
+                  wordProgress={currentProgress}
+                  expressExamOnly={currentSession.expressExamOnly}
+                  aiOnline={aiOnline}
+                  scriptMode={scriptMode}
+                  showHud={false}
+                  initialOfflineFallback={isOfflineFallbackActive}
+                  prevOfflineCorrectIdx={prevOfflineCorrectIdxRef.current}
+                  onOfflineFallbackTriggered={(reason) => {
+                    if (reason === 'mic_blocked') {
+                      setMicPermissionBlocked(true);
+                    } else {
+                      consecutiveSttFailuresRef.current = STT_FALLBACK_FAILURE_THRESHOLD;
+                      setConsecutiveSttFailures(STT_FALLBACK_FAILURE_THRESHOLD);
+                    }
+                  }}
+                  onOfflineCorrectIdxChange={(idx) => {
+                    prevOfflineCorrectIdxRef.current = idx;
+                  }}
+                  onLetterHintTap={onLetterHintTap}
+                  onWordCompleted={recordWordCompletion}
+                  onStationCleared={(report) => {
+                    recordWordCompletion(report);
+                    setShowingWordDone(true);
+                    void playPraiseAudio();
+                  }}
+                />
+              ) : isOfflineFallbackActive ? (
                 /* Mockup 09: Offline 4-Picture Exam */
                 <div className="offline-exam-layout">
                   <div className="offline-exam-word-card">
