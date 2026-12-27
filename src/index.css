@@ -7526,3 +7526,440 @@ h4,
     text-align: center;
   }
 }
+
+/* ==========================================================================
+   2.5-A GameShellHud & LetterTrainGame («Harflar poyezdi»)
+   ========================================================================== */
+.game-shell-hud {
+  gap: 10px;
+}
+
+.game-shell-hud-btn {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.game-shell-hud-progress {
+  flex: 1 1 auto;
+  min-width: 64px;
+}
+
+.game-shell-hud-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.game-shell-hud-counter {
+  min-height: 44px;
+  padding: 4px 12px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.letter-train-shell {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.4dvh, 12px);
+  overflow-x: hidden;
+}
+
+.letter-train-viewport {
+  position: relative;
+  width: min(100%, calc(clamp(160px, 28dvh, 240px) * 1280 / 480));
+  aspect-ratio: 1280 / 480;
+  max-height: clamp(160px, 28dvh, 240px);
+  min-height: 148px;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 3px solid #E9D9BA;
+  box-shadow: 0 8px 20px rgba(19, 78, 74, 0.11);
+  background: #FEFCE8;
+}
+
+.letter-train-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.letter-train-station {
+  position: absolute;
+  width: auto;
+  pointer-events: none;
+  z-index: 2;
+  user-select: none;
+}
+
+.letter-train-consist {
+  position: absolute;
+  left: 4%;
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  z-index: 3;
+  will-change: transform;
+}
+
+.letter-train-loco-wrap {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 512 / 320;
+  flex-shrink: 0;
+}
+
+.letter-train-loco-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+.letter-train-wagon-btn {
+  position: relative;
+  height: 80%;
+  aspect-ratio: 384 / 256;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  min-height: 56px;
+  min-width: 56px;
+  margin-left: -2px;
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+
+.letter-train-wagon-btn:focus-visible {
+  outline: 3px solid var(--emerald);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.letter-train-wagon-split {
+  margin-left: 4px;
+  filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.72));
+}
+
+.letter-train-wagon-active {
+  filter: drop-shadow(0 0 10px rgba(5, 150, 105, 0.65));
+}
+
+.letter-train-wagon-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+.letter-train-wagon-signboard {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  padding: 0 2px;
+}
+
+.letter-train-wagon-text {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: #134E4A;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.letter-train-wagon-text-lg {
+  font-size: clamp(0.95rem, 3.8vw, 1.65rem);
+}
+
+.letter-train-wagon-text-md {
+  font-size: clamp(0.88rem, 3.2vw, 1.45rem);
+}
+
+.letter-train-wagon-text-sm {
+  font-size: clamp(0.82rem, 2.8vw, 1.25rem);
+}
+
+.letter-train-pan-controls {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.letter-train-pan-dot {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  border-radius: 999px;
+  border: 2.5px solid #D97706;
+  background: rgba(255, 251, 242, 0.96);
+  color: #134E4A;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(19, 78, 74, 0.1);
+}
+
+.letter-train-pan-dot-active {
+  background: var(--gold);
+  border-color: var(--orange-dark);
+}
+
+.letter-train-card {
+  width: 100%;
+  background: #FFFFFF;
+  border: 2.5px solid var(--border-warm);
+  border-radius: 22px;
+  padding: 10px 16px;
+  box-shadow: 0 8px 18px rgba(19, 78, 74, 0.07);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.letter-train-card-main {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.letter-train-zukko-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.letter-train-zukko-avatar {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.letter-train-zukko-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 8px rgba(194, 65, 12, 0.15));
+}
+
+.letter-train-bubble {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.letter-train-pill {
+  font-size: 11px;
+  padding: 2px 10px;
+}
+
+.letter-train-prompt {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-teal);
+}
+
+.letter-train-reading-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.letter-train-mystery-stage {
+  margin: 0;
+  min-height: auto;
+}
+
+.letter-train-mystery-card {
+  width: 78px;
+  height: 78px;
+  border-radius: 16px;
+  border-width: 2.5px;
+  padding: 4px;
+}
+
+.letter-train-mystery-card .exam-mystery-qmark {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.letter-train-mystery-card .exam-mystery-label {
+  font-size: 10px;
+}
+
+.letter-train-word-hero {
+  width: auto;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.letter-train-feedback {
+  width: 100%;
+  justify-content: center;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+.letter-train-controls {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+}
+
+.letter-train-mic-btn {
+  min-width: 68px;
+  min-height: 68px;
+  width: 68px;
+  height: 68px;
+}
+
+.letter-train-assist-btn {
+  min-height: 56px;
+  padding: 8px 20px;
+  font-size: 15px;
+}
+
+.letter-train-fallback-panel {
+  width: 100%;
+}
+
+.letter-train-fallback-grid {
+  width: 100%;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.letter-train-pic-btn {
+  min-height: 84px;
+  min-width: 56px;
+  padding: 8px;
+  border-radius: 18px;
+  border-bottom-width: 5px;
+}
+
+@media (max-width: 639px) {
+  .letter-train-card {
+    padding: 10px 12px;
+    border-radius: 20px;
+    gap: 6px;
+  }
+
+  .letter-train-card-main {
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .letter-train-zukko-row {
+    width: 100%;
+  }
+
+  .letter-train-zukko-avatar {
+    width: 52px;
+    height: 52px;
+  }
+
+  .letter-train-prompt {
+    font-size: 14px;
+  }
+
+  .letter-train-reading-group {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .letter-train-mystery-card {
+    width: 68px;
+    height: 68px;
+  }
+
+  .letter-train-word-hero {
+    width: 100%;
+  }
+
+  .letter-train-fallback-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .letter-train-pic-btn {
+    min-height: 76px;
+    min-width: 56px;
+    padding: 6px;
+  }
+}
+
+@media (max-width: 420px) {
+  .game-shell-hud {
+    gap: 6px;
+  }
+
+  .game-shell-hud-counter {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter-train-shell *,
+  .letter-train-shell *::before,
+  .letter-train-shell *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
