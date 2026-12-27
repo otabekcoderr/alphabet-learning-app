@@ -8168,3 +8168,421 @@ h4,
   padding: 6px 14px;
   font-size: clamp(12.5px, 3vw, 14px);
 }
+
+/* ==========================================================================
+   2.5-A Game 2 — TrainRaceGame («Poyezd poygasi») & SoftCapModal
+   ========================================================================== */
+.train-race-page {
+  padding: max(6px, var(--safe-top)) clamp(8px, 2.2vw, 18px) max(8px, var(--safe-bottom));
+  overflow-x: hidden;
+}
+
+.train-race-shell {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.2dvh, 10px);
+  overflow-x: hidden;
+}
+
+.train-race-viewport {
+  position: relative;
+  width: min(100%, calc(clamp(144px, 24dvh, 216px) * 1280 / 540));
+  aspect-ratio: 1280 / 540;
+  max-height: clamp(144px, 24dvh, 216px);
+  min-height: 136px;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 3px solid #E9D9BA;
+  box-shadow: 0 8px 20px rgba(19, 78, 74, 0.11);
+  background: #FFFDF5;
+}
+
+.train-race-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.train-race-finish-arch {
+  position: absolute;
+  width: auto;
+  pointer-events: none;
+  z-index: 2;
+  user-select: none;
+}
+
+.train-race-loco {
+  position: absolute;
+  aspect-ratio: 512 / 320;
+  will-change: left, transform;
+  pointer-events: none;
+}
+
+.train-race-loco-zukko {
+  z-index: 3;
+}
+
+.train-race-loco-child {
+  z-index: 4;
+}
+
+.train-race-zukko-loco-img,
+.train-race-child-loco-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.train-race-child-loco-img {
+  transform: scaleX(-1);
+  filter: drop-shadow(0 4px 8px rgba(5, 150, 105, 0.3));
+}
+
+.train-race-zukko-loco-img {
+  filter: drop-shadow(0 4px 8px rgba(249, 115, 22, 0.28));
+}
+
+.train-race-stations-strip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.train-race-station-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 2px solid #E9D9BA;
+  background: #FFFBF2;
+  color: #64748B;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.train-race-station-dot.is-current {
+  border-color: var(--orange);
+  background: var(--gold);
+  color: #134E4A;
+  transform: scale(1.1);
+}
+
+.train-race-station-dot.is-done {
+  border-color: #047857;
+  background: var(--emerald);
+  color: #FFFFFF;
+}
+
+.train-race-card {
+  width: 100%;
+  background: #FFFFFF;
+  border: 2.5px solid var(--border-warm);
+  border-radius: 22px;
+  padding: clamp(10px, 1.5dvh, 14px) clamp(12px, 3vw, 18px);
+  box-shadow: 0 8px 18px rgba(19, 78, 74, 0.07);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.train-race-zukko-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.train-race-zukko-avatar {
+  width: clamp(48px, 8dvh, 60px);
+  height: clamp(48px, 8dvh, 60px);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.train-race-zukko-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.train-race-bubble {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.train-race-prompt {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(14px, 3.4vw, 16px);
+  font-weight: 700;
+  line-height: 1.25;
+  color: #134E4A;
+}
+
+.train-race-word-hero {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.train-race-finish-card {
+  gap: 12px;
+  padding: clamp(14px, 2.2dvh, 22px) clamp(14px, 3vw, 22px);
+}
+
+.train-race-finish-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.train-race-finish-zukko {
+  width: clamp(78px, 14dvh, 110px);
+  height: clamp(78px, 14dvh, 110px);
+  object-fit: contain;
+}
+
+.train-race-finish-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.train-race-finish-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 4.6vw, 26px);
+  font-weight: 800;
+  color: #134E4A;
+  line-height: 1.2;
+}
+
+.train-race-stars-pill {
+  font-size: 16px;
+}
+
+.train-race-words-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.train-race-word-badge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #ECFDF5;
+  border: 2px solid #A7F3D0;
+  color: #134E4A;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.train-race-finish-actions {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.train-race-action-btn {
+  min-height: 56px;
+  padding: 10px 22px;
+  font-size: 17px;
+}
+
+/* Soft Cap Modal (zukko-sleepy.webp) */
+.soft-cap-backdrop {
+  z-index: 95;
+  padding: 14px;
+}
+
+.soft-cap-modal {
+  max-width: 440px;
+  width: 100%;
+  background: #FFFBF2;
+  border: 3px solid #E9D9BA;
+  border-radius: 26px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.soft-cap-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  border: 1.5px solid #FBBF24;
+  color: #92400E;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.soft-cap-art-wrap {
+  width: clamp(120px, 22dvh, 168px);
+  height: clamp(120px, 22dvh, 168px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.soft-cap-sleepy-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.soft-cap-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(21px, 5vw, 25px);
+  font-weight: 800;
+  color: #134E4A;
+}
+
+.soft-cap-message {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #334155;
+  font-weight: 600;
+}
+
+.soft-cap-audio-btn {
+  min-height: 44px;
+  padding: 6px 16px;
+  font-size: 14px;
+}
+
+.soft-cap-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.soft-cap-action-btn {
+  width: 100%;
+  min-height: 56px;
+  font-size: 16px;
+  justify-content: center;
+}
+
+/* ChildHome & Victory quick race buttons */
+.home-race-btn {
+  width: 100%;
+  min-height: 56px;
+  margin-top: 8px;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.mobile-thumb-race-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.mobile-thumb-race-row .btn-continue-big {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mobile-thumb-race-btn {
+  flex: 0 0 auto;
+  min-height: 56px;
+  padding: 0 14px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.sleep-zukko-wrap {
+  width: clamp(132px, 24dvh, 176px);
+  height: clamp(132px, 24dvh, 176px);
+  margin: 0 auto;
+}
+
+.sleep-zukko-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sleep-actions-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.sleep-actions-row button {
+  min-height: 56px;
+  justify-content: center;
+}
+
+.victory-race-btn {
+  min-height: 56px;
+  font-size: clamp(15px, 3.8vw, 18px);
+}
+
+@media (max-width: 639px) {
+  .train-race-finish-copy {
+    align-items: center;
+    text-align: center;
+  }
+
+  .train-race-action-btn {
+    flex: 1 1 140px;
+    padding: 8px 14px;
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .train-race-shell *,
+  .train-race-shell *::before,
+  .train-race-shell *::after,
+  .soft-cap-modal *,
+  .soft-cap-modal *::before,
+  .soft-cap-modal *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

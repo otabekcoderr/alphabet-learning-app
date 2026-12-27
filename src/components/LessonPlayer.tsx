@@ -91,6 +91,7 @@ import {
   canRenderInLetterTrain,
   shouldAutoPlayTrainInstruction,
 } from '../logic/letterTrainLayout';
+import { canRenderInTrainRace } from '../logic/trainRaceEngine';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { AlhamdulillahHabitBlock } from './BismillahAlhamdulillah';
 import { GameShellHud } from './games/GameShellHud';
@@ -125,6 +126,7 @@ interface LessonPlayerProps {
   onWordCompleted: (report: WordAttemptReport) => void;
   onRoundFinished?: () => void;
   onOpenGuestUpgrade?: () => void;
+  onStartBonusRace?: (words: WordPoolItem[]) => void;
   onPlayAnotherRound: () => void;
   onBack: () => void;
 }
@@ -304,6 +306,7 @@ export function LessonPlayer({
   onWordCompleted,
   onRoundFinished,
   onOpenGuestUpgrade,
+  onStartBonusRace,
   onPlayAnotherRound,
   onBack,
 }: LessonPlayerProps) {
@@ -2054,6 +2057,29 @@ export function LessonPlayer({
                   <span>Davom etish!</span>
                   <ArrowRight size={20} />
                 </motion.button>
+
+                {onStartBonusRace &&
+                  worldId <= 4 &&
+                  sessionItems.some((entry) => canRenderInTrainRace(entry.item)) && (
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.97 }}
+                      className="btn-3d-gold victory-race-btn btn-with-icon"
+                      onClick={() => {
+                        stopActiveAudio();
+                        playFeedbackChime('pop');
+                        onStartBonusRace(
+                          sessionItems
+                            .map((entry) => entry.item)
+                            .filter(canRenderInTrainRace),
+                        );
+                      }}
+                    >
+                      <Sparkles size={19} />
+                      <span>Poyezd poygasi!</span>
+                    </motion.button>
+                  )}
 
                 <button
                   type="button"

@@ -163,4 +163,28 @@ describe('Complete Visual Asset Coverage (138 words, distractors, 8 avatars, Aâ€
     expect(fs.existsSync(new URL('images/logo.png', PUBLIC_DIR_URL))).toBe(false);
     expect(fs.existsSync(new URL('images/zukko.png', PUBLIC_DIR_URL))).toBe(false);
   });
+
+  it('ships all 14/14 ASSET_MANIFEST_2.5A.json WebP files under public/images/games/ within byte budgets', async () => {
+    const fs = await getNodeFs();
+    const manifestUrl = new URL('../../../docs/ASSET_MANIFEST_2.5A.json', import.meta.url);
+    const manifest = JSON.parse(fs.readFileSync(manifestUrl, 'utf8')) as {
+      totalAssets: number;
+      assets: Array<{ id: string; file: string; targetPath: string; maxBytes: number; status: string }>;
+    };
+
+    expect(manifest.totalAssets).toBe(14);
+    expect(manifest.assets).toHaveLength(14);
+
+    for (const asset of manifest.assets) {
+      expect(asset.status, `${asset.id} status should be ready`).toBe('ready');
+      expect(asset.file.endsWith('.webp'), `${asset.id} must be .webp`).toBe(true);
+      const publicPath = `/images/games/${asset.file}`;
+      assertValidWebpAsset(fs, publicPath, `game:${asset.id}`);
+      const size = fs.statSync(new URL(`images/games/${asset.file}`, PUBLIC_DIR_URL)).size;
+      expect(
+        size,
+        `${asset.file} (${size} B) exceeds maxBytes (${asset.maxBytes} B)`,
+      ).toBeLessThanOrEqual(asset.maxBytes);
+    }
+  });
 });

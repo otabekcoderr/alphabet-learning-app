@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   DYNAMIC_WORD_POOL,
   READING_WORLDS,
+  type WordPoolItem,
 } from './data/curriculum';
 import { applyLetterReviewResult } from './logic/alphabetReview';
 import { startAsrHealthPolling } from './logic/asrHealth';
@@ -28,9 +29,17 @@ import {
 } from './logic/pedagogy';
 import { clearPinLockout } from './logic/pin';
 import {
+  evaluateEffectiveScreenTime,
+  evaluateSoftCapPolicy,
+  grantParentBonusMinutes,
+} from './logic/softCap';
+import {
+  buildRaceSprintWords,
+  guardRaceWordCompletion,
+} from './logic/trainRaceEngine';
+import {
   addPracticedSeconds,
   clampDailyLimitMinutes,
-  evaluateScreenTimeLimit,
   recordLetterHintTap,
   selectAdaptiveSessionWords,
   type AdaptiveSessionWord,
@@ -94,6 +103,12 @@ const LazyPinModal = lazy(() =>
 const LazyFeedbackModal = lazy(() =>
   import('./components/FeedbackModal').then((m) => ({ default: m.FeedbackModal })),
 );
+const LazyTrainRaceGame = lazy(() =>
+  import('./components/games/TrainRaceGame').then((m) => ({ default: m.TrainRaceGame })),
+);
+const LazySoftCapModal = lazy(() =>
+  import('./components/games/SoftCapModal').then((m) => ({ default: m.SoftCapModal })),
+);
 
 function ScreenLoadingFallback() {
   return (
@@ -106,7 +121,7 @@ function ScreenLoadingFallback() {
   );
 }
 
-type ViewTab = 'home' | 'alphabet' | 'lesson' | 'parent';
+type ViewTab = 'home' | 'alphabet' | 'lesson' | 'race' | 'parent';
 type GateView = { screen: 'welcome' } | { screen: 'auth'; mode: 'signup' | 'login' };
 
 function mapAuthErrorCodeToUz(code: string): string {
@@ -145,6 +160,13 @@ export function App() {
   const [bismillahPending, setBismillahPending] = useState<boolean>(false);
   const [sessionItems, setSessionItems] = useState<AdaptiveSessionWord[]>([]);
   const [lessonSessionKey, setLessonSessionKey] = useState(0);
+  const [raceWords, setRaceWords] = useState<WordPoolItem[]>([]);
+  const [raceSessionKey, setRaceSessionKey] = useState(0);
+  const [softCapModalMode, setSoftCapModalMode] = useState<'gentle_nudge' | 'sleep_cap' | null>(null);
+  const [restChosenDate, setRestChosenDate] = useState<string | null>(null);
+  const [pinIntent, setPinIntent] = useState<'parent_corner' | 'bonus_time'>('parent_corner');
+  const pendingGuardedActionRef = useRef<(() => void) | null>(null);
+  const activeGraceRoundRef = useRef<boolean>(false);
   const [roundWorldId, setRoundWorldId] = useState<1 | 2 | 3 | 4 | 5>(() => {
     const id = loaded.state.activeWorldId;
     return id >= 1 && id <= 5 ? (id as 1 | 2 | 3 | 4 | 5) : 1;
@@ -379,14 +401,14 @@ export function App() {
     });
   }, []);
 
-  // Track healthy daily screen-time while child is playing a reading round,
-  // and defer SW deploy reloads until the child exits the active lesson.
+  // Track healthy daily screen-time while child is playing a reading round or race,
+  // and defer SW deploy reloads until the child exits the active lesson/race.
   useEffect(() => {
-    setPwaReloadDeferral(tab === 'lesson');
+    setPwaReloadDeferral(tab === 'lesson' || tab === 'race');
   }, [tab]);
 
   useEffect(() => {
-    if (tab !== 'lesson' || bismillahPending) return;
+    if ((tab !== 'lesson' || bismillahPending) && tab !== 'race') return;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       const today = getLocalDateString();
@@ -406,16 +428,59 @@ export function App() {
   const todayDateStr = getLocalDateString();
   const screenTime = useMemo(
     () =>
-      evaluateScreenTimeLimit({
+      evaluateEffectiveScreenTime({
         dailyLimitMinutes: state.dailyLimitMinutes,
+        parentBonusMinutesToday: state.parentBonusMinutesToday,
         dailyPracticeDate: state.dailyPracticeDate,
         todayDateStr,
         todayPracticedSeconds: state.todayPracticedSeconds,
+        softCapGraceUsedDate: state.softCapGraceUsedDate,
+        restChosenForToday: restChosenDate === todayDateStr,
       }),
-    [state.dailyLimitMinutes, state.dailyPracticeDate, todayDateStr, state.todayPracticedSeconds],
+    [
+      state.dailyLimitMinutes,
+      state.parentBonusMinutesToday,
+      state.dailyPracticeDate,
+      todayDateStr,
+      state.todayPracticedSeconds,
+      state.softCapGraceUsedDate,
+      restChosenDate,
+    ],
   );
 
-  const startWorldRound = useCallback(
+  const attemptSoftCapGuardedAction = useCallback(
+    (action: () => void) => {
+      const today = getLocalDateString();
+      const decision = evaluateSoftCapPolicy({
+        dailyLimitMinutes: state.dailyLimitMinutes,
+        parentBonusMinutesToday: state.parentBonusMinutesToday,
+        dailyPracticeDate: state.dailyPracticeDate,
+        todayDateStr: today,
+        todayPracticedSeconds: state.todayPracticedSeconds,
+        softCapGraceUsedDate: state.softCapGraceUsedDate,
+        isMidExercise: false,
+        activeGraceRoundInProgress: false,
+      });
+
+      if (decision.action === 'allow') {
+        activeGraceRoundRef.current = false;
+        action();
+        return;
+      }
+
+      pendingGuardedActionRef.current = action;
+      setSoftCapModalMode(decision.action === 'gentle_nudge' ? 'gentle_nudge' : 'sleep_cap');
+    },
+    [
+      state.dailyLimitMinutes,
+      state.parentBonusMinutesToday,
+      state.dailyPracticeDate,
+      state.todayPracticedSeconds,
+      state.softCapGraceUsedDate,
+    ],
+  );
+
+  const startWorldRoundImmediate = useCallback(
     (worldId: 1 | 2 | 3 | 4 | 5, recentSessionWordIds?: readonly string[]) => {
       const items = selectAdaptiveSessionWords({
         worldId,
@@ -445,6 +510,47 @@ export function App() {
     },
     [state.wordProgress, state.letterHintCounts, state.bismillahAlhamdulillahEnabled],
   );
+
+  const startWorldRound = useCallback(
+    (worldId: 1 | 2 | 3 | 4 | 5, recentSessionWordIds?: readonly string[]) => {
+      attemptSoftCapGuardedAction(() => startWorldRoundImmediate(worldId, recentSessionWordIds));
+    },
+    [attemptSoftCapGuardedAction, startWorldRoundImmediate],
+  );
+
+  const startTrainRaceImmediate = useCallback(
+    (worldId: 1 | 2 | 3 | 4, seedItems?: readonly WordPoolItem[]) => {
+      const today = getLocalDateString();
+      const words = buildRaceSprintWords({
+        seedItems,
+        worldId,
+        pool: DYNAMIC_WORD_POOL,
+        wordProgressMap: state.wordProgress,
+        todayStr: today,
+        letterHintCounts: state.letterHintCounts,
+      });
+      void preloadLessonSessionAudio(words);
+      setRoundWorldId(worldId);
+      setRaceWords(words);
+      setRaceSessionKey((prev) => prev + 1);
+      setBismillahPending(false);
+      setTab('race');
+    },
+    [state.wordProgress, state.letterHintCounts],
+  );
+
+  const startTrainRace = useCallback(
+    (worldId: 1 | 2 | 3 | 4, seedItems?: readonly WordPoolItem[]) => {
+      attemptSoftCapGuardedAction(() => startTrainRaceImmediate(worldId, seedItems));
+    },
+    [attemptSoftCapGuardedAction, startTrainRaceImmediate],
+  );
+
+  const handleRequestParentBonus = useCallback(() => {
+    setSoftCapModalMode(null);
+    setPinIntent('bonus_time');
+    setPinModalOpen(true);
+  }, []);
 
   const handleRoundFinished = useCallback(() => {
     setState((prev) => ({
@@ -540,6 +646,53 @@ export function App() {
     });
   }, []);
 
+  const handleRaceWordCompleted = useCallback((report: WordAttemptReport) => {
+    const todayStr = getLocalDateString();
+    setState((prev) => {
+      const isNewDay =
+        prev.dailyPracticeDate === '' || todayStr > prev.dailyPracticeDate;
+      const existingRacedToday = isNewDay ? [] : (prev.racedWordIdsToday ?? []);
+      const guarded = guardRaceWordCompletion({
+        report,
+        existingProgress: prev.wordProgress[report.item.id],
+        todayStr,
+        racedWordIdsToday: existingRacedToday,
+      });
+      const nextWordProgress = {
+        ...prev.wordProgress,
+        [report.item.id]: guarded.nextWordProgress,
+      };
+      const nextSeen = prev.seenWordIds.includes(report.item.id)
+        ? prev.seenWordIds
+        : [...prev.seenWordIds, report.item.id];
+      const nextLatencies =
+        report.latencyMs !== null
+          ? [...prev.recentLatenciesMs, report.latencyMs].slice(-30)
+          : prev.recentLatenciesMs;
+      const nextReadingTimes = report.usedVoiceAi
+        ? [...prev.recentReadingTimesMs, report.reactionMs + report.articulationMs].slice(-20)
+        : prev.recentReadingTimesMs;
+      const earnedVerifiedMasteryStars =
+        report.usedVoiceAi && report.evaluation.status !== 'assisted';
+
+      return {
+        ...prev,
+        wordProgress: nextWordProgress,
+        seenWordIds: nextSeen,
+        racedWordIdsToday: guarded.nextRacedWordIdsToday,
+        totalStars: earnedVerifiedMasteryStars
+          ? prev.totalStars + report.starsEarned
+          : prev.totalStars,
+        totalEffortStars: earnedVerifiedMasteryStars
+          ? prev.totalEffortStars
+          : prev.totalEffortStars + report.starsEarned,
+        practiceDates: recordPracticeDate(prev.practiceDates, todayStr),
+        recentLatenciesMs: nextLatencies,
+        recentReadingTimesMs: nextReadingTimes,
+      };
+    });
+  }, []);
+
   const handleParentVerifyWord = useCallback((wordId: string, confirmedMastered: boolean) => {
     const todayStr = getLocalDateString();
     setState((prev) => {
@@ -581,6 +734,7 @@ export function App() {
   const goToChildHome = useCallback(() => {
     playFeedbackChime('pop');
     setBismillahPending(false);
+    activeGraceRoundRef.current = false;
     if (tab === 'parent') {
       exitParentAreaToChildHome();
       return;
@@ -602,6 +756,7 @@ export function App() {
       setOnboardingModal({ open: true, isReplay: false });
       return;
     }
+    setPinIntent('parent_corner');
     setPinModalOpen(true);
   };
 
@@ -1040,6 +1195,11 @@ export function App() {
             setTab('home');
             setUpgradeAuthOpen(true);
           }}
+          onStartBonusRace={(words) => {
+            if (roundWorldId <= 4) {
+              startTrainRace(roundWorldId as 1 | 2 | 3 | 4, words);
+            }
+          }}
           onPlayAnotherRound={() =>
             startWorldRound(
               roundWorldId,
@@ -1048,6 +1208,215 @@ export function App() {
           }
           onBack={goToChildHome}
         />
+        {softCapModalMode && (
+          <LazySoftCapModal
+            mode={softCapModalMode}
+            childName={state.profile.name}
+            practicedMinutes={Math.max(1, Math.floor(screenTime.practicedSeconds / 60))}
+            effectiveLimitMinutes={screenTime.effectiveLimitMinutes}
+            onTakeRest={() => {
+              const today = getLocalDateString();
+              setRestChosenDate(today);
+              setSoftCapModalMode(null);
+              pendingGuardedActionRef.current = null;
+              activeGraceRoundRef.current = false;
+              setTab('home');
+            }}
+            onPlayOneMoreRound={() => {
+              const today = getLocalDateString();
+              setState((prev) => ({ ...prev, softCapGraceUsedDate: today }));
+              setRestChosenDate(null);
+              activeGraceRoundRef.current = true;
+              const pending = pendingGuardedActionRef.current;
+              pendingGuardedActionRef.current = null;
+              setSoftCapModalMode(null);
+              pending?.();
+            }}
+            onOpenAlphabet={() => {
+              setSoftCapModalMode(null);
+              pendingGuardedActionRef.current = null;
+              setTab('alphabet');
+            }}
+            onRequestParentBonus={handleRequestParentBonus}
+          />
+        )}
+        {pinModalOpen && pinIntent === 'bonus_time' && (
+          <LazyPinModal
+            pinSalt={state.pinSalt}
+            existingPinHash={state.pinHash}
+            recoveryCodeHash={state.recoveryCodeHash}
+            lockout={state.pinLockout}
+            isGuest={isGuest}
+            accountContact={state.account?.contact}
+            onRequestAccountReauth={() => {
+              if (state.account && !isGuest) {
+                stagePendingPinReset(state.account.id);
+                setPinModalOpen(false);
+                setPinResetAuthOpen(true);
+              }
+            }}
+            onCreatePin={({ salt, pinHash, recoveryCodeHash }) =>
+              setState((prev) => ({
+                ...prev,
+                pinSalt: salt,
+                pinHash,
+                recoveryCodeHash,
+                pinLockout: clearPinLockout(),
+              }))
+            }
+            onUpdatePinAfterRecovery={(newPinHash, lockout) =>
+              setState((prev) => ({
+                ...prev,
+                pinHash: newPinHash,
+                pinLockout: lockout,
+              }))
+            }
+            onUpdateLockout={(lockout) => setState((prev) => ({ ...prev, pinLockout: lockout }))}
+            onEraseAllProgressAndResetPin={() => {
+              if (!isGuest) return;
+              setParentUnlocked(false);
+              setState(createInitialState());
+            }}
+            onUnlocked={() => {
+              const today = getLocalDateString();
+              setState((prev) => ({
+                ...prev,
+                ...grantParentBonusMinutes({
+                  dailyPracticeDate: prev.dailyPracticeDate,
+                  todayDateStr: today,
+                  todayPracticedSeconds: prev.todayPracticedSeconds,
+                  parentBonusMinutesToday: prev.parentBonusMinutesToday,
+                }),
+              }));
+              setRestChosenDate(null);
+              setPinIntent('parent_corner');
+              setPinModalOpen(false);
+              const pending = pendingGuardedActionRef.current;
+              pendingGuardedActionRef.current = null;
+              pending?.();
+            }}
+            onClose={() => {
+              setPinIntent('parent_corner');
+              setPinModalOpen(false);
+            }}
+          />
+        )}
+      </Suspense>
+    );
+  }
+
+  // Full-screen Game 2 — «Poyezd poygasi» (`TrainRaceGame`)
+  if (tab === 'race') {
+    const raceWorldId = roundWorldId <= 4 ? (roundWorldId as 1 | 2 | 3 | 4) : 4;
+    return (
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <LazyTrainRaceGame
+          key={`race-${raceSessionKey}`}
+          initialWords={raceWords}
+          worldId={raceWorldId}
+          worldTitle={activeRoundWorld.titleUz}
+          wordProgressMap={state.wordProgress}
+          recentReadingTimesMs={state.recentReadingTimesMs}
+          aiOnline={aiOnline}
+          scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
+          onLetterHintTap={handleLetterHintTap}
+          onWordCompleted={handleRaceWordCompleted}
+          onRaceFinished={handleRoundFinished}
+          onPlayAgain={() => startTrainRace(raceWorldId)}
+          onExit={goToChildHome}
+        />
+        {softCapModalMode && (
+          <LazySoftCapModal
+            mode={softCapModalMode}
+            childName={state.profile.name}
+            practicedMinutes={Math.max(1, Math.floor(screenTime.practicedSeconds / 60))}
+            effectiveLimitMinutes={screenTime.effectiveLimitMinutes}
+            onTakeRest={() => {
+              setRestChosenDate(getLocalDateString());
+              setSoftCapModalMode(null);
+              pendingGuardedActionRef.current = null;
+              activeGraceRoundRef.current = false;
+              setTab('home');
+            }}
+            onPlayOneMoreRound={() => {
+              const today = getLocalDateString();
+              setState((prev) => ({ ...prev, softCapGraceUsedDate: today }));
+              setRestChosenDate(null);
+              activeGraceRoundRef.current = true;
+              const pending = pendingGuardedActionRef.current;
+              pendingGuardedActionRef.current = null;
+              setSoftCapModalMode(null);
+              pending?.();
+            }}
+            onOpenAlphabet={() => {
+              setSoftCapModalMode(null);
+              pendingGuardedActionRef.current = null;
+              setTab('alphabet');
+            }}
+            onRequestParentBonus={handleRequestParentBonus}
+          />
+        )}
+        {pinModalOpen && pinIntent === 'bonus_time' && (
+          <LazyPinModal
+            pinSalt={state.pinSalt}
+            existingPinHash={state.pinHash}
+            recoveryCodeHash={state.recoveryCodeHash}
+            lockout={state.pinLockout}
+            isGuest={isGuest}
+            accountContact={state.account?.contact}
+            onRequestAccountReauth={() => {
+              if (state.account && !isGuest) {
+                stagePendingPinReset(state.account.id);
+                setPinModalOpen(false);
+                setPinResetAuthOpen(true);
+              }
+            }}
+            onCreatePin={({ salt, pinHash, recoveryCodeHash }) =>
+              setState((prev) => ({
+                ...prev,
+                pinSalt: salt,
+                pinHash,
+                recoveryCodeHash,
+                pinLockout: clearPinLockout(),
+              }))
+            }
+            onUpdatePinAfterRecovery={(newPinHash, lockout) =>
+              setState((prev) => ({
+                ...prev,
+                pinHash: newPinHash,
+                pinLockout: lockout,
+              }))
+            }
+            onUpdateLockout={(lockout) => setState((prev) => ({ ...prev, pinLockout: lockout }))}
+            onEraseAllProgressAndResetPin={() => {
+              if (!isGuest) return;
+              setParentUnlocked(false);
+              setState(createInitialState());
+            }}
+            onUnlocked={() => {
+              const today = getLocalDateString();
+              setState((prev) => ({
+                ...prev,
+                ...grantParentBonusMinutes({
+                  dailyPracticeDate: prev.dailyPracticeDate,
+                  todayDateStr: today,
+                  todayPracticedSeconds: prev.todayPracticedSeconds,
+                  parentBonusMinutesToday: prev.parentBonusMinutesToday,
+                }),
+              }));
+              setRestChosenDate(null);
+              setPinIntent('parent_corner');
+              setPinModalOpen(false);
+              const pending = pendingGuardedActionRef.current;
+              pendingGuardedActionRef.current = null;
+              pending?.();
+            }}
+            onClose={() => {
+              setPinIntent('parent_corner');
+              setPinModalOpen(false);
+            }}
+          />
+        )}
       </Suspense>
     );
   }
@@ -1219,6 +1588,8 @@ export function App() {
           activeWorldId={state.activeWorldId}
           screenTime={screenTime}
           onStartWorldRound={startWorldRound}
+          onStartTrainRace={(worldId) => startTrainRace(worldId)}
+          onRequestParentBonus={handleRequestParentBonus}
           onOpenAlphabetRecall={() => setTab('alphabet')}
         />
       </main>
@@ -1333,6 +1704,40 @@ export function App() {
         </Suspense>
       )}
 
+      {softCapModalMode && (
+        <Suspense fallback={<ScreenLoadingFallback />}>
+          <LazySoftCapModal
+            mode={softCapModalMode}
+            childName={state.profile.name}
+            practicedMinutes={Math.max(1, Math.floor(screenTime.practicedSeconds / 60))}
+            effectiveLimitMinutes={screenTime.effectiveLimitMinutes}
+            onTakeRest={() => {
+              setRestChosenDate(getLocalDateString());
+              setSoftCapModalMode(null);
+              pendingGuardedActionRef.current = null;
+              activeGraceRoundRef.current = false;
+              setTab('home');
+            }}
+            onPlayOneMoreRound={() => {
+              const today = getLocalDateString();
+              setState((prev) => ({ ...prev, softCapGraceUsedDate: today }));
+              setRestChosenDate(null);
+              activeGraceRoundRef.current = true;
+              const pending = pendingGuardedActionRef.current;
+              pendingGuardedActionRef.current = null;
+              setSoftCapModalMode(null);
+              pending?.();
+            }}
+            onOpenAlphabet={() => {
+              setSoftCapModalMode(null);
+              pendingGuardedActionRef.current = null;
+              setTab('alphabet');
+            }}
+            onRequestParentBonus={handleRequestParentBonus}
+          />
+        </Suspense>
+      )}
+
       {pinModalOpen && (
         <Suspense fallback={<ScreenLoadingFallback />}>
           <LazyPinModal
@@ -1372,12 +1777,34 @@ export function App() {
               setState(createInitialState());
             }}
             onUnlocked={() => {
+              if (pinIntent === 'bonus_time') {
+                const today = getLocalDateString();
+                setState((prev) => ({
+                  ...prev,
+                  ...grantParentBonusMinutes({
+                    dailyPracticeDate: prev.dailyPracticeDate,
+                    todayDateStr: today,
+                    todayPracticedSeconds: prev.todayPracticedSeconds,
+                    parentBonusMinutesToday: prev.parentBonusMinutesToday,
+                  }),
+                }));
+                setRestChosenDate(null);
+                setPinIntent('parent_corner');
+                setPinModalOpen(false);
+                const pending = pendingGuardedActionRef.current;
+                pendingGuardedActionRef.current = null;
+                pending?.();
+                return;
+              }
               trackEvent('parent_corner_opened');
               setPinModalOpen(false);
               setParentUnlocked(true);
               setTab('parent');
             }}
-            onClose={() => setPinModalOpen(false)}
+            onClose={() => {
+              setPinIntent('parent_corner');
+              setPinModalOpen(false);
+            }}
           />
         </Suspense>
       )}

@@ -15,7 +15,7 @@
       "height": 320,
       "alpha": true,
       "maxBytes": 66560,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame", "TrainRaceGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Bola poyezdi uchun asosiy lokomotiv (iliq apelsin va zumrad urg‘ular bilan)."
@@ -28,7 +28,7 @@
       "height": 256,
       "alpha": true,
       "maxBytes": 46080,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "1-bo‘g‘in vagoni (#F97316 apelsin uslubida, bo‘g‘in matni uchun toza yuza)."
@@ -41,7 +41,7 @@
       "height": 256,
       "alpha": true,
       "maxBytes": 46080,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "2-bo‘g‘in vagoni (#059669 zumrad yashil uslubida, bo‘g‘in matni uchun toza yuza)."
@@ -54,7 +54,7 @@
       "height": 256,
       "alpha": true,
       "maxBytes": 46080,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "3-bo‘g‘in va yakun vagoni (#FBBF24 oltin sariq uslubida, bo‘g‘in matni uchun toza yuza)."
@@ -67,7 +67,7 @@
       "height": 420,
       "alpha": true,
       "maxBytes": 76800,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Poyezd to‘xtab STT ovozli o‘qishni kutadigan do‘stona bekat."
@@ -80,7 +80,7 @@
       "height": 480,
       "alpha": false,
       "maxBytes": 97280,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Harflar poyezdi uchun iliq tabiat va temiryo‘l foni."
@@ -93,7 +93,7 @@
       "height": 320,
       "alpha": true,
       "maxBytes": 66560,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["TrainRaceGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "Poyezd poygasida Zukko Bot boshqaradigan do‘stona lokomotiv."
@@ -106,7 +106,7 @@
       "height": 420,
       "alpha": true,
       "maxBytes": 66560,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["TrainRaceGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Poyezd poygasi uchun bayramona marra arkasi."
@@ -119,7 +119,7 @@
       "height": 540,
       "alpha": false,
       "maxBytes": 102400,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["TrainRaceGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Ikki yo‘lakli poyezd poygasi foni (pastki yo‘lak bola, yuqori yo‘lak Zukko)."
@@ -132,7 +132,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame", "TrainRaceGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "Mashinist qalpog‘idagi Zukko tulki (public/images/zukko.webp uslubiga 100% mos)."
@@ -145,7 +145,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame", "TrainRaceGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "Bola mikrofonga gapirayotganda diqqat bilan tinglayotgan Zukko (public/images/zukko.webp uslubiga 100% mos)."
@@ -158,7 +158,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["ZukkoMistakeGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "«Zukko adashdi» o‘yini uchun hayron/kulimsiragan Zukko (public/images/zukko.webp uslubiga 100% mos)."
@@ -171,7 +171,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame", "TrainRaceGame", "ZukkoMistakeGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "G‘alaba va xato topilganda quvonayotgan Zukko (public/images/zukko.webp uslubiga 100% mos)."
@@ -184,7 +184,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["SoftCapModal"],
       "matchesZukkoStyle": true,
       "descriptionUz": "10 daqiqalik Soft Cap dam olish ekrani uchun uyquchi Zukko (public/images/zukko.webp uslubiga 100% mos)."

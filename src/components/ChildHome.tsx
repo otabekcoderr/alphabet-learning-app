@@ -13,6 +13,8 @@ import {
   NICKNAME_PRESETS,
 } from '../logic/gamification';
 import type { ScreenTimeStatus } from '../logic/wordPoolEngine';
+import { ZUKKO_SLEEPY_ASSET } from '../logic/softCap';
+import { resolveRaceWorldId } from '../logic/trainRaceEngine';
 import {
   playFeedbackChime,
   playInstructionAudio,
@@ -29,6 +31,7 @@ import {
   Clock,
   CloseIcon,
   ExternalLink,
+  Lock,
   Play,
   RotateCcw,
   Smartphone,
@@ -51,6 +54,8 @@ interface ChildHomeProps {
   activeWorldId: number;
   screenTime: ScreenTimeStatus;
   onStartWorldRound: (worldId: 1 | 2 | 3 | 4 | 5) => void;
+  onStartTrainRace?: (worldId: 1 | 2 | 3 | 4) => void;
+  onRequestParentBonus?: () => void;
   onOpenAlphabetRecall: () => void;
 }
 
@@ -90,6 +95,8 @@ export function ChildHome({
   activeWorldId,
   screenTime,
   onStartWorldRound,
+  onStartTrainRace,
+  onRequestParentBonus,
   onOpenAlphabetRecall,
 }: ChildHomeProps) {
   const displayName = childName.trim() || 'Bolajon';
@@ -214,15 +221,29 @@ export function ChildHome({
           animate={{ opacity: 1, y: 0 }}
           className="sleep-hero-card"
         >
-          <AnimatedCharacter
-            mood="sleeping"
-            size={156}
-            avatarId="fox"
-            layout="stacked"
-            bubblePosition="top"
-            speechText={`Barakalla, ${displayName}! Bugungi ${screenTime.dailyLimitMinutes} daqiqalik mashqni a’lo bajarding! Endi ko‘zlarimiz dam olsin.`}
-            onReplaySpeech={handlePlayGreeting}
-          />
+          <div className="sleep-zukko-wrap">
+            <img
+              src={ZUKKO_SLEEPY_ASSET}
+              alt="Uxlayotgan Zukko"
+              className="sleep-zukko-img"
+              draggable={false}
+            />
+          </div>
+
+          <div className="zukko-speech-bubble home-greeting-bubble" style={{ margin: '0 auto' }}>
+            <span className="zukko-speech-text">
+              {`Barakalla, ${displayName}! Bugungi ${screenTime.dailyLimitMinutes} daqiqalik mashqni a’lo bajarding! Endi ko‘zlarimiz dam olsin.`}
+            </span>
+            <button
+              type="button"
+              className="btn-bubble-audio"
+              onClick={handlePlayGreeting}
+              aria-label="Gapni qayta eshitish"
+              title="Eshitish"
+            >
+              <Volume2 size={16} strokeWidth={2.5} />
+            </button>
+          </div>
 
           <div className="home-stats-row">
             <span className="home-stat-pill">
@@ -233,16 +254,31 @@ export function ChildHome({
             </span>
           </div>
 
-          <button
-            type="button"
-            className="btn-3d-cream btn-hear-child"
-            onClick={() => {
-              playFeedbackChime('pop');
-              onOpenAlphabetRecall();
-            }}
-          >
-            Harflarni takrorlash (29 harf + ’)
-          </button>
+          <div className="sleep-actions-row">
+            <button
+              type="button"
+              className="btn-3d-cream btn-hear-child"
+              onClick={() => {
+                playFeedbackChime('pop');
+                onOpenAlphabetRecall();
+              }}
+            >
+              Harflarni takrorlash (29 harf + ’)
+            </button>
+            {onRequestParentBonus && (
+              <button
+                type="button"
+                className="btn-3d-emerald btn-with-icon"
+                onClick={() => {
+                  playFeedbackChime('pop');
+                  onRequestParentBonus();
+                }}
+              >
+                <Lock size={16} />
+                <span>Ota-ona (+5 daqiqa)</span>
+              </button>
+            )}
+          </div>
         </motion.section>
       </div>
     );
@@ -383,6 +419,22 @@ export function ChildHome({
             <Play size={22} fill="currentColor" aria-hidden="true" />
             <span>O‘yinni boshlash!</span>
           </motion.button>
+
+          {onStartTrainRace && (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              className="btn-3d-gold home-race-btn home-desktop-cta btn-with-icon"
+              onClick={() => {
+                playFeedbackChime('pop');
+                onStartTrainRace(resolveRaceWorldId(activeWorld.worldId));
+              }}
+            >
+              <Sparkles size={18} aria-hidden="true" />
+              <span>Poyezd poygasi!</span>
+            </motion.button>
+          )}
         </div>
       </motion.aside>
 
@@ -479,18 +531,35 @@ export function ChildHome({
 
       {/* Mobile Sticky Bottom Thumb-Zone CTA */}
       <div className="mobile-sticky-thumb-zone">
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.97 }}
-          className="btn-3d-emerald btn-continue-big"
-          onClick={() => {
-            playFeedbackChime('pop');
-            onStartWorldRound(activeWorld.worldId);
-          }}
-        >
-          <Play size={22} fill="currentColor" aria-hidden="true" />
-          <span>O‘yinni boshlash!</span>
-        </motion.button>
+        <div className="mobile-thumb-race-row">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            className="btn-3d-emerald btn-continue-big"
+            onClick={() => {
+              playFeedbackChime('pop');
+              onStartWorldRound(activeWorld.worldId);
+            }}
+          >
+            <Play size={22} fill="currentColor" aria-hidden="true" />
+            <span>O‘yinni boshlash!</span>
+          </motion.button>
+          {onStartTrainRace && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              className="btn-3d-gold mobile-thumb-race-btn btn-with-icon"
+              onClick={() => {
+                playFeedbackChime('pop');
+                onStartTrainRace(resolveRaceWorldId(activeWorld.worldId));
+              }}
+              aria-label="Poyezd poygasi"
+            >
+              <Sparkles size={18} aria-hidden="true" />
+              <span>Poyga!</span>
+            </motion.button>
+          )}
+        </div>
       </div>
 
       {/* Coming Soon Forest Info Modal */}

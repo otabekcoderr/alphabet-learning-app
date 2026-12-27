@@ -32,6 +32,7 @@ import {
   isConfirmedAssistedWord,
 } from '../logic/pedagogy';
 import { changePin, type PinLockoutState } from '../logic/pin';
+import { resolveTodayBonusMinutes } from '../logic/softCap';
 import {
   clampDailyLimitMinutes,
   DAILY_LIMIT_OPTIONS,
@@ -1329,9 +1330,21 @@ export function ParentCorner({
                     <strong>Kunlik sog‘lom ekran vaqti: {state.dailyLimitMinutes} daqiqa</strong>
                   </label>
                   <p className="muted-text">
-                    Bola telefonga bog‘lanib qolmasligi uchun vaqt tugaganda qahramon uyquga ketadi.
-                    (Zukko Tulki · {state.profile.name || 'Bolajon'})
+                    10 daqiqada Zukko dam olishni yumshoq eslatadi; belgilangan vaqt tugaganda esa
+                    uyquga ketadi. (Zukko Tulki · {state.profile.name || 'Bolajon'})
                   </p>
+                  {(() => {
+                    const bonusToday = resolveTodayBonusMinutes({
+                      dailyPracticeDate: state.dailyPracticeDate,
+                      todayDateStr: getLocalDateString(),
+                      parentBonusMinutesToday: state.parentBonusMinutesToday,
+                    });
+                    return bonusToday > 0 ? (
+                      <p className="muted-text" style={{ marginTop: 4, fontWeight: 700, color: '#059669' }}>
+                        +{bonusToday} daqiqa bugungi ota-ona bonusi faol
+                      </p>
+                    ) : null;
+                  })()}
                 </div>
                 <select
                   id="daily-limit-select"

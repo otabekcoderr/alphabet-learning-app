@@ -1,0 +1,396 @@
+import type { WordPoolItem } from '../data/curriculum';
+import {
+  isMicTapDebounced,
+  LETTER_TRAIN_FAILURE_THRESHOLD,
+  LETTER_TRAIN_MAX_STT_ATTEMPTS,
+  LETTER_TRAIN_STT_DEBOUNCE_MS,
+  resolveZukkoTrainMood,
+  shouldActivateTrainTouchFallback,
+  shouldAutoPlayTrainInstruction,
+  shouldPauseAmbientMotion,
+  ZUKKO_TRAIN_ASSETS,
+} from './letterTrainLayout';
+import {
+  applyWordReadingAttempt,
+  computeAverageReadingSpeedSec,
+  type ReadingAttemptEvaluation,
+  type WordProgress,
+} from './pedagogy';
+import { selectAdaptiveSessionWords } from './wordPoolEngine';
+import {
+  DEFAULT_UZBEK_SCRIPT_MODE,
+  formatReadingText,
+  type UzbekScriptMode,
+} from '../utils/uzbekScript';
+
+export {
+  isMicTapDebounced,
+  LETTER_TRAIN_FAILURE_THRESHOLD,
+  LETTER_TRAIN_MAX_STT_ATTEMPTS,
+  LETTER_TRAIN_STT_DEBOUNCE_MS,
+  resolveZukkoTrainMood,
+  shouldActivateTrainTouchFallback,
+  shouldAutoPlayTrainInstruction,
+  shouldPauseAmbientMotion,
+  ZUKKO_TRAIN_ASSETS,
+};
+
+export const RACE_SPRINT_WORD_COUNT = 5;
+export const RACE_MAX_BOT_LEAD_STATIONS = 1.2;
+export const RACE_DEFAULT_CHILD_AVG_SEC = 4.5;
+
+/**
+ * Pixel-verified alignment constants for the 2-lane «Poyezd poygasi» track.
+ * Updated with measured coordinates from `public/images/games/race-*.webp`.
+ */
+export const RACE_SCENE_ALIGNMENT = {
+  trackBg: {
+    src: '/images/games/race-track-bg.webp',
+    width: 1280,
+    height: 540,
+    upperRailTopY: 297,
+    upperRailBottomPct: 45.0,
+    lowerRailTopY: 454,
+    lowerRailBottomPct: 15.93,
+  },
+  zukkoLoco: {
+    src: '/images/games/race-locomotive-zukko.webp',
+    width: 512,
+    height: 320,
+    bottomPadPx: 20,
+    heightPct: 30,
+    bottomPct: 43.13,
+  },
+  childLoco: {
+    src: '/images/games/train-locomotive.webp',
+    width: 512,
+    height: 320,
+    bottomPadPx: 20,
+    heightPct: 34,
+    bottomPct: 13.8,
+    flipHorizontal: true as const,
+  },
+  finishArch: {
+    src: '/images/games/race-finish-arch.webp',
+    width: 512,
+    height: 420,
+    bottomPadPx: 24,
+    heightPct: 66,
+    bottomPct: 12.2,
+    rightPct: 1.0,
+  },
+  trackRange: {
+    startLeftPct: 3,
+    finishLeftPct: 68,
+  },
+} as const;
+
+/** Strictly exclude all 26 World 5 sentences (`kind === 'sentence'`) from the race sprint. */
+export function canRenderInTrainRace(item: WordPoolItem): boolean {
+  return item.kind === 'word';
+}
+
+/** Clamp race world selection to Worlds 1–4 (`kind === 'word'` worlds). */
+export function resolveRaceWorldId(worldId: number): 1 | 2 | 3 | 4 {
+  if (worldId <= 1) return 1;
+  if (worldId === 2) return 2;
+  if (worldId === 3) return 3;
+  return 4;
+}
+
+export interface RaceWordDisplay {
+  isSingleSyllable: boolean;
+  /** Canonical legacy text — safe for STT, audio playback, and callbacks. */
+  rawText: string;
+  /** Formatted display text matching parent's chosen `scriptMode`. */
+  displayText: string;
+  /** Canonical legacy syllables (1 intact entry for 1-syllable words). */
+  rawSyllables: string[];
+  /** Formatted display syllables for scaffolding split rendering. */
+  displaySyllables: string[];
+  textColorHex: '#134E4A';
+}
+
+/**
+ * Prepare word display data while guaranteeing that all 13 single-syllable words
+ * (`NON`, `SUT`, `FIL`, `G‘OZ`, `TOSH`, etc.) stay intact and are never split into letters.
+ */
+export function buildRaceWordDisplay(
+  item: WordPoolItem,
+  scriptMode: UzbekScriptMode = DEFAULT_UZBEK_SCRIPT_MODE,
+): RaceWordDisplay {
+  const isSingleSyllable = item.syllables.length <= 1;
+  const rawSyllables = isSingleSyllable ? [item.text] : [...item.syllables];
+  return {
+    isSingleSyllable,
+    rawText: item.text,
+    displayText: formatReadingText(item.text, scriptMode),
+    rawSyllables,
+    displaySyllables: rawSyllables.map((syl) => formatReadingText(syl, scriptMode)),
+    textColorHex: '#134E4A',
+  };
+}
+
+/**
+ * Build a deterministic 5-word sprint queue containing strictly `kind === 'word'` items.
+ * Uses any valid `seedItems` first (e.g., from a finished Worlds 1–4 lesson) and backfills
+ * remaining slots via `selectAdaptiveSessionWords` (`2:2:1` spaced repetition ratio).
+ */
+export function buildRaceSprintWords(params: {
+  seedItems?: readonly WordPoolItem[];
+  worldId: number;
+  pool: readonly WordPoolItem[];
+  wordProgressMap: Record<string, WordProgress>;
+  todayStr: string;
+  letterHintCounts?: Record<string, number>;
+  recentSessionWordIds?: readonly string[];
+  count?: number;
+}): WordPoolItem[] {
+  const targetCount = Math.max(1, Math.floor(params.count ?? RACE_SPRINT_WORD_COUNT));
+  const raceWorldId = resolveRaceWorldId(params.worldId);
+  const wordsOnlyPool = params.pool.filter(canRenderInTrainRace);
+
+  const picked: WordPoolItem[] = [];
+  const pickedIds = new Set<string>();
+
+  for (const seed of params.seedItems ?? []) {
+    if (!canRenderInTrainRace(seed) || pickedIds.has(seed.id)) continue;
+    picked.push(seed);
+    pickedIds.add(seed.id);
+    if (picked.length >= targetCount) return picked;
+  }
+
+  const adaptive = selectAdaptiveSessionWords({
+    worldId: raceWorldId,
+    pool: wordsOnlyPool,
+    wordProgressMap: params.wordProgressMap,
+    todayStr: params.todayStr,
+    letterHintCounts: params.letterHintCounts,
+    sessionSize: targetCount,
+    recentSessionWordIds: params.recentSessionWordIds,
+  });
+
+  for (const entry of adaptive) {
+    if (!canRenderInTrainRace(entry.item) || pickedIds.has(entry.item.id)) continue;
+    picked.push(entry.item);
+    pickedIds.add(entry.item.id);
+    if (picked.length >= targetCount) return picked;
+  }
+
+  // Final deterministic backfill from current world or earlier worlds if needed
+  const fallbackPool = wordsOnlyPool.filter((w) => w.worldId <= raceWorldId && !pickedIds.has(w.id));
+  for (const word of fallbackPool) {
+    picked.push(word);
+    pickedIds.add(word.id);
+    if (picked.length >= targetCount) break;
+  }
+
+  return picked;
+}
+
+/**
+ * Compute Zukko Bot's gentle adaptive pace from the child's last 20 reading times
+ * (`0.85x–0.95x` speed — specifically `0.9x` of the child's average reading pace).
+ */
+export function computeAdaptiveZukkoPace(recentReadingTimesMs: readonly number[]): {
+  childAvgSec: number;
+  zukkoSecondsPerStation: number;
+} {
+  const rawAvg = computeAverageReadingSpeedSec([...recentReadingTimesMs]) ?? RACE_DEFAULT_CHILD_AVG_SEC;
+  const childAvgSec = Number(Math.min(8.5, Math.max(2.5, rawAvg)).toFixed(1));
+  const zukkoSecondsPerStation = Number(Math.min(9.5, Math.max(3.8, childAvgSec / 0.9)).toFixed(2));
+  return { childAvgSec, zukkoSecondsPerStation };
+}
+
+/** Zukko Bot waits patiently just before the finish arch until the child clears the final station. */
+export function computeZukkoWaitCap(totalStations: number): number {
+  const safeTotal = Math.max(1, totalStations);
+  return Number(Math.max(0.65, safeTotal - 0.35).toFixed(2));
+}
+
+/**
+ * Advance Zukko Bot deterministically:
+ * - Freezes completely during speech/checking or `prefersReducedMotion` (No Split-Attention).
+ * - Never pulls more than `1.2` stations ahead of the child.
+ * - Always waits before the finish arch (`4.65` of `5`) until the child completes the sprint.
+ */
+export function stepZukkoRaceBot(params: {
+  currentBotStation: number;
+  childCompletedStations: number;
+  totalStations: number;
+  deltaMs: number;
+  zukkoSecondsPerStation: number;
+  isRecording: boolean;
+  isChecking: boolean;
+  prefersReducedMotion: boolean;
+  raceFinished: boolean;
+}): number {
+  const safeTotal = Math.max(1, params.totalStations);
+  if (params.raceFinished) {
+    return safeTotal;
+  }
+  if (
+    params.isRecording ||
+    params.isChecking ||
+    params.prefersReducedMotion ||
+    params.deltaMs <= 0
+  ) {
+    return params.currentBotStation;
+  }
+
+  const waitCap = computeZukkoWaitCap(safeTotal);
+  const rubberBandCap = Math.min(waitCap, params.childCompletedStations + RACE_MAX_BOT_LEAD_STATIONS);
+  const step = params.deltaMs / 1000 / Math.max(1, params.zukkoSecondsPerStation);
+
+  return Number(
+    Math.min(rubberBandCap, Math.max(params.currentBotStation, params.currentBotStation + step)).toFixed(
+      4,
+    ),
+  );
+}
+
+/** Map station progress (`0..totalStations`) to horizontal left% (`3%..78%`) inside track viewport. */
+export function computeRaceTrackLeftPct(stationProgress: number, totalStations: number): number {
+  const safeTotal = Math.max(1, totalStations);
+  const ratio = Math.max(0, Math.min(1, stationProgress / safeTotal));
+  const { startLeftPct, finishLeftPct } = RACE_SCENE_ALIGNMENT.trackRange;
+  return Number((startLeftPct + ratio * (finishLeftPct - startLeftPct)).toFixed(2));
+}
+
+/**
+ * 2-miss Frustration Shield: after 2 consecutive mismatches/word collisions,
+ * swap the upcoming station (`currentStationIdx + 1`) to a familiar mastered or
+ * <= 2-syllable word so the child regains confidence without punitive pressure.
+ */
+export function applyRaceFrustrationShield(params: {
+  queue: readonly WordPoolItem[];
+  currentStationIdx: number;
+  consecutiveMisses: number;
+  wordProgressMap: Record<string, WordProgress>;
+  pool: readonly WordPoolItem[];
+  worldId: number;
+}): WordPoolItem[] {
+  const nextQueue = [...params.queue];
+  const nextIdx = params.currentStationIdx + 1;
+  if (params.consecutiveMisses < 2 || nextIdx >= nextQueue.length) {
+    return nextQueue;
+  }
+
+  const easeScore = (word: WordPoolItem): number => {
+    const isMastered = params.wordProgressMap[word.id]?.status === 'mastered' ? 2 : 0;
+    const isShort = word.syllables.length <= 2 ? 1 : 0;
+    return isMastered + isShort;
+  };
+
+  const upcoming = nextQueue[nextIdx]!;
+  const upcomingScore = easeScore(upcoming);
+  if (upcomingScore >= 2) {
+    return nextQueue;
+  }
+
+  // Prefer swapping an easier word from later in the current queue
+  let bestSwapIdx = -1;
+  let bestSwapScore = upcomingScore;
+  for (let i = nextIdx + 1; i < nextQueue.length; i++) {
+    const candidate = nextQueue[i]!;
+    const score = easeScore(candidate);
+    if (score > bestSwapScore && score >= 1) {
+      bestSwapScore = score;
+      bestSwapIdx = i;
+    }
+  }
+
+  if (bestSwapIdx !== -1) {
+    const temp = nextQueue[nextIdx]!;
+    nextQueue[nextIdx] = nextQueue[bestSwapIdx]!;
+    nextQueue[bestSwapIdx] = temp;
+    return nextQueue;
+  }
+
+  // Otherwise pick a mastered or <= 2-syllable word from the same/earlier worlds
+  const raceWorldId = resolveRaceWorldId(params.worldId);
+  const existingIds = new Set(nextQueue.map((w) => w.id));
+  const poolCandidates = params.pool.filter(
+    (w) => canRenderInTrainRace(w) && w.worldId <= raceWorldId && !existingIds.has(w.id),
+  );
+
+  let bestReplacement: WordPoolItem | null = null;
+  let bestReplacementScore = upcomingScore;
+  for (const candidate of poolCandidates) {
+    const score = easeScore(candidate);
+    if (score > bestReplacementScore && score >= 1) {
+      bestReplacementScore = score;
+      bestReplacement = candidate;
+    }
+  }
+
+  if (bestReplacement) {
+    nextQueue[nextIdx] = bestReplacement;
+  }
+
+  return nextQueue;
+}
+
+export interface RaceCompletionReportLike {
+  item: WordPoolItem;
+  evaluation: ReadingAttemptEvaluation;
+  reactionMs: number;
+  articulationMs: number;
+}
+
+/**
+ * Spaced Repetition protection for repeatable TrainRace sprints:
+ * a word's `reviewIntervalDays` and `nextReviewDate` advance AT MOST ONCE per calendar day.
+ * Re-racing a word today or racing a non-due mastered word updates only attempt count & timings
+ * (plus stars in App state) without inflating the `2.5x` review interval.
+ */
+export function guardRaceWordCompletion(params: {
+  report: RaceCompletionReportLike;
+  existingProgress: WordProgress | undefined;
+  todayStr: string;
+  racedWordIdsToday: readonly string[];
+}): {
+  shouldAdvanceSpacedRepetition: boolean;
+  nextWordProgress: WordProgress;
+  nextRacedWordIdsToday: string[];
+} {
+  const wordId = params.report.item.id;
+  const alreadyRacedToday = params.racedWordIdsToday.includes(wordId);
+  const nextRacedWordIdsToday = alreadyRacedToday
+    ? [...params.racedWordIdsToday]
+    : [...params.racedWordIdsToday, wordId];
+
+  const isNotDueMastered = Boolean(
+    params.existingProgress &&
+      params.existingProgress.status === 'mastered' &&
+      params.existingProgress.nextReviewDate > params.todayStr,
+  );
+
+  if ((alreadyRacedToday || isNotDueMastered) && params.existingProgress) {
+    return {
+      shouldAdvanceSpacedRepetition: false,
+      nextWordProgress: {
+        ...params.existingProgress,
+        attemptCount: params.existingProgress.attemptCount + 1,
+        lastReactionMs: params.report.reactionMs,
+        lastArticulationMs: params.report.articulationMs,
+      },
+      nextRacedWordIdsToday,
+    };
+  }
+
+  return {
+    shouldAdvanceSpacedRepetition: true,
+    nextWordProgress: applyWordReadingAttempt(
+      params.existingProgress,
+      wordId,
+      params.report.evaluation,
+      {
+        todayStr: params.todayStr,
+        reactionMs: params.report.reactionMs,
+        articulationMs: params.report.articulationMs,
+      },
+    ),
+    nextRacedWordIdsToday,
+  };
+}
