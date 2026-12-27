@@ -8248,25 +8248,51 @@ h4,
   z-index: 1;
 }
 
-.train-race-sun {
+.train-race-sun-cloud {
   position: absolute;
-  top: 8%;
-  right: 8%;
-  width: clamp(32px, 6.2vw, 54px);
-  height: clamp(32px, 6.2vw, 54px);
-  border-radius: 999px;
-  background: #FDE68A;
-  box-shadow: 0 0 0 10px rgba(254, 243, 199, 0.65);
+  width: auto;
   z-index: 2;
   pointer-events: none;
+  user-select: none;
 }
 
-.train-race-finish-arch {
+.train-race-finish-back {
   position: absolute;
   width: auto;
   pointer-events: none;
   z-index: 2;
   user-select: none;
+}
+
+.train-race-finish-front-wrap {
+  position: absolute;
+  aspect-ratio: 512 / 420;
+  pointer-events: none;
+  z-index: 5;
+  user-select: none;
+}
+
+.train-race-finish-front-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+.train-race-marra-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(7.5px, 1.35vw, 13px);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: #134E4A;
+  pointer-events: none;
 }
 
 .train-race-loco {

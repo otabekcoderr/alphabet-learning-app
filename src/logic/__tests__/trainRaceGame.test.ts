@@ -477,7 +477,11 @@ describe('TrainRaceGame — source-level invariants', () => {
     expect(src).toContain('playGameShellVoiceSlot');
     expect(src).toContain('Boshladik!');
     expect(src).toContain('train-race-bg-strip');
-    expect(src).toContain('train-race-sun');
+    expect(src).toContain('train-race-sun-cloud');
+    expect(src).not.toContain('"train-race-sun"');
+    expect(src).toContain('finishArchBack');
+    expect(src).toContain('finishArchFront');
+    expect(src).toContain('MARRA');
     expect(src).toContain('shouldShowFinishMarker');
     expect(src).toContain('withRaceAssetVersion');
     expect(src).toContain('[0.22, 1, 0.36, 1]');
@@ -508,7 +512,11 @@ describe('TrainRaceGame — source-level invariants', () => {
     expect(viewportRule).toContain('overflow: hidden');
     expect(viewportRule).toContain('1280 / 540');
     expect(css).toContain('@keyframes trainRaceParallax');
-    expect(css).toContain('.train-race-sun');
+    expect(css).toContain('.train-race-sun-cloud');
+    expect(css).toContain('.train-race-finish-back');
+    expect(css).toContain('.train-race-finish-front-wrap');
+    expect(css).toContain('.train-race-marra-label');
+    expect(css).not.toMatch(/\.train-race-sun\s*\{/);
     expect(css).toMatch(/\.train-race-bg-strip\.is-paused\s*\{[^}]*animation-play-state:\s*paused/s);
     expect(childLocoRules.some((r) => r.includes('scaleX(-1)'))).toBe(true);
     expect(css).toMatch(/\.train-race-prompt\s*\{[^}]*#134E4A/s);

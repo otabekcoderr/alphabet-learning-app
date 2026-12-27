@@ -975,19 +975,32 @@ export function TrainRaceGame({
             />
           </div>
 
-          {/* Stationary sky sun (decoupled from parallax strip, zero inline SVG) */}
-          <div className="train-race-sun" aria-hidden="true" />
+          {/* Stationary sun tucked behind fluffy cloud (decoupled from parallax, zero inline SVG) */}
+          <img
+            src={withRaceAssetVersion(RACE_SCENE_ALIGNMENT.sunCloud.src)}
+            alt=""
+            aria-hidden="true"
+            className="train-race-sun-cloud"
+            style={{
+              top: `${RACE_SCENE_ALIGNMENT.sunCloud.topPct}%`,
+              right: `${RACE_SCENE_ALIGNMENT.sunCloud.rightPct}%`,
+              height: `${RACE_SCENE_ALIGNMENT.sunCloud.heightPct}%`,
+            }}
+            draggable={false}
+          />
 
+          {/* 2-layer Finish Gate — BACK pillar & ground checkered strip BEHIND both locomotives */}
           {showFinishMarker && (
             <motion.img
-              src={withRaceAssetVersion(RACE_SCENE_ALIGNMENT.finishArch.src)}
-              alt="Marra belgisi"
-              className="train-race-finish-arch"
+              src={withRaceAssetVersion(RACE_SCENE_ALIGNMENT.finishArchBack.src)}
+              alt=""
+              aria-hidden="true"
+              className="train-race-finish-back"
               style={{
-                bottom: `${RACE_SCENE_ALIGNMENT.finishArch.bottomPct}%`,
-                height: `${RACE_SCENE_ALIGNMENT.finishArch.heightPct}%`,
+                bottom: `${RACE_SCENE_ALIGNMENT.finishArchBack.bottomPct}%`,
+                height: `${RACE_SCENE_ALIGNMENT.finishArchBack.heightPct}%`,
               }}
-              initial={{ right: '-24%', opacity: 0 }}
+              initial={{ right: '-36%', opacity: 0 }}
               animate={{ right: `${finishArchRightPct}%`, opacity: 1 }}
               transition={
                 prefersReducedMotion
@@ -1055,6 +1068,42 @@ export function TrainRaceGame({
               draggable={false}
             />
           </motion.div>
+
+          {/* 2-layer Finish Gate — FRONT pillar, high arch & crisp MARRA banner IN FRONT of locomotives */}
+          {showFinishMarker && (
+            <motion.div
+              className="train-race-finish-front-wrap"
+              style={{
+                bottom: `${RACE_SCENE_ALIGNMENT.finishArchFront.bottomPct}%`,
+                height: `${RACE_SCENE_ALIGNMENT.finishArchFront.heightPct}%`,
+              }}
+              initial={{ right: '-36%', opacity: 0 }}
+              animate={{ right: `${finishArchRightPct}%`, opacity: 1 }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0 }
+                  : { duration: 1.0, ease: [0.22, 1, 0.36, 1] }
+              }
+            >
+              <img
+                src={withRaceAssetVersion(RACE_SCENE_ALIGNMENT.finishArchFront.src)}
+                alt="Marra darvozasi"
+                className="train-race-finish-front-img"
+                draggable={false}
+              />
+              <span
+                className="train-race-marra-label"
+                style={{
+                  top: `${RACE_SCENE_ALIGNMENT.finishArchFront.marraBannerPct.top}%`,
+                  left: `${RACE_SCENE_ALIGNMENT.finishArchFront.marraBannerPct.left}%`,
+                  width: `${RACE_SCENE_ALIGNMENT.finishArchFront.marraBannerPct.width}%`,
+                  height: `${RACE_SCENE_ALIGNMENT.finishArchFront.marraBannerPct.height}%`,
+                }}
+              >
+                MARRA
+              </span>
+            </motion.div>
+          )}
         </div>
 
         {/* Station Marker Strip (1..5) */}

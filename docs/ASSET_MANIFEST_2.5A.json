@@ -5,7 +5,7 @@
   "format": "webp",
   "styleReference": "public/images/zukko.webp",
   "characterConsistencyRule": "Barcha zukko-*.webp assetlar mavjud public/images/zukko.webp (440x512, VP8X) qahramonining uslubi, rang palitrasi, chiziq qalinligi va tana/bosh proporsiyasiga 100% mos bo‘lishi shart.",
-  "totalAssets": 14,
+  "totalAssets": 16,
   "assets": [
     {
       "id": "train-locomotive",
@@ -99,9 +99,9 @@
       "descriptionUz": "Poyezd poygasida Zukko Bot boshqaradigan do‘stona lokomotiv."
     },
     {
-      "id": "race-finish-arch",
-      "file": "race-finish-arch.webp",
-      "targetPath": "public/images/games/race-finish-arch.webp",
+      "id": "race-finish-arch-back",
+      "file": "race-finish-arch-back.webp",
+      "targetPath": "public/images/games/race-finish-arch-back.webp",
       "width": 512,
       "height": 420,
       "alpha": true,
@@ -109,7 +109,33 @@
       "status": "ready",
       "usedIn": ["TrainRaceGame"],
       "matchesZukkoStyle": false,
-      "descriptionUz": "Poyezd poygasi uchun bayramona marra arkasi."
+      "descriptionUz": "Marra darvozasi orqa qatlami (yuqori rels ortidagi ustun va ikkala relsdan o‘tuvchi shaxmat marra chizig‘i)."
+    },
+    {
+      "id": "race-finish-arch-front",
+      "file": "race-finish-arch-front.webp",
+      "targetPath": "public/images/games/race-finish-arch-front.webp",
+      "width": 512,
+      "height": 420,
+      "alpha": true,
+      "maxBytes": 66560,
+      "status": "ready",
+      "usedIn": ["TrainRaceGame"],
+      "matchesZukkoStyle": false,
+      "descriptionUz": "Marra darvozasi old qatlami (pastki rels oldidagi ustun, tepada oltin yulduzli arka va MARRA lentasi)."
+    },
+    {
+      "id": "race-sun-cloud",
+      "file": "race-sun-cloud.webp",
+      "targetPath": "public/images/games/race-sun-cloud.webp",
+      "width": 256,
+      "height": 180,
+      "alpha": true,
+      "maxBytes": 25600,
+      "status": "ready",
+      "usedIn": ["TrainRaceGame"],
+      "matchesZukkoStyle": false,
+      "descriptionUz": "Parallax’dan ajratilgan qo‘zg‘almas quyosh va yumshoq oq bulut qatlami."
     },
     {
       "id": "race-track-bg",

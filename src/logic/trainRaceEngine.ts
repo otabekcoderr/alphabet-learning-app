@@ -41,7 +41,7 @@ export const RACE_DEFAULT_CHILD_AVG_SEC = 4.5;
 export const RACE_CHILD_CRUISE_SPEED_PER_SEC = 0.045;
 export const RACE_CHILD_CRUISE_LEAD_CAP = 0.45;
 export const RACE_BOT_WAIT_RATIO = 0.89;
-export const RACE_ASSET_VERSION = '25a4';
+export const RACE_ASSET_VERSION = '25a5';
 
 /** Append cache-busting version query string so browsers drop stale 24h `/images/*` cache. */
 export function withRaceAssetVersion(url: string): string {
@@ -80,14 +80,37 @@ export const RACE_SCENE_ALIGNMENT = {
     bottomPct: 13.8,
     flipHorizontal: true as const,
   },
-  finishArch: {
-    src: '/images/games/race-finish-arch.webp',
+  sunCloud: {
+    src: '/images/games/race-sun-cloud.webp',
+    width: 256,
+    height: 180,
+    topPct: 2,
+    rightPct: 20,
+    heightPct: 26,
+  },
+  finishArchBack: {
+    src: '/images/games/race-finish-arch-back.webp',
     width: 512,
     height: 420,
-    bottomPadPx: 24,
-    heightPct: 54,
-    bottomPct: 14.5,
+    bottomPadPx: 16,
+    heightPct: 88,
+    bottomPct: 2.5,
     rightPct: 2.0,
+  },
+  finishArchFront: {
+    src: '/images/games/race-finish-arch-front.webp',
+    width: 512,
+    height: 420,
+    bottomPadPx: 16,
+    heightPct: 88,
+    bottomPct: 2.5,
+    rightPct: 2.0,
+    marraBannerPct: {
+      top: 9.8,
+      left: 55.5,
+      width: 21.8,
+      height: 8.5,
+    },
   },
   trackRange: {
     startLeftPct: 3,

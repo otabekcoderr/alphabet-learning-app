@@ -164,7 +164,7 @@ describe('Complete Visual Asset Coverage (138 words, distractors, 8 avatars, Aâ€
     expect(fs.existsSync(new URL('images/zukko.png', PUBLIC_DIR_URL))).toBe(false);
   });
 
-  it('ships all 14/14 ASSET_MANIFEST_2.5A.json WebP files under public/images/games/ within byte budgets', async () => {
+  it('ships all 16/16 ASSET_MANIFEST_2.5A.json WebP files under public/images/games/ within byte budgets', async () => {
     const fs = await getNodeFs();
     const manifestUrl = new URL('../../../docs/ASSET_MANIFEST_2.5A.json', import.meta.url);
     const manifest = JSON.parse(fs.readFileSync(manifestUrl, 'utf8')) as {
@@ -172,8 +172,8 @@ describe('Complete Visual Asset Coverage (138 words, distractors, 8 avatars, Aâ€
       assets: Array<{ id: string; file: string; targetPath: string; maxBytes: number; status: string }>;
     };
 
-    expect(manifest.totalAssets).toBe(14);
-    expect(manifest.assets).toHaveLength(14);
+    expect(manifest.totalAssets).toBe(16);
+    expect(manifest.assets).toHaveLength(16);
 
     for (const asset of manifest.assets) {
       expect(asset.status, `${asset.id} status should be ready`).toBe('ready');
