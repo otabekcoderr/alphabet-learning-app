@@ -238,6 +238,44 @@ export function computeSessionProgress(params: {
   };
 }
 
+export const STAGE1_AUDIO_FINISH_BUFFER_MS = 300;
+export const STAGE1_AUDIO_MAX_WAIT_MS = 3500;
+
+/**
+ * Wait for a Stage 1 completion audio clip (e.g. `playWordItemAudio`) to finish playing
+ * before advancing to the next step, capped by `maxWaitMs` so the UI can never deadlock.
+ */
+export async function waitForWordAudioThenDelay(
+  playAudio: () => Promise<void>,
+  opts?: { maxWaitMs?: number; postAudioDelayMs?: number },
+): Promise<void> {
+  const maxWaitMs = opts?.maxWaitMs ?? STAGE1_AUDIO_MAX_WAIT_MS;
+  const postAudioDelayMs = opts?.postAudioDelayMs ?? STAGE1_AUDIO_FINISH_BUFFER_MS;
+
+  let raceTimer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<void>((resolve) => {
+    raceTimer = setTimeout(() => {
+      raceTimer = null;
+      resolve();
+    }, maxWaitMs);
+  });
+
+  try {
+    await Promise.race([Promise.resolve().then(playAudio).catch(() => undefined), timeoutPromise]);
+  } finally {
+    if (raceTimer !== null) {
+      clearTimeout(raceTimer);
+      raceTimer = null;
+    }
+  }
+
+  if (postAudioDelayMs > 0) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, postAudioDelayMs);
+    });
+  }
+}
+
 export const STT_FALLBACK_FAILURE_THRESHOLD = 2;
 
 export function computeNextSttFailureCount(currentFailures: number, err: unknown): number {
@@ -375,6 +413,7 @@ export function LessonPlayer({
   const bubbleMicRef = useRef<MicSession | null>(null);
   const hunterMicRef = useRef<MicSession | null>(null);
   const stage1TimerRef = useRef<number | null>(null);
+  const stage1AdvancingRef = useRef<boolean>(false);
   const bubblePauseTimerRef = useRef<number | null>(null);
   const praiseTimerRef = useRef<number | null>(null);
   const examRevealTimerRef = useRef<number | null>(null);
@@ -566,6 +605,7 @@ export function LessonPlayer({
       window.clearTimeout(stage1TimerRef.current);
       stage1TimerRef.current = null;
     }
+    stage1AdvancingRef.current = false;
     if (bubblePauseTimerRef.current !== null) {
       window.clearTimeout(bubblePauseTimerRef.current);
       bubblePauseTimerRef.current = null;
@@ -771,6 +811,7 @@ export function LessonPlayer({
       window.clearTimeout(stage1TimerRef.current);
       stage1TimerRef.current = null;
     }
+    stage1AdvancingRef.current = false;
     if (bubblePauseTimerRef.current !== null) {
       window.clearTimeout(bubblePauseTimerRef.current);
       bubblePauseTimerRef.current = null;
@@ -847,6 +888,19 @@ export function LessonPlayer({
     }, delayMs);
   };
 
+  const advanceAfterWordAudio = async (item: WordPoolItem) => {
+    if (stage1AdvancingRef.current) return;
+    stage1AdvancingRef.current = true;
+    const myGen = bubbleGenRef.current;
+    await waitForWordAudioThenDelay(() => playWordItemAudio(item), {
+      maxWaitMs: STAGE1_AUDIO_MAX_WAIT_MS,
+      postAudioDelayMs: STAGE1_AUDIO_FINISH_BUFFER_MS,
+    });
+    if (!isMountedRef.current || bubbleGenRef.current !== myGen) return;
+    stage1AdvancingRef.current = false;
+    advanceAfterStage1();
+  };
+
   const verifyWordHunterSpeech = async (result: MicRecordingResult) => {
     if (!currentItem) return;
     const myGen = bubbleGenRef.current;
@@ -878,8 +932,7 @@ export function LessonPlayer({
         trackEvent('voice_attempt', { result: 'ok' });
         playFeedbackChime('chime');
         setHunterFeedback(null);
-        void playWordItemAudio(currentItem);
-        scheduleStage1Advance(650);
+        void advanceAfterWordAudio(currentItem);
         return;
       }
 
@@ -941,8 +994,7 @@ export function LessonPlayer({
     setHunterFeedback(null);
     if (!navigator.mediaDevices?.getUserMedia) {
       setMicPermissionBlocked(true);
-      void playWordItemAudio(currentItem);
-      scheduleStage1Advance(850);
+      void advanceAfterWordAudio(currentItem);
       return;
     }
 
@@ -987,8 +1039,7 @@ export function LessonPlayer({
       if (bubbleGenRef.current === myGen) {
         trackEvent('voice_attempt', { result: 'fail', reason: 'mic_blocked' });
         setMicPermissionBlocked(true);
-        void playWordItemAudio(currentItem);
-        scheduleStage1Advance(850);
+        void advanceAfterWordAudio(currentItem);
       }
     }
   };
@@ -1016,8 +1067,7 @@ export function LessonPlayer({
     setHunterMatched(true);
 
     if (!canWordHunterSpeak) {
-      void playWordItemAudio(currentItem);
-      scheduleStage1Advance(850);
+      void advanceAfterWordAudio(currentItem);
       return;
     }
 
@@ -1211,8 +1261,7 @@ export function LessonPlayer({
         setBubbleGate(nextGate);
         setBubbleFeedback(null);
         if (nextGate.phase === 'completed') {
-          void playWordItemAudio(currentItem);
-          scheduleStage1Advance(550);
+          void advanceAfterWordAudio(currentItem);
         } else if (nextGate.phase === 'awaiting_word_speech') {
           void playInstructionAudio('instr_stage1_bubble_read_word');
         }
@@ -1404,7 +1453,7 @@ export function LessonPlayer({
       setBubbleGate((prev) => {
         const next = applyBubbleSpeechResult(prev, true);
         if (next.phase === 'completed') {
-          scheduleStage1Advance(450);
+          scheduleStage1Advance(STAGE1_AUDIO_FINISH_BUFFER_MS);
         } else if (next.phase === 'awaiting_word_speech') {
           void playInstructionAudio('instr_stage1_bubble_read_word');
         }
@@ -2536,8 +2585,7 @@ export function LessonPlayer({
                           type="button"
                           className={`${!canWordHunterSpeak || hunterServerFailed ? 'btn-3d-emerald' : 'btn-3d-cream'} btn-compact btn-with-icon`}
                           onClick={() => {
-                            void playWordItemAudio(currentItem);
-                            scheduleStage1Advance(650);
+                            void advanceAfterWordAudio(currentItem);
                           }}
                         >
                           <ArrowRight size={16} />
@@ -2635,8 +2683,7 @@ export function LessonPlayer({
                                 playFeedbackChime('pop');
                                 if (nextPlaced.length >= currentItem.parts.length) {
                                   playFeedbackChime('chime');
-                                  void playWordItemAudio(currentItem);
-                                  scheduleStage1Advance(600);
+                                  void advanceAfterWordAudio(currentItem);
                                 }
                               } else {
                                 setWrongSentenceKey(tile.key);
@@ -2658,7 +2705,7 @@ export function LessonPlayer({
                   </div>
                 </LayoutGroup>
               ) : (
-                <div className="lesson-card-white lesson-centered-card">
+                <div className="lesson-card-white lesson-centered-card bubbles-stage-card">
                   <AnimatedCharacter
                     mood={charMoodForScreen}
                     size={94}
@@ -2887,14 +2934,14 @@ export function LessonPlayer({
                                 animate={isWrong ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }}
                                 className={`emoji-choice-btn ${isWrong ? 'choice-wrong' : ''}`}
                                 onClick={() => {
+                                  if (stage1AdvancingRef.current) return;
                                   const isCorrect = emoji === currentItem.emoji;
                                   const next = confirmOfflineBubblePicture(bubbleGate, isCorrect);
                                   setBubbleGate(next);
                                   if (isCorrect) {
                                     setWrongBubblePicEmoji(null);
                                     playFeedbackChime('chime');
-                                    void playWordItemAudio(currentItem);
-                                    scheduleStage1Advance(650);
+                                    void advanceAfterWordAudio(currentItem);
                                   } else {
                                     setWrongBubblePicEmoji(emoji);
                                     setWrongShakeTick((t) => t + 1);
