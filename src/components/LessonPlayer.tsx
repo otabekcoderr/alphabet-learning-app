@@ -87,7 +87,10 @@ import {
   type UzbekScriptMode,
 } from '../utils/uzbekScript';
 import { trackEvent } from '../services/analytics';
-import { canRenderInLetterTrain } from '../logic/letterTrainLayout';
+import {
+  canRenderInLetterTrain,
+  shouldAutoPlayTrainInstruction,
+} from '../logic/letterTrainLayout';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { AlhamdulillahHabitBlock } from './BismillahAlhamdulillah';
 import { GameShellHud } from './games/GameShellHud';
@@ -433,6 +436,7 @@ export function LessonPlayer({
   const prevBubbleCorrectIdxRef = useRef<number | null>(null);
   const prevSpotlightCorrectIdxRef = useRef<number | null>(null);
   const prevOfflineCorrectIdxRef = useRef<number | null>(null);
+  const trainIntroPlayedRef = useRef<boolean>(false);
 
   const avatar = getAvatarOption('fox');
 
@@ -588,6 +592,7 @@ export function LessonPlayer({
     lessonStartedTrackedRef.current = false;
     lessonStartMsRef.current = Date.now();
     roundStarsRef.current = 0;
+    trainIntroPlayedRef.current = false;
     setCompletedResults({});
     setRoundStars(0);
     setRoundPraiseDone(false);
@@ -739,6 +744,18 @@ export function LessonPlayer({
 
   const isLetterTrainExam =
     wordPhase === 'exam' && Boolean(currentItem && canRenderInLetterTrain(currentItem));
+
+  const trainWordIndex = useMemo(() => {
+    if (!isLetterTrainExam) return 0;
+    let count = 0;
+    for (let i = 0; i < stepIdx && i < sessionQueue.length; i++) {
+      const step = sessionQueue[i];
+      if (step?.phase === 'exam' && canRenderInLetterTrain(step.entry.item)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [isLetterTrainExam, sessionQueue, stepIdx]);
 
   // Auto-play static instruction clip on stage/mode transitions (Stage 3 never reads target word)
   useEffect(() => {
@@ -3128,6 +3145,11 @@ export function LessonPlayer({
                 <LetterTrainGame
                   item={currentItem}
                   wordProgress={currentProgress}
+                  wordIndex={trainWordIndex}
+                  autoPlayIntro={shouldAutoPlayTrainInstruction(
+                    trainWordIndex,
+                    trainIntroPlayedRef.current,
+                  )}
                   expressExamOnly={currentSession.expressExamOnly}
                   aiOnline={aiOnline}
                   scriptMode={scriptMode}
@@ -3148,6 +3170,7 @@ export function LessonPlayer({
                   onLetterHintTap={onLetterHintTap}
                   onWordCompleted={recordWordCompletion}
                   onStationCleared={(report) => {
+                    trainIntroPlayedRef.current = true;
                     recordWordCompletion(report);
                     setShowingWordDone(true);
                     void playPraiseAudio();

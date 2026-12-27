@@ -12,8 +12,10 @@ import {
   isMicTapDebounced,
   LETTER_TRAIN_FAILURE_THRESHOLD,
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
+  resolveLocomotiveTheme,
   resolveZukkoTrainMood,
   shouldActivateTrainTouchFallback,
+  shouldAutoPlayTrainInstruction,
   shouldPauseAmbientMotion,
   TRAIN_SCENE_ALIGNMENT,
   ZUKKO_TRAIN_ASSETS,
@@ -77,6 +79,10 @@ export interface LetterTrainHudProps {
 export interface LetterTrainGameProps {
   item: WordPoolItem;
   wordProgress?: WordProgress;
+  /** 0-based index of the word within the lesson's train exam stage (drives color variety & intro audio). */
+  wordIndex?: number;
+  /** Auto-play Zukko's voice instruction on mount/entry (true only on the 1st exam word of a lesson). */
+  autoPlayIntro?: boolean;
   expressExamOnly?: boolean;
   aiOnline: boolean;
   scriptMode: UzbekScriptMode;
@@ -113,6 +119,8 @@ function computeNextFailureCount(currentFailures: number, err: unknown): number 
 export function LetterTrainGame({
   item,
   wordProgress,
+  wordIndex = 0,
+  autoPlayIntro = true,
   expressExamOnly = false,
   aiOnline,
   scriptMode,
@@ -168,13 +176,18 @@ export function LetterTrainGame({
   const consecutiveSttFailuresRef = useRef<number>(0);
   const sttAttemptsRef = useRef<number>(0);
   const wordCompletedReportedRef = useRef<boolean>(false);
+  const hasAutoPlayedIntroRef = useRef<boolean>(false);
 
   const onOfflineFallbackTriggeredRef = useRef(onOfflineFallbackTriggered);
   onOfflineFallbackTriggeredRef.current = onOfflineFallbackTriggered;
   const onOfflineCorrectIdxChangeRef = useRef(onOfflineCorrectIdxChange);
   onOfflineCorrectIdxChangeRef.current = onOfflineCorrectIdxChange;
 
-  const wagons = useMemo(() => buildTrainWagons(item, scriptMode), [item, scriptMode]);
+  const wagons = useMemo(
+    () => buildTrainWagons(item, scriptMode, wordIndex),
+    [item, scriptMode, wordIndex],
+  );
+  const locomotiveTheme = useMemo(() => resolveLocomotiveTheme(wordIndex), [wordIndex]);
   const isSingleSyllable = item.syllables.length <= 1;
 
   const isTouchFallbackActive =
@@ -251,10 +264,13 @@ export function LetterTrainGame({
     setOfflineWrongEmojis([]);
     setFeedback(null);
 
-    const instrKey = isTouchFallbackActive
-      ? 'instr_stage3_exam_offline_word'
-      : 'instr_stage3_exam_voice_word';
-    void playInstructionAudio(instrKey);
+    if (autoPlayIntro && shouldAutoPlayTrainInstruction(wordIndex, hasAutoPlayedIntroRef.current)) {
+      hasAutoPlayedIntroRef.current = true;
+      const instrKey = isTouchFallbackActive
+        ? 'instr_stage3_exam_offline_word'
+        : 'instr_stage3_exam_voice_word';
+      void playInstructionAudio(instrKey);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, canRender]);
 
@@ -289,6 +305,7 @@ export function LetterTrainGame({
         micRef.current.cancel();
         micRef.current = null;
       }
+      hasAutoPlayedIntroRef.current = false;
       stopActiveAudio();
     };
   }, []);
@@ -751,7 +768,7 @@ export function LetterTrainGame({
   const trainAnimateX = prefersReducedMotion
     ? `${sceneMetrics.activePanOffsetPct}%`
     : stationCleared
-      ? '-115%'
+      ? '-125%'
       : `${sceneMetrics.activePanOffsetPct}%`;
 
   return (
@@ -791,82 +808,106 @@ export function LetterTrainGame({
           draggable={false}
         />
 
-        <motion.div
-          className="letter-train-consist"
-          style={{
-            bottom: `${TRAIN_SCENE_ALIGNMENT.locomotive.bottomPct}%`,
-            height: `${TRAIN_SCENE_ALIGNMENT.locomotive.heightPct}%`,
-          }}
-          initial={prefersReducedMotion ? { x: `${sceneMetrics.activePanOffsetPct}%` } : { x: '95%' }}
-          animate={{
-            x: trainAnimateX,
-            y: ambientPaused ? 0 : [0, -1.5, 0],
-          }}
-          transition={{
-            x: stationCleared
-              ? { duration: 0.9, ease: [0.32, 0, 0.67, 0] }
-              : { type: 'spring', stiffness: 120, damping: 18 },
-            y: ambientPaused
-              ? { duration: 0 }
-              : { duration: 1.6, repeat: Infinity, ease: 'easeInOut' },
-          }}
-        >
-          {/* Left-facing locomotive */}
-          <div className="letter-train-loco-wrap">
-            <img
-              src={TRAIN_SCENE_ALIGNMENT.locomotive.src}
-              alt="Lokomotiv"
-              className="letter-train-loco-img"
-              draggable={false}
-            />
-          </div>
-
-          {/* Wagons carrying syllable / intact single-syllable word */}
-          {wagons.map((wagon, idx) => {
-            const isActive = idx === activeWagonIndex;
-            return (
-              <motion.button
-                key={`${item.id}-wagon-${idx}`}
-                type="button"
-                className={`letter-train-wagon-btn ${
-                  showVisualSplit ? 'letter-train-wagon-split' : ''
-                } ${isActive && sceneMetrics.needsCameraPan ? 'letter-train-wagon-active' : ''}`}
-                onClick={() => handleWagonTap(idx, wagon.rawText)}
-                aria-label={`${idx + 1}-vagon: ${wagon.displayText}`}
-                animate={
-                  showVisualSplit && !ambientPaused
-                    ? { scale: isActive ? 1.04 : 1.01 }
-                    : { scale: 1 }
-                }
-                transition={{ duration: 0.2 }}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${item.id}-${wordIndex}`}
+            className="letter-train-consist"
+            style={{
+              bottom: `${TRAIN_SCENE_ALIGNMENT.locomotive.bottomPct}%`,
+              height: `${TRAIN_SCENE_ALIGNMENT.locomotive.heightPct}%`,
+            }}
+            initial={
+              prefersReducedMotion
+                ? { x: `${sceneMetrics.activePanOffsetPct}%`, opacity: 1 }
+                : { x: '115%', opacity: 0.96 }
+            }
+            animate={{
+              x: trainAnimateX,
+              y: ambientPaused ? 0 : [0, -1.5, 0],
+              opacity: 1,
+            }}
+            exit={
+              prefersReducedMotion
+                ? { opacity: 0 }
+                : {
+                    x: '-125%',
+                    opacity: 0.96,
+                    transition: { duration: 0.75, ease: [0.4, 0, 1, 1] },
+                  }
+            }
+            transition={{
+              x: stationCleared
+                ? { duration: 0.85, ease: [0.4, 0, 1, 1] }
+                : { type: 'spring', stiffness: 90, damping: 19, mass: 1.05 },
+              y: ambientPaused
+                ? { duration: 0 }
+                : { duration: 1.6, repeat: Infinity, ease: 'easeInOut' },
+            }}
+          >
+            {/* Left-facing locomotive with per-word brand accent */}
+            <div className={`letter-train-loco-wrap ${locomotiveTheme.cssClass}`}>
+              <img
+                src={TRAIN_SCENE_ALIGNMENT.locomotive.src}
+                alt="Lokomotiv"
+                className="letter-train-loco-img"
+                draggable={false}
+              />
+              <span
+                className="letter-train-loco-badge"
+                style={{ backgroundColor: locomotiveTheme.accentHex }}
+                aria-hidden="true"
               >
-                <img
-                  src={wagon.assetSrc}
-                  alt=""
-                  aria-hidden="true"
-                  className="letter-train-wagon-img"
-                  draggable={false}
-                />
-                <span
-                  className="letter-train-wagon-signboard"
-                  style={{
-                    top: `${TRAIN_SCENE_ALIGNMENT.wagon.signboardInsetPct.top}%`,
-                    right: `${TRAIN_SCENE_ALIGNMENT.wagon.signboardInsetPct.right}%`,
-                    bottom: `${TRAIN_SCENE_ALIGNMENT.wagon.signboardInsetPct.bottom}%`,
-                    left: `${TRAIN_SCENE_ALIGNMENT.wagon.signboardInsetPct.left}%`,
-                  }}
+                {wordIndex + 1}
+              </span>
+            </div>
+
+            {/* Wagons carrying syllable / intact single-syllable word */}
+            {wagons.map((wagon, idx) => {
+              const isActive = idx === activeWagonIndex;
+              return (
+                <motion.button
+                  key={`${item.id}-wagon-${idx}`}
+                  type="button"
+                  className={`letter-train-wagon-btn ${
+                    showVisualSplit ? 'letter-train-wagon-split' : ''
+                  } ${isActive && sceneMetrics.needsCameraPan ? 'letter-train-wagon-active' : ''}`}
+                  onClick={() => handleWagonTap(idx, wagon.rawText)}
+                  aria-label={`${idx + 1}-vagon: ${wagon.displayText}`}
+                  animate={
+                    showVisualSplit && !ambientPaused
+                      ? { scale: isActive ? 1.04 : 1.01 }
+                      : { scale: 1 }
+                  }
+                  transition={{ duration: 0.2 }}
                 >
+                  <img
+                    src={wagon.assetSrc}
+                    alt=""
+                    aria-hidden="true"
+                    className="letter-train-wagon-img"
+                    draggable={false}
+                  />
                   <span
-                    className={`letter-train-wagon-text letter-train-wagon-text-${sceneMetrics.textSizeTier}`}
-                    style={{ color: wagon.textColorHex }}
+                    className="letter-train-wagon-signboard"
+                    style={{
+                      top: `${TRAIN_SCENE_ALIGNMENT.wagon.signboardInsetPct.top}%`,
+                      right: `${TRAIN_SCENE_ALIGNMENT.wagon.signboardInsetPct.right}%`,
+                      bottom: `${TRAIN_SCENE_ALIGNMENT.wagon.signboardInsetPct.bottom}%`,
+                      left: `${TRAIN_SCENE_ALIGNMENT.wagon.signboardInsetPct.left}%`,
+                    }}
                   >
-                    {wagon.displayText}
+                    <span
+                      className={`letter-train-wagon-text letter-train-wagon-text-${sceneMetrics.textSizeTier}`}
+                      style={{ color: wagon.textColorHex }}
+                    >
+                      {wagon.displayText}
+                    </span>
                   </span>
-                </span>
-              </motion.button>
-            );
-          })}
-        </motion.div>
+                </motion.button>
+              );
+            })}
+          </motion.div>
+        </AnimatePresence>
 
         {/* Compact wagon focus dots for 4-syllable mobile camera panning */}
       </div>

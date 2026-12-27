@@ -131,12 +131,12 @@ export function preloadLessonSessionAudio(
   for (const item of items) {
     if (item.audioSound) urls.push(item.audioSound);
     for (const part of item.parts) {
-      const slug = toSyllableSlug(part);
-      if (slug) urls.push(`/audio/syl_${slug}.mp3`);
+      const firstCandidate = resolveSyllableAudioCandidates(part)[0];
+      if (firstCandidate) urls.push(firstCandidate);
     }
     for (const part of item.distractorParts ?? []) {
-      const slug = toSyllableSlug(part);
-      if (slug) urls.push(`/audio/syl_${slug}.mp3`);
+      const firstCandidate = resolveSyllableAudioCandidates(part)[0];
+      if (firstCandidate) urls.push(firstCandidate);
     }
   }
   return preloadAudioUrls(urls);
@@ -894,19 +894,21 @@ export async function playPraiseAudio(
 /**
  * Resolve static audio candidates for a syllable or single-letter bubble.
  *
- * QA Audit note (Letter `L`):
- * - `public/audio/syl_l.mp3` was generated as the Russian/alphabet name "El."
- * - `public/audio/letter_l.mp3` swallowed the standalone "L." and only says "Lola."
- * - `public/audio/sound_l.mp3` is a genuine VoiceLab Malika clip saying "Le tovushi."
- * Until `syl_l.mp3` ("Le.") and `letter_l.mp3` ("Le. Lola.") are re-recorded in
- * VoiceLab, route `L` syllable taps to `/audio/sound_l.mp3` and letter-recall taps
- * to `['/audio/sound_l.mp3', '/audio/letter_l.mp3']`.
+ * QA Audit notes:
+ * - Letter `L`: `public/audio/syl_l.mp3` was generated as "El." and `letter_l.mp3`
+ *   swallowed "L." -> route `L` syllable taps to `/audio/sound_l.mp3`.
+ * - Letter `R`: `public/audio/syl_r.mp3` was generated as the alphabet name "Er."
+ *   whereas `public/audio/sound_r.mp3` is a clean rolled "Rrrrr." phonetic clip ->
+ *   route `R` syllable taps to `/audio/sound_r.mp3`.
  */
 export function resolveSyllableAudioCandidates(syllable: string): string[] {
   const slug = toSyllableSlug(syllable);
   if (!slug) return [];
   if (slug === 'l') {
     return ['/audio/sound_l.mp3'];
+  }
+  if (slug === 'r') {
+    return ['/audio/sound_r.mp3'];
   }
   return [`/audio/syl_${slug}.mp3`, `/audio/sound_${slug}.mp3`];
 }

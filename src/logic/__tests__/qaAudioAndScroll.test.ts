@@ -114,9 +114,15 @@ describe('QA Bug #2 — Letter L audio routing avoids "El" and swallowed "L."', 
     expect(seqF?.urls).toEqual(['/audio/letter_f.mp3']);
   });
 
-  it('confirms static Malika audio files referenced by letter L exist on disk', () => {
+  it('confirms static Malika audio files referenced by letter L and R exist on disk', () => {
     expect(fs.existsSync(path.join(ROOT, 'public/audio/sound_l.mp3'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'public/audio/letter_l.mp3'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'public/audio/sound_r.mp3'))).toBe(true);
+  });
+
+  it('routes syllable/bubble "R" taps to sound_r.mp3 instead of syl_r.mp3 ("Er")', () => {
+    expect(resolveSyllableAudioCandidates('R')).toEqual(['/audio/sound_r.mp3']);
+    expect(resolveSyllableAudioCandidates('r')).toEqual(['/audio/sound_r.mp3']);
   });
 });
 

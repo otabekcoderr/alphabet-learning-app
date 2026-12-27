@@ -7633,6 +7633,40 @@ h4,
   object-fit: contain;
   user-select: none;
   pointer-events: none;
+  transition: filter 0.25s ease;
+}
+
+.letter-train-loco-accent-orange .letter-train-loco-img {
+  filter: drop-shadow(0 4px 10px rgba(249, 115, 22, 0.34));
+}
+
+.letter-train-loco-accent-emerald .letter-train-loco-img {
+  filter: hue-rotate(-14deg) saturate(1.08) drop-shadow(0 4px 10px rgba(5, 150, 105, 0.38));
+}
+
+.letter-train-loco-accent-gold .letter-train-loco-img {
+  filter: hue-rotate(14deg) brightness(1.04) saturate(1.12) drop-shadow(0 4px 10px rgba(251, 191, 36, 0.44));
+}
+
+.letter-train-loco-badge {
+  position: absolute;
+  right: 16%;
+  bottom: 24%;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 2px solid #FFFBF2;
+  color: #FFFFFF;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(19, 78, 74, 0.25);
+  pointer-events: none;
 }
 
 .letter-train-wagon-btn {

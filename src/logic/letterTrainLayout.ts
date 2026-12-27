@@ -9,6 +9,34 @@ export type TrainWagonVariant = 'orange' | 'emerald' | 'gold';
 export type ZukkoTrainMood = 'conductor' | 'listening' | 'celebrate';
 export type TrainTextSizeTier = 'lg' | 'md' | 'sm';
 
+export interface TrainLocomotiveTheme {
+  accent: TrainWagonVariant;
+  accentHex: string;
+  glowRgba: string;
+  cssClass: string;
+}
+
+const LOCOMOTIVE_THEMES: Record<TrainWagonVariant, TrainLocomotiveTheme> = {
+  orange: {
+    accent: 'orange',
+    accentHex: '#F97316',
+    glowRgba: 'rgba(249, 115, 22, 0.42)',
+    cssClass: 'letter-train-loco-accent-orange',
+  },
+  emerald: {
+    accent: 'emerald',
+    accentHex: '#059669',
+    glowRgba: 'rgba(5, 150, 105, 0.42)',
+    cssClass: 'letter-train-loco-accent-emerald',
+  },
+  gold: {
+    accent: 'gold',
+    accentHex: '#FBBF24',
+    glowRgba: 'rgba(251, 191, 36, 0.52)',
+    cssClass: 'letter-train-loco-accent-gold',
+  },
+};
+
 export const TRAIN_WAGON_ASSETS: Record<TrainWagonVariant, string> = {
   orange: '/images/games/train-wagon-orange.webp',
   emerald: '/images/games/train-wagon-emerald.webp',
@@ -95,16 +123,51 @@ export function canRenderInLetterTrain(item: WordPoolItem): boolean {
 }
 
 /**
- * Pick warm brand wagon color variant:
- * - 1 wagon: orange
- * - 2 wagons: orange, emerald
- * - 3+ wagons: orange, emerald, ... with the final wagon always highlighted in gold
+ * Zukko's voice instruction ("Endi bu so'zni o'zing o'qi...") auto-plays ONLY ONCE
+ * on the 1st exam word of a lesson; subsequent words remain quiet unless the child
+ * taps the HUD speaker button.
  */
-export function resolveWagonVariant(index: number, totalWagons: number): TrainWagonVariant {
-  if (totalWagons <= 1) return 'orange';
-  if (totalWagons === 2) return index === 0 ? 'orange' : 'emerald';
-  if (index === totalWagons - 1) return 'gold';
-  return WAGON_VARIANT_CYCLE[index % WAGON_VARIANT_CYCLE.length] ?? 'orange';
+export function shouldAutoPlayTrainInstruction(
+  wordIndex: number,
+  alreadyPlayedInLesson: boolean,
+): boolean {
+  const safeIndex = Number.isFinite(wordIndex) ? Math.max(0, Math.floor(wordIndex)) : 0;
+  return safeIndex === 0 && !alreadyPlayedInLesson;
+}
+
+/**
+ * Rotate the locomotive visual accent (`orange` -> `emerald` -> `gold`) per word index
+ * so consecutive train consists never repeat the exact same appearance.
+ */
+export function resolveLocomotiveTheme(wordIndex = 0): TrainLocomotiveTheme {
+  const safeWordIndex = Number.isFinite(wordIndex) ? Math.max(0, Math.floor(wordIndex)) : 0;
+  const variant = WAGON_VARIANT_CYCLE[safeWordIndex % WAGON_VARIANT_CYCLE.length] ?? 'orange';
+  return LOCOMOTIVE_THEMES[variant];
+}
+
+/**
+ * Pick warm brand wagon color variant rotated by `wordIndex`:
+ * - wordIndex 0: orange / emerald / gold (final wagon highlighted in gold for 3+ wagons)
+ * - wordIndex 1: emerald / gold / orange
+ * - wordIndex 2: gold / orange / emerald
+ */
+export function resolveWagonVariant(
+  index: number,
+  totalWagons: number,
+  wordIndex = 0,
+): TrainWagonVariant {
+  const safeWordIndex = Number.isFinite(wordIndex) ? Math.max(0, Math.floor(wordIndex)) : 0;
+  const offset = safeWordIndex % WAGON_VARIANT_CYCLE.length;
+  if (totalWagons <= 1) {
+    return WAGON_VARIANT_CYCLE[offset] ?? 'orange';
+  }
+  if (totalWagons === 2) {
+    return WAGON_VARIANT_CYCLE[(offset + (index === 0 ? 0 : 1)) % WAGON_VARIANT_CYCLE.length] ?? 'orange';
+  }
+  if (index === totalWagons - 1) {
+    return WAGON_VARIANT_CYCLE[(offset + 2) % WAGON_VARIANT_CYCLE.length] ?? 'gold';
+  }
+  return WAGON_VARIANT_CYCLE[(offset + index) % WAGON_VARIANT_CYCLE.length] ?? 'orange';
 }
 
 /**
@@ -113,16 +176,18 @@ export function resolveWagonVariant(index: number, totalWagons: number): TrainWa
  *   1 intact wagon with `rawText: item.text` (never split into `item.parts` or letters).
  * - Multi-syllable words (2–4 syllables) render 1 wagon per syllable in `item.syllables`.
  * - `displayText` uses `formatReadingText(..., scriptMode)` while `rawText` stays legacy canonical.
+ * - `wordIndex` rotates wagon color order so consecutive words have varied palettes.
  */
 export function buildTrainWagons(
   item: WordPoolItem,
   scriptMode: UzbekScriptMode = DEFAULT_UZBEK_SCRIPT_MODE,
+  wordIndex = 0,
 ): TrainWagonDescriptor[] {
   const isSingleSyllable = item.syllables.length <= 1;
   const rawSegments = isSingleSyllable ? [item.text] : item.syllables;
 
   return rawSegments.map((rawText, index) => {
-    const variant = resolveWagonVariant(index, rawSegments.length);
+    const variant = resolveWagonVariant(index, rawSegments.length, wordIndex);
     return {
       index,
       rawText,
