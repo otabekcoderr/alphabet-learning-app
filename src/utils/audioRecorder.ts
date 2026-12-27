@@ -1793,3 +1793,52 @@ export async function verifyAudioWithStt(
   }
   return json;
 }
+
+export type GameShellAudioSlot = 'race_intro' | 'race_victory' | 'softcap_sleepy';
+
+export interface GameShellVoiceSlotEntry {
+  futureStaticUrl: string;
+  fallbackStaticUrl: string;
+  scriptTextUz: string;
+}
+
+export const GAME_SHELL_VOICE_SLOTS: Record<GameShellAudioSlot, GameShellVoiceSlotEntry> = {
+  race_intro: {
+    futureStaticUrl: '/audio/instr_race_intro.mp3',
+    fallbackStaticUrl: '/audio/instr_stage3_exam_voice_word.mp3',
+    scriptTextUz:
+      'Poyezd poygasiga xush kelibsan! Har bir so‘zni ovoz chiqarib o‘qi — shunda poyezding tezlab marraga uchadi!',
+  },
+  race_victory: {
+    futureStaticUrl: '/audio/instr_race_victory.mp3',
+    fallbackStaticUrl: '/audio/praise_round_complete.mp3',
+    scriptTextUz: 'Barakalla! Ikkalangiz ham marraga a’lo darajada yetib keldingiz!',
+  },
+  softcap_sleepy: {
+    futureStaticUrl: '/audio/instr_softcap_sleepy.mp3',
+    fallbackStaticUrl: '/audio/instr_home_sleep.mp3',
+    scriptTextUz:
+      'Zukko biroz charchadi. Bugun ajoyib o‘qiding — endi ko‘zlarimiz biroz dam olsin!',
+  },
+};
+
+export function resolveGameShellVoiceSlot(slot: GameShellAudioSlot): GameShellVoiceSlotEntry {
+  return GAME_SHELL_VOICE_SLOTS[slot];
+}
+
+/**
+ * Play a future VoiceLab Malika MP3 slot if present; if unavailable (404),
+ * fall back cleanly to an existing pre-generated static Malika MP3 without
+ * calling `/api/tts` or shipping temporary audio files.
+ */
+export async function playGameShellVoiceSlot(slot: GameShellAudioSlot): Promise<boolean> {
+  const entry = resolveGameShellVoiceSlot(slot);
+  stopActiveAudio();
+  const myGen = playbackGeneration;
+  const primary = await tryPlayStaticUrl(entry.futureStaticUrl, myGen);
+  if (primary === 'played') return true;
+  if (primary === 'aborted' || primary === 'autoplay_blocked') return false;
+  if (myGen !== playbackGeneration) return false;
+  const fallback = await tryPlayStaticUrl(entry.fallbackStaticUrl, myGen);
+  return fallback === 'played';
+}

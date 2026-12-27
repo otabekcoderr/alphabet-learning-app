@@ -100,6 +100,10 @@ export interface AlifboState {
   pendingRemoteSync: boolean;
   // Alifbo 2.5-A fields (optional for backward compatibility)
   scriptMode?: UzbekScriptMode;
+  // Alifbo 2.5-A Game 2 & Soft Cap optional fields
+  parentBonusMinutesToday?: number;
+  softCapGraceUsedDate?: string;
+  racedWordIdsToday?: string[];
 }
 
 export function createDefaultProfile(): ChildProfileData {
@@ -168,6 +172,9 @@ export function createInitialState(): AlifboState {
     readNotificationIds: [],
     pendingRemoteSync: false,
     scriptMode: DEFAULT_UZBEK_SCRIPT_MODE,
+    parentBonusMinutesToday: 0,
+    softCapGraceUsedDate: '',
+    racedWordIdsToday: [],
   };
 }
 
@@ -562,6 +569,39 @@ function normalizeLoadedState(rawObj: Record<string, unknown>, parsed: AlifboSta
     pendingRemoteSync:
       typeof rawObj.pendingRemoteSync === 'boolean' ? rawObj.pendingRemoteSync : false,
     scriptMode: normalizeUzbekScriptMode(rawObj.scriptMode),
+    ...(() => {
+      const rawPracticeDate =
+        typeof rawObj.dailyPracticeDate === 'string' ? rawObj.dailyPracticeDate : '';
+      const isSamePracticeDay = rawPracticeDate !== '' && rawPracticeDate >= todayStr;
+      const parentBonusMinutesToday =
+        isSamePracticeDay &&
+        typeof rawObj.parentBonusMinutesToday === 'number' &&
+        Number.isFinite(rawObj.parentBonusMinutesToday) &&
+        rawObj.parentBonusMinutesToday >= 0
+          ? Math.min(120, Math.trunc(rawObj.parentBonusMinutesToday))
+          : 0;
+      const racedWordIdsToday =
+        isSamePracticeDay && Array.isArray(rawObj.racedWordIdsToday)
+          ? Array.from(
+              new Set(
+                rawObj.racedWordIdsToday.filter(
+                  (id): id is string =>
+                    typeof id === 'string' && id.trim().length > 0 && id.length <= 64,
+                ),
+              ),
+            ).slice(0, 200)
+          : [];
+      const softCapGraceUsedDate =
+        typeof rawObj.softCapGraceUsedDate === 'string' &&
+        ISO_DATE_PATTERN.test(rawObj.softCapGraceUsedDate)
+          ? rawObj.softCapGraceUsedDate
+          : '';
+      return {
+        parentBonusMinutesToday,
+        softCapGraceUsedDate,
+        racedWordIdsToday,
+      };
+    })(),
   };
 }
 
@@ -614,7 +654,15 @@ function isValidState(value: unknown): value is AlifboState {
       typeof obj.progressOwnerId !== 'string') ||
     (obj.readNotificationIds !== undefined && !Array.isArray(obj.readNotificationIds)) ||
     (obj.pendingRemoteSync !== undefined && typeof obj.pendingRemoteSync !== 'boolean') ||
-    (obj.scriptMode !== undefined && !isValidUzbekScriptMode(obj.scriptMode))
+    (obj.scriptMode !== undefined && !isValidUzbekScriptMode(obj.scriptMode)) ||
+    (obj.parentBonusMinutesToday !== undefined &&
+      (typeof obj.parentBonusMinutesToday !== 'number' ||
+        !Number.isFinite(obj.parentBonusMinutesToday) ||
+        obj.parentBonusMinutesToday < 0)) ||
+    (obj.softCapGraceUsedDate !== undefined && typeof obj.softCapGraceUsedDate !== 'string') ||
+    (obj.racedWordIdsToday !== undefined &&
+      (!Array.isArray(obj.racedWordIdsToday) ||
+        !obj.racedWordIdsToday.every((id) => typeof id === 'string')))
   ) {
     return false;
   }
@@ -1254,6 +1302,22 @@ export function mergeAlifboStates(params: {
     remoteState.dailyPracticeDate >= guestState.dailyPracticeDate
       ? remoteState.dailyPracticeDate
       : guestState.dailyPracticeDate;
+  const remoteMatchesLatest = remoteState.dailyPracticeDate === latestPracticeDate;
+  const guestMatchesLatest = guestState.dailyPracticeDate === latestPracticeDate;
+  const mergedParentBonusMinutesToday = Math.max(
+    remoteMatchesLatest ? (remoteState.parentBonusMinutesToday ?? 0) : 0,
+    guestMatchesLatest ? (guestState.parentBonusMinutesToday ?? 0) : 0,
+  );
+  const mergedSoftCapGraceUsedDate =
+    (remoteState.softCapGraceUsedDate ?? '') >= (guestState.softCapGraceUsedDate ?? '')
+      ? (remoteState.softCapGraceUsedDate ?? '')
+      : (guestState.softCapGraceUsedDate ?? '');
+  const mergedRacedWordIdsToday = Array.from(
+    new Set([
+      ...(remoteMatchesLatest ? (remoteState.racedWordIdsToday ?? []) : []),
+      ...(guestMatchesLatest ? (guestState.racedWordIdsToday ?? []) : []),
+    ]),
+  ).slice(0, 200);
 
   const addedMasteryStars = wordMerge.newGuestMasteredWords * 3;
   const totalStars = Math.max(
@@ -1313,6 +1377,9 @@ export function mergeAlifboStates(params: {
         remoteState.firstSessionFeedbackPrompted || guestState.firstSessionFeedbackPrompted,
       readNotificationIds: mergedReadNotifs,
       scriptMode: normalizeUzbekScriptMode(remoteState.scriptMode ?? guestState.scriptMode),
+      parentBonusMinutesToday: mergedParentBonusMinutesToday,
+      softCapGraceUsedDate: mergedSoftCapGraceUsedDate,
+      racedWordIdsToday: mergedRacedWordIdsToday,
     },
   };
 }

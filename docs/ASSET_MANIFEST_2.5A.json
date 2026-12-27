@@ -5,7 +5,7 @@
   "format": "webp",
   "styleReference": "public/images/zukko.webp",
   "characterConsistencyRule": "Barcha zukko-*.webp assetlar mavjud public/images/zukko.webp (440x512, VP8X) qahramonining uslubi, rang palitrasi, chiziq qalinligi va tana/bosh proporsiyasiga 100% mos bo‘lishi shart.",
-  "totalAssets": 14,
+  "totalAssets": 16,
   "assets": [
     {
       "id": "train-locomotive",
@@ -15,7 +15,7 @@
       "height": 320,
       "alpha": true,
       "maxBytes": 66560,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame", "TrainRaceGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Bola poyezdi uchun asosiy lokomotiv (iliq apelsin va zumrad urg‘ular bilan)."
@@ -28,7 +28,7 @@
       "height": 256,
       "alpha": true,
       "maxBytes": 46080,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "1-bo‘g‘in vagoni (#F97316 apelsin uslubida, bo‘g‘in matni uchun toza yuza)."
@@ -41,7 +41,7 @@
       "height": 256,
       "alpha": true,
       "maxBytes": 46080,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "2-bo‘g‘in vagoni (#059669 zumrad yashil uslubida, bo‘g‘in matni uchun toza yuza)."
@@ -54,7 +54,7 @@
       "height": 256,
       "alpha": true,
       "maxBytes": 46080,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "3-bo‘g‘in va yakun vagoni (#FBBF24 oltin sariq uslubida, bo‘g‘in matni uchun toza yuza)."
@@ -67,7 +67,7 @@
       "height": 420,
       "alpha": true,
       "maxBytes": 76800,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Poyezd to‘xtab STT ovozli o‘qishni kutadigan do‘stona bekat."
@@ -80,7 +80,7 @@
       "height": 480,
       "alpha": false,
       "maxBytes": 97280,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Harflar poyezdi uchun iliq tabiat va temiryo‘l foni."
@@ -93,23 +93,49 @@
       "height": 320,
       "alpha": true,
       "maxBytes": 66560,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["TrainRaceGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "Poyezd poygasida Zukko Bot boshqaradigan do‘stona lokomotiv."
     },
     {
-      "id": "race-finish-arch",
-      "file": "race-finish-arch.webp",
-      "targetPath": "public/images/games/race-finish-arch.webp",
+      "id": "race-finish-arch-back",
+      "file": "race-finish-arch-back.webp",
+      "targetPath": "public/images/games/race-finish-arch-back.webp",
       "width": 512,
       "height": 420,
       "alpha": true,
       "maxBytes": 66560,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["TrainRaceGame"],
       "matchesZukkoStyle": false,
-      "descriptionUz": "Poyezd poygasi uchun bayramona marra arkasi."
+      "descriptionUz": "Marra darvozasi orqa qatlami (yuqori rels ortidagi ustun va ikkala relsdan o‘tuvchi shaxmat marra chizig‘i)."
+    },
+    {
+      "id": "race-finish-arch-front",
+      "file": "race-finish-arch-front.webp",
+      "targetPath": "public/images/games/race-finish-arch-front.webp",
+      "width": 512,
+      "height": 420,
+      "alpha": true,
+      "maxBytes": 66560,
+      "status": "ready",
+      "usedIn": ["TrainRaceGame"],
+      "matchesZukkoStyle": false,
+      "descriptionUz": "Marra darvozasi old qatlami (pastki rels oldidagi ustun, tepada oltin yulduzli arka va MARRA lentasi)."
+    },
+    {
+      "id": "race-sun-cloud",
+      "file": "race-sun-cloud.webp",
+      "targetPath": "public/images/games/race-sun-cloud.webp",
+      "width": 256,
+      "height": 180,
+      "alpha": true,
+      "maxBytes": 25600,
+      "status": "ready",
+      "usedIn": ["TrainRaceGame"],
+      "matchesZukkoStyle": false,
+      "descriptionUz": "Parallax’dan ajratilgan qo‘zg‘almas quyosh va yumshoq oq bulut qatlami."
     },
     {
       "id": "race-track-bg",
@@ -119,7 +145,7 @@
       "height": 540,
       "alpha": false,
       "maxBytes": 102400,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["TrainRaceGame"],
       "matchesZukkoStyle": false,
       "descriptionUz": "Ikki yo‘lakli poyezd poygasi foni (pastki yo‘lak bola, yuqori yo‘lak Zukko)."
@@ -132,7 +158,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame", "TrainRaceGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "Mashinist qalpog‘idagi Zukko tulki (public/images/zukko.webp uslubiga 100% mos)."
@@ -145,7 +171,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame", "TrainRaceGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "Bola mikrofonga gapirayotganda diqqat bilan tinglayotgan Zukko (public/images/zukko.webp uslubiga 100% mos)."
@@ -158,7 +184,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["ZukkoMistakeGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "«Zukko adashdi» o‘yini uchun hayron/kulimsiragan Zukko (public/images/zukko.webp uslubiga 100% mos)."
@@ -171,7 +197,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["LetterTrainGame", "TrainRaceGame", "ZukkoMistakeGame"],
       "matchesZukkoStyle": true,
       "descriptionUz": "G‘alaba va xato topilganda quvonayotgan Zukko (public/images/zukko.webp uslubiga 100% mos)."
@@ -184,7 +210,7 @@
       "height": 512,
       "alpha": true,
       "maxBytes": 61440,
-      "status": "planned",
+      "status": "ready",
       "usedIn": ["SoftCapModal"],
       "matchesZukkoStyle": true,
       "descriptionUz": "10 daqiqalik Soft Cap dam olish ekrani uchun uyquchi Zukko (public/images/zukko.webp uslubiga 100% mos)."
