@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { MEMORY_MATCH_ASSETS } from '../../logic/memoryMatchEngine';
 import { ZUKKO_MISTAKE_ASSETS } from '../../logic/zukkoMistakeEngine';
 import {
   playFeedbackChime,
@@ -9,16 +10,21 @@ import {
 } from '../../utils/audioRecorder';
 import { CloseIcon, Gamepad2, Volume2 } from '../Icons';
 
-export type GamesHubItemId = 'train-race' | 'zukko-mistake' | 'alphabet';
+export type GamesHubItemId = 'train-race' | 'zukko-mistake' | 'memory-match' | 'alphabet';
 
 export interface GamesHubItem {
   id: GamesHubItemId;
   titleUz: string;
-  /** Pre-generated `.webp` illustration path, or `null` when rendered with 3D HTML letter blocks. */
+  /** Pre-generated `.webp` illustration path, or `null` when rendered with tactile HTML blocks/mini-cards. */
   imageSrc: string | null;
   imageAlt: string;
   /** Tactile 3D HTML letter cubes rendered in the visual stage (no inline SVG). */
   badgeLetters?: readonly [string, string, string];
+  /** Two tilted mini-cards (`OL-MA` + word `.webp`) illustrating the Word <-> Picture memory mechanic. */
+  memoryPreview?: {
+    wordLabel: string;
+    imageSrc: string;
+  };
   /** Pre-generated static MP3 if available; otherwise cached VoiceLab TTS speaks `spokenNameUz`. */
   staticAudioUrl: string | null;
   spokenNameUz: string;
@@ -49,6 +55,19 @@ export const GAMES_HUB_CATALOG: readonly GamesHubItem[] = [
     accentClass: 'games-hub-card-mistake',
   },
   {
+    id: 'memory-match',
+    titleUz: 'Xotira juftligi',
+    imageSrc: null,
+    imageAlt: 'OL-MA so‘zi va olma rasmi juftligi',
+    memoryPreview: {
+      wordLabel: 'OL-MA',
+      imageSrc: MEMORY_MATCH_ASSETS.hubPreviewImage,
+    },
+    staticAudioUrl: null,
+    spokenNameUz: 'Xotira juftligi!',
+    accentClass: 'games-hub-card-memory',
+  },
+  {
     id: 'alphabet',
     titleUz: 'Harflar',
     imageSrc: null,
@@ -65,6 +84,7 @@ interface GamesHubModalProps {
   onClose: () => void;
   onSelectTrainRace?: () => void;
   onSelectZukkoMistake?: () => void;
+  onSelectMemoryMatch?: () => void;
   onSelectAlphabet: () => void;
 }
 
@@ -73,6 +93,7 @@ export function GamesHubModal({
   onClose,
   onSelectTrainRace,
   onSelectZukkoMistake,
+  onSelectMemoryMatch,
   onSelectAlphabet,
 }: GamesHubModalProps) {
   const [speakingId, setSpeakingId] = useState<GamesHubItemId | null>(null);
@@ -150,16 +171,19 @@ export function GamesHubModal({
         onSelectTrainRace?.();
       } else if (id === 'zukko-mistake') {
         onSelectZukkoMistake?.();
+      } else if (id === 'memory-match') {
+        onSelectMemoryMatch?.();
       } else {
         onSelectAlphabet();
       }
     },
-    [onClose, onSelectAlphabet, onSelectTrainRace, onSelectZukkoMistake],
+    [onClose, onSelectAlphabet, onSelectMemoryMatch, onSelectTrainRace, onSelectZukkoMistake],
   );
 
   const visibleItems = GAMES_HUB_CATALOG.filter((item) => {
     if (item.id === 'train-race') return Boolean(onSelectTrainRace);
     if (item.id === 'zukko-mistake') return Boolean(onSelectZukkoMistake);
+    if (item.id === 'memory-match') return Boolean(onSelectMemoryMatch);
     return true;
   });
 
@@ -232,6 +256,27 @@ export function GamesHubModal({
                             className="games-hub-card-img"
                             draggable={false}
                           />
+                        ) : item.memoryPreview ? (
+                          <div className="games-hub-memory-pair">
+                            <span
+                              className="games-hub-mini-card games-hub-mini-card-word"
+                              aria-hidden="true"
+                            >
+                              {item.memoryPreview.wordLabel}
+                            </span>
+                            <span className="games-hub-mini-card games-hub-mini-card-pic">
+                              <img
+                                src={item.memoryPreview.imageSrc}
+                                alt={item.imageAlt}
+                                width={46}
+                                height={46}
+                                loading="eager"
+                                decoding="async"
+                                className="games-hub-mini-pic-img"
+                                draggable={false}
+                              />
+                            </span>
+                          </div>
                         ) : item.badgeLetters ? (
                           <div className="games-hub-abc-cubes" aria-hidden="true">
                             <span className="games-hub-cube games-hub-cube-a">

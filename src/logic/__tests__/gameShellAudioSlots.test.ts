@@ -19,6 +19,8 @@ const EXPECTED_SLOTS: readonly GameShellAudioSlot[] = [
   'mistake_intro',
   'mistake_fixed',
   'mistake_victory',
+  'memory_intro',
+  'memory_victory',
 ];
 
 const PHONETIC_DEBT_FILES = [
@@ -51,8 +53,9 @@ describe('GAME_SHELL_VOICE_SLOTS & AUDIO_RECORDING_QUEUE.md', () => {
       expect(entry.recorded).toBe(fs.existsSync(futureDiskPath));
     }
 
-    // mistake_intro must never fall back to the unrelated constructor instruction
+    // mistake_intro and memory_intro must never fall back to unrelated instructions
     expect(resolveGameShellVoiceSlot('mistake_intro').fallbackStaticUrl).toBeNull();
+    expect(resolveGameShellVoiceSlot('memory_intro').fallbackStaticUrl).toBeNull();
   });
 
   it('tracks all 8 phonetic debt files and all 6 Game Shell future slots in docs/AUDIO_RECORDING_QUEUE.md', () => {
