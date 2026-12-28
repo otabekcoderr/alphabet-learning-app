@@ -20,7 +20,7 @@ import {
 } from '../../../api/_lib/rateLimit';
 import { consumeTelegramLinkSessionOnWebhook } from '../../../api/_lib/telegramAuthStore';
 import { getOrderedAlphabetTiles } from '../../components/AlphabetRecallDrawer';
-import { resolveHomeBannerMode } from '../../components/ChildHome';
+import { formatChildGreeting } from '../../components/ChildHome';
 import {
   clearPendingPinReset,
   consumePendingPinReset,
@@ -636,36 +636,15 @@ describe('Alifbo 2.3 Phase 2 — Security Shield, Cost Guardrails, 8/12 Consolid
     expect(coldSql.mock.calls.length).toBeGreaterThan(10);
   });
 
-  it('builds a 30-tile mobile-friendly alphabet grid, non-stacking home banners, and clean sticky CSS', async () => {
+  it('builds a 30-tile mobile-friendly alphabet grid, child-first home layout, and clean sticky CSS', async () => {
     const tiles = getOrderedAlphabetTiles();
     expect(tiles).toHaveLength(30);
     expect(tiles[29]?.letter).toBe('’');
     expect(tiles[29]?.category).toBe('mark');
 
-    expect(
-      resolveHomeBannerMode({
-        isGuest: true,
-        hasGuestUpgrade: true,
-        seenWordsCount: 0,
-        masteredWordsCount: 0,
-      }),
-    ).toBe('pwa');
-    expect(
-      resolveHomeBannerMode({
-        isGuest: true,
-        hasGuestUpgrade: true,
-        seenWordsCount: 1,
-        masteredWordsCount: 0,
-      }),
-    ).toBe('guest');
-    expect(
-      resolveHomeBannerMode({
-        isGuest: false,
-        hasGuestUpgrade: true,
-        seenWordsCount: 5,
-        masteredWordsCount: 2,
-      }),
-    ).toBe('pwa');
+    expect(formatChildGreeting('')).toBe('Keling, o‘qiymiz!');
+    expect(formatChildGreeting('Zukko')).toBe('Keling, o‘qiymiz!');
+    expect(formatChildGreeting('Madina')).toBe('Salom, Madina! Keling, o‘qiymiz!');
 
     const fsMod = 'node:fs';
     const pathMod = 'node:path';
@@ -677,11 +656,28 @@ describe('Alifbo 2.3 Phase 2 — Security Shield, Cost Guardrails, 8/12 Consolid
       resolve(...parts: string[]): string;
     };
     const projectRoot = path.resolve(__dirname, '../../../');
+    const childHomeSrc = fs.readFileSync(
+      path.join(projectRoot, 'src/components/ChildHome.tsx'),
+      'utf8',
+    );
+    expect(childHomeSrc).not.toContain('GuestSaveBanner');
+    expect(childHomeSrc).not.toContain('PwaInstallBanner');
+    expect(childHomeSrc).not.toContain('AccountIdBadge');
+    expect(childHomeSrc).not.toContain('Rasm/Ism');
+
+    const parentCornerSrc = fs.readFileSync(
+      path.join(projectRoot, 'src/components/ParentCorner.tsx'),
+      'utf8',
+    );
+    expect(parentCornerSrc).toContain('<GuestSaveBanner');
+    expect(parentCornerSrc).toContain('<PwaInstallBanner variant="settings"');
+
     const cssText = fs.readFileSync(path.join(projectRoot, 'src/index.css'), 'utf8');
     expect(cssText).toContain('overflow-x: clip;');
     expect(cssText).toContain('.alphabet-segmented-tabs');
     expect(cssText).toContain('.mic-btn-big');
-    expect(cssText).toContain('.home-mascot-top-grid');
+    expect(cssText).toContain('.child-home-action-dock');
+    expect(cssText).toContain('.games-hub-grid');
     expect(cssText).toContain('.alphabet-main-content');
     expect(cssText).toContain('grid-auto-rows');
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   COMING_SOON_SYLLABLE_FOREST,
@@ -6,52 +6,22 @@ import {
   READING_WORLDS,
   type ReadingWorld,
 } from '../data/curriculum';
-import {
-  AVATAR_OPTIONS,
-  createRandomChildProfile,
-  getAvatarOption,
-  NICKNAME_PRESETS,
-} from '../logic/gamification';
 import type { ScreenTimeStatus } from '../logic/wordPoolEngine';
 import { ZUKKO_SLEEPY_ASSET } from '../logic/softCap';
 import { resolveRaceWorldId } from '../logic/trainRaceEngine';
-import { ZUKKO_MISTAKE_ASSETS } from '../logic/zukkoMistakeEngine';
 import {
   playFeedbackChime,
   playInstructionAudio,
   playInstructionAutoOnEntry,
   preloadAudioUrls,
 } from '../utils/audioRecorder';
-import { isStandaloneDisplayMode } from '../utils/pwa';
-import { isTelegramWebAppContext, openExternalPwaBridge } from '../utils/telegramWebApp';
-import { AccountIdBadge } from './AccountIdBadge';
-import { AnimatedCharacter } from './AnimatedCharacter';
-import { AvatarVisual } from './AvatarVisual';
-import { GuestSaveBanner } from './GuestSaveBanner';
-import {
-  Clock,
-  CloseIcon,
-  ExternalLink,
-  Lock,
-  Play,
-  RotateCcw,
-  Smartphone,
-  Sparkles,
-  Star,
-  Volume2,
-} from './Icons';
-import { PwaInstallBanner } from './PwaInstallBanner';
+import { GamesHubModal } from './games/GamesHubModal';
+import { CloseIcon, Gamepad2, Lock, Play, Sparkles, Volume2 } from './Icons';
 import { WorldIslandArt } from './WorldIslandArt';
 
 interface ChildHomeProps {
   childName: string;
-  avatarId: string;
-  publicId?: string;
-  isGuest?: boolean;
-  onOpenGuestUpgrade?: () => void;
-  onUpdateChildProfile?: (patch: { name: string; avatarId: string }) => void;
   seenWordIds: string[];
-  masteredWordsCount?: number;
   activeWorldId: number;
   screenTime: ScreenTimeStatus;
   onStartWorldRound: (worldId: 1 | 2 | 3 | 4 | 5) => void;
@@ -69,31 +39,22 @@ const SHORT_WORLD_TITLES: Record<1 | 2 | 3 | 4 | 5, string> = {
   5: 'Qisqa gaplar olami',
 };
 
-export function resolveHomeBannerMode(params: {
-  isGuest: boolean;
-  hasGuestUpgrade: boolean;
-  seenWordsCount: number;
-  masteredWordsCount: number;
-}): 'guest' | 'pwa' {
-  if (
-    params.isGuest &&
-    params.hasGuestUpgrade &&
-    (params.seenWordsCount > 0 || params.masteredWordsCount > 0)
-  ) {
-    return 'guest';
+/**
+ * Formats the 1-line child-first greeting.
+ * Generic/mascot defaults (`''`, `'Zukko'`, `'Zukko Tulki'`) omit the name so Zukko never greets itself.
+ */
+export function formatChildGreeting(childName: string): string {
+  const trimmed = childName.trim();
+  const lower = trimmed.toLowerCase();
+  if (!trimmed || lower === 'zukko' || lower === 'zukko tulki') {
+    return 'Keling, o‘qiymiz!';
   }
-  return 'pwa';
+  return `Salom, ${trimmed}! Keling, o‘qiymiz!`;
 }
 
 export function ChildHome({
   childName,
-  avatarId,
-  publicId,
-  isGuest = false,
-  onOpenGuestUpgrade,
-  onUpdateChildProfile,
   seenWordIds,
-  masteredWordsCount = 0,
   activeWorldId,
   screenTime,
   onStartWorldRound,
@@ -102,30 +63,15 @@ export function ChildHome({
   onRequestParentBonus,
   onOpenAlphabetRecall,
 }: ChildHomeProps) {
-  const displayName = childName.trim() || 'Bolajon';
-  const avatar = getAvatarOption(avatarId);
   const seenSet = new Set(seenWordIds);
-  const totalUniqueRead = DYNAMIC_WORD_POOL.filter((item) => seenSet.has(item.id)).length;
   const activeWorld: ReadingWorld =
     READING_WORLDS.find((w) => w.worldId === activeWorldId) ?? READING_WORLDS[0]!;
+  const hasStartedBefore = seenWordIds.length > 0;
+  const greetingText = formatChildGreeting(childName);
 
-  const activeWorldWords = DYNAMIC_WORD_POOL.filter(
-    (item) => item.worldId === activeWorld.worldId,
-  );
-  const activeWorldRemaining = activeWorldWords.filter((item) => !seenSet.has(item.id)).length;
-  const homeBannerMode = resolveHomeBannerMode({
-    isGuest,
-    hasGuestUpgrade: Boolean(onOpenGuestUpgrade),
-    seenWordsCount: seenWordIds.length,
-    masteredWordsCount,
-  });
-
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
-  const [draftName, setDraftName] = useState(displayName);
-  const [draftAvatarId, setDraftAvatarId] = useState(avatar.id);
   const [forestInfoOpen, setForestInfoOpen] = useState(false);
-
-  const showTelegramPwaBridge = isTelegramWebAppContext() && !isStandaloneDisplayMode();
+  const [gamesHubOpen, setGamesHubOpen] = useState(false);
+  const activeWorldBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const handlePlayGreeting = () => {
     void playInstructionAudio(
@@ -147,50 +93,46 @@ export function ChildHome({
     return playInstructionAutoOnEntry(key);
   }, [screenTime.isLimitReached]);
 
-  const openProfileEditor = () => {
-    playFeedbackChime('pop');
-    setDraftName(displayName);
-    setDraftAvatarId(avatar.id);
-    setProfileModalOpen(true);
-  };
-
-  const handleRandomizeDraftProfile = () => {
-    playFeedbackChime('marimba');
-    const next = createRandomChildProfile(Math.random, {
-      name: draftName,
-      avatarId: draftAvatarId,
-    });
-    setDraftName(next.name);
-    setDraftAvatarId(next.avatarId);
-  };
-
-  const handleSaveDraftProfile = () => {
-    if (!onUpdateChildProfile) return;
-    playFeedbackChime('chime');
-    onUpdateChildProfile({
-      name: draftName.trim().slice(0, 20) || 'Bolajon',
-      avatarId: draftAvatarId || 'fox',
-    });
-    setProfileModalOpen(false);
-  };
+  // Smoothly focus/scroll the active world into comfortable view on mount or active-world change
+  useEffect(() => {
+    if (screenTime.isLimitReached) return;
+    const el = activeWorldBtnRef.current;
+    if (!el || typeof el.scrollIntoView !== 'function') return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rect = el.getBoundingClientRect();
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 740;
+    const outsideComfortBand = rect.top < 88 || rect.bottom > vh - 148;
+    if (outsideComfortBand) {
+      el.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }
+  }, [activeWorld.worldId, screenTime.isLimitReached]);
 
   const renderIslandNode = (world: ReadingWorld, idx: number, placementClass: string) => {
     const itemsInWorld = DYNAMIC_WORD_POOL.filter((item) => item.worldId === world.worldId);
     const readCount = itemsInWorld.filter((item) => seenSet.has(item.id)).length;
     const isSelected = world.worldId === activeWorld.worldId;
+    const pointerLabel = hasStartedBefore ? 'DAVOM ET' : 'BOSHLASH';
 
     return (
       <motion.button
         key={world.worldId}
+        ref={isSelected ? activeWorldBtnRef : undefined}
         type="button"
-        initial={{ opacity: 0, y: 16, scale: 0.94 }}
+        initial={{ opacity: 0, y: 14, scale: 0.94 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ delay: idx * 0.06, type: 'spring', stiffness: 280, damping: 22 }}
-        whileHover={{ y: -5, scale: 1.03 }}
+        transition={{ delay: idx * 0.05, type: 'spring', stiffness: 280, damping: 22 }}
+        whileHover={{ y: -4, scale: isSelected ? 1.03 : 1.02 }}
         whileTap={{ scale: 0.96 }}
         className={`world-card island-node ${placementClass} ${
-          isSelected ? 'island-node-active' : ''
+          isSelected ? 'island-node-active' : 'island-node-inactive'
         }`}
+        aria-current={isSelected ? 'step' : undefined}
         onClick={() => {
           playFeedbackChime('pop');
           onStartWorldRound(world.worldId);
@@ -198,6 +140,11 @@ export function ChildHome({
         aria-label={`${world.worldId}-olam: ${SHORT_WORLD_TITLES[world.worldId]} (${readCount}/${itemsInWorld.length})`}
       >
         <div className="island-art-wrap">
+          {isSelected && (
+            <span className="island-start-pill" aria-hidden="true">
+              {pointerLabel}
+            </span>
+          )}
           <WorldIslandArt worldId={world.worldId} />
           <span
             className={`island-number-badge ${isSelected ? 'island-badge-active' : ''}`}
@@ -217,6 +164,11 @@ export function ChildHome({
   };
 
   if (screenTime.isLimitReached) {
+    const sleepGreeting =
+      childName.trim() && childName.trim().toLowerCase() !== 'zukko'
+        ? `Barakalla, ${childName.trim()}! Bugungi mashqni a’lo bajarding! Endi ko‘zlarimiz dam olsin.`
+        : 'Barakalla! Bugungi mashqni a’lo bajarding! Endi ko‘zlarimiz dam olsin.';
+
     return (
       <div className="child-home child-home-sleep">
         <motion.section
@@ -234,9 +186,7 @@ export function ChildHome({
           </div>
 
           <div className="zukko-speech-bubble home-greeting-bubble" style={{ margin: '0 auto' }}>
-            <span className="zukko-speech-text">
-              {`Barakalla, ${displayName}! Bugungi ${screenTime.dailyLimitMinutes} daqiqalik mashqni a’lo bajarding! Endi ko‘zlarimiz dam olsin.`}
-            </span>
+            <span className="zukko-speech-text">{sleepGreeting}</span>
             <button
               type="button"
               className="btn-bubble-audio"
@@ -244,17 +194,8 @@ export function ChildHome({
               aria-label="Gapni qayta eshitish"
               title="Eshitish"
             >
-              <Volume2 size={16} strokeWidth={2.5} />
+              <Volume2 size={18} strokeWidth={2.5} />
             </button>
-          </div>
-
-          <div className="home-stats-row">
-            <span className="home-stat-pill">
-              <Star size={15} />
-              <span>
-                {masteredWordsCount}/{DYNAMIC_WORD_POOL.length} mustaqil · {totalUniqueRead} ko‘rildi
-              </span>
-            </span>
           </div>
 
           <div className="sleep-actions-row">
@@ -288,191 +229,26 @@ export function ChildHome({
   }
 
   return (
-    <div className="child-home-layout">
-      {/* Left 35% Panel (Desktop) / Top Compact Welcome Banner (Mobile) */}
-      <motion.aside
-        initial={{ opacity: 0, x: -12 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-        className="home-mascot-column"
-      >
-        <div className="home-mascot-card">
-          {showTelegramPwaBridge && (
-            <div className="tg-pwa-bridge-bar" role="region" aria-label="Ilovada ochish">
-              <div className="tg-pwa-bridge-copy">
-                <Smartphone size={15} aria-hidden="true" />
-                <span>O‘rnatilgan ilova bo‘lsa, unda oching</span>
-              </div>
-              <button
-                type="button"
-                className="btn-3d-cream btn-compact btn-with-icon tg-pwa-bridge-btn"
-                onClick={() => {
-                  playFeedbackChime('pop');
-                  openExternalPwaBridge();
-                }}
-              >
-                <ExternalLink size={14} />
-                <span>Ilovada ochish</span>
-              </button>
-            </div>
-          )}
+    <div className="child-home-shell">
+      {/* Compact 1-Row Spoken Greeting Bar */}
+      <div className="child-home-greeting-bar" role="region" aria-label="Zukko salomi">
+        <span className="child-home-greeting-text">{greetingText}</span>
+        <button
+          type="button"
+          className="child-home-greeting-audio-btn btn-bubble-audio"
+          onClick={handlePlayGreeting}
+          aria-label="Salomni qayta eshitish"
+          title="Eshitish"
+        >
+          <Volume2 size={20} strokeWidth={2.5} aria-hidden="true" />
+        </button>
+      </div>
 
-          <div className="home-mascot-top-grid">
-            <div className="home-mascot-avatar-col">
-              {/* Mascot hero is strictly Zukko Tulki */}
-              <AnimatedCharacter
-                mood="idle"
-                size={168}
-                avatarId="fox"
-                layout="compact"
-                bubblePosition="none"
-              />
-            </div>
-
-            <div className="home-mascot-info-col">
-              <div className="zukko-speech-bubble home-greeting-bubble">
-                <span className="zukko-speech-text">
-                  {`Salom, ${displayName}! Keling, o‘qiymiz!`}
-                </span>
-                <button
-                  type="button"
-                  className="btn-bubble-audio"
-                  onClick={handlePlayGreeting}
-                  aria-label="Gapni qayta eshitish"
-                  title="Eshitish"
-                >
-                  <Volume2 size={16} strokeWidth={2.5} />
-                </button>
-              </div>
-
-              {onUpdateChildProfile ? (
-                <div className="child-profile-chip-row">
-                  <button
-                    type="button"
-                    className="child-profile-chip-btn"
-                    onClick={openProfileEditor}
-                    aria-label="Bola ismi va rasmini o‘zgartirish"
-                  >
-                    <span
-                      className="child-profile-chip-avatar"
-                      style={{ backgroundColor: avatar.bg, borderColor: avatar.border }}
-                      aria-hidden="true"
-                    >
-                      <AvatarVisual avatarId={avatar.id} size={22} />
-                    </span>
-                    <span className="child-profile-chip-name">{displayName}</span>
-                    <span className="child-profile-chip-edit">Rasm/Ism</span>
-                  </button>
-                </div>
-              ) : null}
-
-              <div className="home-active-world-meta">
-                <span className="home-active-world-tag">{activeWorld.titleUz}</span>
-                <p className="home-active-world-note">
-                  {activeWorldRemaining > 0
-                    ? `${activeWorldRemaining} ta yangi so‘z seni kutmoqda!`
-                    : 'Barcha so‘zlarni birga mustahkamlaymiz!'}
-                </p>
-              </div>
-
-              <div className="home-stats-row">
-                <span className="home-stat-pill">
-                  <Star size={14} className="stat-star-icon" />
-                  <span>
-                    {masteredWordsCount}/{DYNAMIC_WORD_POOL.length} mustaqil
-                  </span>
-                </span>
-                <span className="home-stat-pill" title="Bugungi sog‘lom ekran vaqti">
-                  <Clock size={14} />
-                  <span>{screenTime.remainingMinutes} daq qoldi</span>
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {!isGuest && publicId && (
-            <AccountIdBadge publicId={publicId} label="ID:" variant="compact" />
-          )}
-
-          {homeBannerMode === 'guest' && onOpenGuestUpgrade ? (
-            <GuestSaveBanner variant="compact" onSaveAccount={onOpenGuestUpgrade} />
-          ) : (
-            <PwaInstallBanner variant="home" />
-          )}
-
-          <div className="daily-time-bar-wrap" aria-label="Kunlik mashq vaqti">
-            <div className="daily-time-bar-track">
-              <div
-                className="daily-time-bar-fill"
-                style={{ width: `${screenTime.progressPct}%` }}
-              />
-            </div>
-          </div>
-
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            className="btn-3d-emerald btn-continue-big home-desktop-cta"
-            onClick={() => {
-              playFeedbackChime('pop');
-              onStartWorldRound(activeWorld.worldId);
-            }}
-          >
-            <Play size={22} fill="currentColor" aria-hidden="true" />
-            <span>O‘yinni boshlash!</span>
-          </motion.button>
-
-          {(onStartTrainRace || onStartZukkoMistake) && (
-            <div className="home-secondary-games-grid home-desktop-cta">
-              {onStartTrainRace && (
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  className="btn-3d-gold home-race-btn btn-with-icon"
-                  onClick={() => {
-                    playFeedbackChime('pop');
-                    onStartTrainRace(resolveRaceWorldId(activeWorld.worldId));
-                  }}
-                >
-                  <Sparkles size={18} aria-hidden="true" />
-                  <span>Poyezd poygasi!</span>
-                </motion.button>
-              )}
-
-              {onStartZukkoMistake && (
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  className="btn-3d-cream home-mistake-btn btn-with-icon"
-                  onClick={() => {
-                    playFeedbackChime('pop');
-                    onStartZukkoMistake(resolveRaceWorldId(activeWorld.worldId));
-                  }}
-                >
-                  <img
-                    src={ZUKKO_MISTAKE_ASSETS.confused}
-                    alt=""
-                    aria-hidden="true"
-                    className="home-mistake-btn-avatar"
-                    width={24}
-                    height={24}
-                  />
-                  <span>Xatoni top!</span>
-                </motion.button>
-              )}
-            </div>
-          )}
-        </div>
-      </motion.aside>
-
-      {/* Right 65% Panel: 5-World Adventure Map + Separate Coming Soon Syllable Forest */}
-      <section className="home-map-column" aria-label="O‘qish olamlari xaritasi">
+      {/* Hero 5-World Adventure Map + Tez kunda Syllable Forest (70%+ of screen) */}
+      <section className="child-home-map-stage" aria-label="O‘qish olamlari xaritasi">
         <div className="home-map-stack">
           <div className="adventure-map-board">
-            {/* Winding golden dotted path connecting 1 -> 2 -> 3 -> 4 -> 5 */}
+            {/* Winding golden dotted trail connecting 1 -> 2 -> 3 -> 4 -> 5 */}
             <svg
               className="adventure-trail-svg"
               viewBox="0 0 720 560"
@@ -496,7 +272,6 @@ export function ChildHome({
                 strokeLinecap="round"
                 strokeDasharray="16 18"
               />
-              {/* Decorative golden trail stars */}
               {[
                 { cx: 360, cy: 76 },
                 { cx: 530, cy: 230 },
@@ -559,63 +334,55 @@ export function ChildHome({
         </div>
       </section>
 
-      {/* Mobile Sticky Bottom Thumb-Zone CTA */}
-      <div className="mobile-sticky-thumb-zone">
-        <div className="mobile-thumb-stack">
+      {/* Unified Child-First Bottom Action Dock (Mobile: 2 rows, Desktop: 1.65fr 1fr row) */}
+      <div className="child-home-action-dock" role="region" aria-label="Asosiy tugmalar">
+        <div className="child-home-action-grid">
           <motion.button
             type="button"
+            whileHover={{ scale: 1.015 }}
             whileTap={{ scale: 0.97 }}
-            className="btn-3d-emerald btn-continue-big mobile-thumb-primary-btn"
+            className="btn-3d-emerald btn-continue-big child-home-primary-cta"
             onClick={() => {
               playFeedbackChime('pop');
               onStartWorldRound(activeWorld.worldId);
             }}
           >
             <Play size={22} fill="currentColor" aria-hidden="true" />
-            <span>O‘yinni boshlash!</span>
+            <span>{hasStartedBefore ? 'Davom etamiz!' : 'O‘yinni boshlash!'}</span>
           </motion.button>
 
-          {(onStartTrainRace || onStartZukkoMistake) && (
-            <div className="mobile-thumb-secondary-grid">
-              {onStartTrainRace && (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  className="btn-3d-gold mobile-thumb-race-btn btn-with-icon"
-                  onClick={() => {
-                    playFeedbackChime('pop');
-                    onStartTrainRace(resolveRaceWorldId(activeWorld.worldId));
-                  }}
-                >
-                  <Sparkles size={18} aria-hidden="true" />
-                  <span>Poyga!</span>
-                </motion.button>
-              )}
-              {onStartZukkoMistake && (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
-                  className="btn-3d-cream mobile-thumb-mistake-btn btn-with-icon"
-                  onClick={() => {
-                    playFeedbackChime('pop');
-                    onStartZukkoMistake(resolveRaceWorldId(activeWorld.worldId));
-                  }}
-                >
-                  <img
-                    src={ZUKKO_MISTAKE_ASSETS.confused}
-                    alt=""
-                    aria-hidden="true"
-                    className="mobile-thumb-mistake-img"
-                    width={24}
-                    height={24}
-                  />
-                  <span>Xatoni top!</span>
-                </motion.button>
-              )}
-            </div>
-          )}
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.015 }}
+            whileTap={{ scale: 0.97 }}
+            className="btn-3d-gold child-home-games-btn btn-with-icon"
+            onClick={() => {
+              playFeedbackChime('pop');
+              setGamesHubOpen(true);
+            }}
+          >
+            <Gamepad2 size={22} strokeWidth={2.4} aria-hidden="true" />
+            <span>O‘yinlar</span>
+          </motion.button>
         </div>
       </div>
+
+      {/* Illustrated & Voiced «O‘yinlar» Hub Modal */}
+      <GamesHubModal
+        isOpen={gamesHubOpen}
+        onClose={() => setGamesHubOpen(false)}
+        onSelectTrainRace={
+          onStartTrainRace
+            ? () => onStartTrainRace(resolveRaceWorldId(activeWorld.worldId))
+            : undefined
+        }
+        onSelectZukkoMistake={
+          onStartZukkoMistake
+            ? () => onStartZukkoMistake(resolveRaceWorldId(activeWorld.worldId))
+            : undefined
+        }
+        onSelectAlphabet={onOpenAlphabetRecall}
+      />
 
       {/* Coming Soon Forest Info Modal */}
       <AnimatePresence>
@@ -682,133 +449,6 @@ export function ChildHome({
                   }}
                 >
                   Tushunarli
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Child In-Game Name & Picture Editor Modal (Randomize / Custom) */}
-      <AnimatePresence>
-        {profileModalOpen && onUpdateChildProfile && (
-          <div
-            className="modal-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="child-profile-modal-title"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                playFeedbackChime('pop');
-                setProfileModalOpen(false);
-              }
-            }}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 14 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 10 }}
-              className="modal-card child-profile-modal"
-            >
-              <div className="modal-header-row">
-                <h2 id="child-profile-modal-title" className="modal-title">
-                  O‘yinchi ismi va rasmi
-                </h2>
-                <button
-                  type="button"
-                  className="btn-circle-close"
-                  onClick={() => {
-                    playFeedbackChime('pop');
-                    setProfileModalOpen(false);
-                  }}
-                  aria-label="Yopish"
-                >
-                  <CloseIcon size={18} />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                className="btn-3d-gold btn-compact btn-with-icon"
-                onClick={handleRandomizeDraftProfile}
-              >
-                <RotateCcw size={15} />
-                <span>Tasodifiy belgilash</span>
-              </button>
-
-              <label className="pin-label" style={{ marginTop: 10 }}>
-                O‘yindagi ism (taxallus)
-                <input
-                  type="text"
-                  maxLength={20}
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  placeholder="Masalan: Zukko"
-                  className="parent-text-input auth-full-input"
-                />
-              </label>
-
-              <div className="nickname-presets-row" aria-label="Tayyor taxalluslar">
-                {NICKNAME_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    className={`btn-3d-cream btn-compact ${draftName === preset ? 'preset-active' : ''}`}
-                    onClick={() => {
-                      playFeedbackChime('pop');
-                      setDraftName(preset);
-                    }}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
-
-              <div className="avatar-picker-grid" role="radiogroup" aria-label="Rasm tanlash">
-                {AVATAR_OPTIONS.map((av) => {
-                  const selected = av.id === draftAvatarId;
-                  return (
-                    <button
-                      key={av.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className={`avatar-choice-btn ${selected ? 'avatar-choice-selected' : ''}`}
-                      style={{
-                        backgroundColor: av.bg,
-                        borderColor: selected ? '#059669' : av.border,
-                      }}
-                      onClick={() => {
-                        playFeedbackChime('pop');
-                        setDraftAvatarId(av.id);
-                      }}
-                    >
-                      <span className="avatar-choice-emoji avatar-visual-wrap" aria-hidden="true">
-                        <AvatarVisual avatarId={av.id} size={34} />
-                      </span>
-                      <span className="avatar-choice-label">{av.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="syllable-forest-modal-actions" style={{ marginTop: 10 }}>
-                <button
-                  type="button"
-                  className="btn-3d-emerald"
-                  onClick={handleSaveDraftProfile}
-                >
-                  Saqlash
-                </button>
-                <button
-                  type="button"
-                  className="btn-3d-cream"
-                  onClick={() => {
-                    playFeedbackChime('pop');
-                    setProfileModalOpen(false);
-                  }}
-                >
-                  Bekor qilish
                 </button>
               </div>
             </motion.div>

@@ -59,6 +59,7 @@ import {
   playInstructionAudio,
   playLetterRecallAudio,
   playWordItemAudio,
+  resolveGameShellVoiceSlot,
   startMicRecording,
   stopActiveAudio,
   verifyAudioWithStt,
@@ -244,13 +245,17 @@ export function TrainRaceGame({
     }
   }, [safeInitialQueue]);
 
-  // 1-time race intro voice slot on initial entry
+  // 1-time race intro voice slot on initial entry (use offline instruction when voice AI is unavailable)
   useEffect(() => {
     if (!introActive || hasPlayedSessionIntroRef.current) return;
     hasPlayedSessionIntroRef.current = true;
     hasAutoPlayedIntroRef.current = true;
+    if (!aiOnline && !resolveGameShellVoiceSlot('race_intro').recorded) {
+      void playInstructionAudio('instr_stage3_exam_offline_word');
+      return;
+    }
     void playGameShellVoiceSlot('race_intro');
-  }, [introActive]);
+  }, [introActive, aiOnline]);
 
   const totalStations = Math.max(1, raceQueue.length);
   const currentItem = raceQueue[stationIdx] ?? null;
@@ -489,6 +494,10 @@ export function TrainRaceGame({
   const replayRaceInstruction = () => {
     playFeedbackChime('pop');
     if (introActive) {
+      if (!aiOnline && !resolveGameShellVoiceSlot('race_intro').recorded) {
+        void playInstructionAudio('instr_stage3_exam_offline_word');
+        return;
+      }
       void playGameShellVoiceSlot('race_intro');
       return;
     }

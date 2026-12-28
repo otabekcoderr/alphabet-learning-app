@@ -149,17 +149,29 @@ export function ZukkoMistakeGame({
     void preloadAudioUrls(urls);
   }, [activeRound, sprintDone]);
 
-  // Play gentle intro once at the start of the game
+  // Play gentle intro once at the start of the game (if intro slot is unrecorded/silent, play target word audio)
   useEffect(() => {
     if (!activeRound || sprintDone || introPlayedRef.current) return;
     introPlayedRef.current = true;
     const opId = ++audioOpIdRef.current;
     setIsAudioPlaying(true);
-    void playGameShellVoiceSlot('mistake_intro').finally(() => {
-      if (mountedRef.current && audioOpIdRef.current === opId) {
-        setIsAudioPlaying(false);
+    void (async () => {
+      try {
+        const played = await playGameShellVoiceSlot('mistake_intro');
+        if (
+          !played &&
+          mountedRef.current &&
+          audioOpIdRef.current === opId &&
+          activeRound.item.audioSound
+        ) {
+          await playStaticAudioChain([activeRound.item.audioSound]);
+        }
+      } finally {
+        if (mountedRef.current && audioOpIdRef.current === opId) {
+          setIsAudioPlaying(false);
+        }
       }
-    });
+    })();
   }, [activeRound, sprintDone]);
 
   const runStaticAudio = useCallback(async (urls: readonly string[]) => {

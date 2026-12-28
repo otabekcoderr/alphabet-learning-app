@@ -265,9 +265,14 @@ describe('Alifbo 2.3.2 — Curriculum, Visuals, Auth Simplification, Guest Remin
       shouldPromptReturnSignup: false,
     });
 
+    // Child-First: Guest save reminder is strictly PIN-gated inside ParentCorner (never on child victory screen)
     const lessonPlayerSrc = fs.readFileSync(path.join(ROOT, 'src/components/LessonPlayer.tsx'), 'utf8');
-    expect(lessonPlayerSrc).toContain('victory-guest-reminder');
-    expect(lessonPlayerSrc).toContain('isGuest && onOpenGuestUpgrade');
+    expect(lessonPlayerSrc).not.toContain('victory-guest-reminder');
+    expect(lessonPlayerSrc).not.toContain('<GuestSaveBanner');
+
+    const parentCornerSrc = fs.readFileSync(path.join(ROOT, 'src/components/ParentCorner.tsx'), 'utf8');
+    expect(parentCornerSrc).toContain('<GuestSaveBanner');
+    expect(parentCornerSrc).toContain('onSaveAccount={onOpenGuestUpgrade}');
 
     const bannerSrc = fs.readFileSync(path.join(ROOT, 'src/components/GuestSaveBanner.tsx'), 'utf8');
     expect(bannerSrc).toContain('Bu raund:');

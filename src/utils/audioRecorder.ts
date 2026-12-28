@@ -1806,7 +1806,12 @@ export interface GameShellVoiceSlotEntry {
   futureStaticUrl: string;
   /** True only after the VoiceLab Malika MP3 is committed to `public/audio/` (test-enforced). */
   recorded: boolean;
-  fallbackStaticUrl: string;
+  /**
+   * Pre-generated static `/audio/*.mp3` fallback used while `recorded` is false,
+   * or `null` when no existing instruction clip matches accurately (caller plays
+   * target word audio or stays silent instead of playing a misleading instruction).
+   */
+  fallbackStaticUrl: string | null;
   scriptTextUz: string;
 }
 
@@ -1834,7 +1839,7 @@ export const GAME_SHELL_VOICE_SLOTS: Record<GameShellAudioSlot, GameShellVoiceSl
   mistake_intro: {
     futureStaticUrl: '/audio/instr_mistake_intro.mp3',
     recorded: false,
-    fallbackStaticUrl: '/audio/instr_stage1_constructor.mp3',
+    fallbackStaticUrl: null,
     scriptTextUz:
       'Voy, Zukko adashib qoldi! Rasmga qara va to‘g‘ri bo‘g‘in yoki harfni topib, Zukkoga yordam ber!',
   },
@@ -1858,8 +1863,8 @@ export function resolveGameShellVoiceSlot(slot: GameShellAudioSlot): GameShellVo
 
 /**
  * Play a future VoiceLab Malika MP3 slot if `recorded` is true; otherwise play
- * its pre-generated static fallback directly so the browser never issues 404
- * requests and never calls `/api/tts`.
+ * its pre-generated static fallback directly (or return `false` when fallback is
+ * intentionally `null`) so the browser never issues 404 requests and never calls `/api/tts`.
  */
 export async function playGameShellVoiceSlot(slot: GameShellAudioSlot): Promise<boolean> {
   const entry = resolveGameShellVoiceSlot(slot);
@@ -1870,6 +1875,9 @@ export async function playGameShellVoiceSlot(slot: GameShellAudioSlot): Promise<
     if (primary === 'played') return true;
     if (primary === 'aborted' || primary === 'autoplay_blocked') return false;
     if (myGen !== playbackGeneration) return false;
+  }
+  if (!entry.fallbackStaticUrl) {
+    return false;
   }
   const fallback = await tryPlayStaticUrl(entry.fallbackStaticUrl, myGen);
   return fallback === 'played';

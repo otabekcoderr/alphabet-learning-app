@@ -64,6 +64,7 @@ import {
   playInstructionAudio,
   playLetterRecallAudio,
   playPraiseAudio,
+  playStaticAudioChain,
   playSyllableAudio,
   playWordItemAudio,
   playWrongFeedbackAudio,
@@ -100,7 +101,6 @@ import { GameShellHud } from './games/GameShellHud';
 import { LetterTrainGame } from './games/LetterTrainGame';
 import { ZukkoMistakeGame } from './games/ZukkoMistakeGame';
 import { GameVisual } from './GameVisual';
-import { GuestSaveBanner } from './GuestSaveBanner';
 import { ArrowRight, Check, CloseIcon, Home, Mic, Sparkles, Square, Star, Volume2 } from './Icons';
 import { LetterBlock, tokenizeUzbekLettersOrdered } from './LetterBlock';
 import { StorybookBackdrop } from './StorybookBackdrop';
@@ -124,11 +124,9 @@ interface LessonPlayerProps {
   aiOnline: boolean;
   bismillahAlhamdulillahEnabled?: boolean;
   scriptMode?: UzbekScriptMode;
-  isGuest?: boolean;
   onLetterHintTap: (letter: string) => void;
   onWordCompleted: (report: WordAttemptReport) => void;
   onRoundFinished?: () => void;
-  onOpenGuestUpgrade?: () => void;
   onStartBonusRace?: (words: WordPoolItem[]) => void;
   onPlayAnotherRound: () => void;
   onBack: () => void;
@@ -304,11 +302,9 @@ export function LessonPlayer({
   aiOnline,
   bismillahAlhamdulillahEnabled = true,
   scriptMode = DEFAULT_UZBEK_SCRIPT_MODE,
-  isGuest = false,
   onLetterHintTap,
   onWordCompleted,
   onRoundFinished,
-  onOpenGuestUpgrade,
   onStartBonusRace,
   onPlayAnotherRound,
   onBack,
@@ -1997,17 +1993,6 @@ export function LessonPlayer({
               />
             )}
 
-            {isGuest && onOpenGuestUpgrade && (
-              <div className="victory-guest-reminder">
-                <GuestSaveBanner
-                  variant="compact"
-                  practicedCount={completedWordsCount}
-                  totalStars={roundStars}
-                  onSaveAccount={onOpenGuestUpgrade}
-                />
-              </div>
-            )}
-
             {(!bismillahAlhamdulillahEnabled || alhamdulillahDone) && (
               <div className="victory-actions">
                 <motion.button
@@ -2243,7 +2228,11 @@ export function LessonPlayer({
           onReplayAudio={() => {
             playFeedbackChime('pop');
             if (isZukkoMistakeStage1) {
-              void playGameShellVoiceSlot('mistake_intro');
+              void playGameShellVoiceSlot('mistake_intro').then((played) => {
+                if (!played && currentItem?.audioSound) {
+                  void playStaticAudioChain([currentItem.audioSound]);
+                }
+              });
               return;
             }
             void playInstructionAudio(

@@ -64,7 +64,7 @@ import {
 } from './storage/progressStorage';
 import { BISMILLAH_AUDIO_PATH, BismillahStartCard } from './components/BismillahAlhamdulillah';
 import { ChildHome } from './components/ChildHome';
-import { CloseIcon, Cloud, Lock, Star } from './components/Icons';
+import { Lock, Star } from './components/Icons';
 import {
   LEGAL_PATHS,
   LegalScreen,
@@ -72,7 +72,6 @@ import {
   type LegalKind,
 } from './components/LegalScreen';
 import type { WordAttemptReport } from './components/LessonPlayer';
-import { MascotSvg } from './components/MascotSvg';
 import { StorybookBackdrop } from './components/StorybookBackdrop';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { playFeedbackChime, preloadLessonSessionAudio, startGestureAudioClip } from './utils/audioRecorder';
@@ -188,13 +187,11 @@ export function App() {
   const [upgradeAuthOpen, setUpgradeAuthOpen] = useState<boolean>(false);
   const [pinResetAuthOpen, setPinResetAuthOpen] = useState<boolean>(false);
   const [sessionRestoreDone, setSessionRestoreDone] = useState<boolean>(false);
-  const [guestReturnPromptOpen, setGuestReturnPromptOpen] = useState<boolean>(false);
   const [shellFeedbackOpen, setShellFeedbackOpen] = useState<boolean>(false);
   const [previewWelcome, setPreviewWelcome] = useState<boolean>(false);
   const [legalKind, setLegalKind] = useState<LegalKind | null>(() =>
     typeof window !== 'undefined' ? resolveLegalKind(window.location.pathname) : null,
   );
-  const guestPromptCheckedRef = useRef<boolean>(false);
   const appOpenTrackedRef = useRef<boolean>(false);
   const latestAccountRef = useRef(state.account);
   latestAccountRef.current = state.account;
@@ -275,7 +272,6 @@ export function App() {
       setAuthUrlError(null);
       setUpgradeAuthOpen(false);
       setPinResetAuthOpen(false);
-      setGuestReturnPromptOpen(false);
       registerGuestAppVisit({ isGuest: false, hasCompletedOnboarding: true });
       const hydrated = hydrateAlifboState(payload.state);
       const hadGuestBefore =
@@ -807,8 +803,6 @@ export function App() {
     setEditingSurvey(false);
     setUpgradeAuthOpen(false);
     setPinResetAuthOpen(false);
-    setGuestReturnPromptOpen(false);
-    guestPromptCheckedRef.current = false;
     registerGuestAppVisit({ isGuest: false, hasCompletedOnboarding: false });
     setRemoteSessionActive(false);
     setAuthUrlError(null);
@@ -831,14 +825,10 @@ export function App() {
   const handleStartGuestTrial = useCallback(() => {
     const nowIso = new Date().toISOString();
     setUpgradeAuthOpen(false);
-    const visitInfo = registerGuestAppVisit({
+    registerGuestAppVisit({
       isGuest: true,
       hasCompletedOnboarding: true,
     });
-    if (visitInfo.shouldPromptReturnSignup) {
-      guestPromptCheckedRef.current = true;
-      setGuestReturnPromptOpen(true);
-    }
     if (state.surveyData === null) {
       setRoundWorldId(1);
     }
@@ -968,30 +958,18 @@ export function App() {
     if (!sessionRestoreDone || state.account === null) return;
     if (!isGuest) {
       registerGuestAppVisit({ isGuest: false, hasCompletedOnboarding: true });
-      setGuestReturnPromptOpen(false);
-      guestPromptCheckedRef.current = false;
       return;
     }
-    if (guestPromptCheckedRef.current || state.surveyData === null) {
+    if (state.surveyData === null) {
       return;
     }
-    guestPromptCheckedRef.current = true;
-    const visitInfo = registerGuestAppVisit({
+    registerGuestAppVisit({
       isGuest: true,
       hasCompletedOnboarding: true,
     });
-    if (visitInfo.shouldPromptReturnSignup) {
-      setGuestReturnPromptOpen(true);
-    }
   }, [sessionRestoreDone, state.account, isGuest, state.surveyData]);
 
   const totalStarsAll = state.totalStars + state.totalEffortStars;
-  const masteredWordsCount = useMemo(
-    () =>
-      DYNAMIC_WORD_POOL.filter((item) => state.wordProgress[item.id]?.status === 'mastered')
-        .length,
-    [state.wordProgress],
-  );
   const activeRoundWorld =
     READING_WORLDS.find((w) => w.worldId === roundWorldId) ?? READING_WORLDS[0]!;
 
@@ -1221,14 +1199,9 @@ export function App() {
           aiOnline={aiOnline}
           bismillahAlhamdulillahEnabled={state.bismillahAlhamdulillahEnabled}
           scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
-          isGuest={isGuest}
           onLetterHintTap={handleLetterHintTap}
           onWordCompleted={handleWordCompleted}
           onRoundFinished={handleRoundFinished}
-          onOpenGuestUpgrade={() => {
-            setTab('home');
-            setUpgradeAuthOpen(true);
-          }}
           onStartBonusRace={(words) => {
             if (roundWorldId <= 4) {
               startTrainRace(roundWorldId as 1 | 2 | 3 | 4, words);
@@ -1554,6 +1527,10 @@ export function App() {
           onSignOut={handleSignOut}
           onOpenGuestUpgrade={() => setUpgradeAuthOpen(true)}
           onOpenLegal={openLegalPage}
+          onOpenWelcome={() => {
+            exitParentAreaToChildHome();
+            setPreviewWelcome(true);
+          }}
           onMarkNotificationsRead={(ids) => {
             setState((prev) => ({
               ...prev,
@@ -1565,54 +1542,37 @@ export function App() {
     );
   }
 
-  // Child Home Screen (Mockup 04 & Mobile Phone 1)
+  // Child-First Home Screen
   return (
-    <div className="app-shell">
+    <div className="app-shell app-shell-child-home">
       <StorybookBackdrop />
 
       <header className="app-header">
-        <div className="app-header-left">
-          <button
-            type="button"
-            className="brand"
-            onClick={() => {
-              playFeedbackChime('pop');
-              setPreviewWelcome(true);
-            }}
-            title="Bosh sahifa"
-            aria-label="ZukkoKids — Bosh sahifa"
-          >
+        <div className="app-header-brand-slot">
+          <span className="brand brand-static" aria-label="ZukkoKids">
             <img src="/images/logo.webp" alt="ZukkoKids" className="brand-logo-img" draggable={false} />
-          </button>
-
-          <span className="stars-pill-3d" aria-label="Jami yulduzlar">
-            <Star size={18} fill="#F59E0B" color="#B45309" />
-            <span>{totalStarsAll}</span>
           </span>
-
-          <button
-            type="button"
-            className="abc-pill-3d nav-btn btn-hear-child"
-            onClick={() => {
-              playFeedbackChime('pop');
-              setTab('alphabet');
-            }}
-            aria-label="O‘zbek Alifbosi — 29 ta harf va tutuq belgisi"
-          >
-            <span className="abc-letter abc-a">A</span>
-            <span className="abc-letter abc-b">B</span>
-            <span className="abc-letter abc-c">D</span>
-          </button>
         </div>
 
-        <button
-          type="button"
-          className="btn-3d-cream btn-compact btn-with-icon nav-btn"
-          onClick={handleOpenParentButton}
-        >
-          <span>Ota-ona</span>
-          <Lock size={15} color="#D97706" />
-        </button>
+        <div className="app-header-stars-slot">
+          <span className="stars-pill-3d stars-pill-hero" aria-label="Jami yulduzlar">
+            <Star size={20} fill="#F59E0B" color="#B45309" />
+            <span>{totalStarsAll}</span>
+          </span>
+        </div>
+
+        <div className="app-header-parent-slot">
+          <button
+            type="button"
+            className="btn-3d-cream btn-compact btn-with-icon nav-btn parent-lock-btn"
+            onClick={handleOpenParentButton}
+            aria-label={isGuest ? 'Ota-ona bo‘limi (hisobni saqlash tavsiyasi bor)' : 'Ota-ona bo‘limi'}
+          >
+            <span>Ota-ona</span>
+            <Lock size={15} color="#D97706" />
+            {isGuest && <span className="parent-notice-dot" aria-hidden="true" />}
+          </button>
+        </div>
       </header>
 
       {loaded.recoveredCorruptData && (
@@ -1624,25 +1584,7 @@ export function App() {
       <main className="app-main">
         <ChildHome
           childName={state.profile.name}
-          avatarId={state.profile.avatarId}
-          publicId={displayPublicId}
-          isGuest={isGuest}
-          onOpenGuestUpgrade={() => {
-            setTab('home');
-            setUpgradeAuthOpen(true);
-          }}
-          onUpdateChildProfile={(patch) =>
-            setState((prev) => ({
-              ...prev,
-              profile: {
-                ...prev.profile,
-                name: patch.name,
-                avatarId: patch.avatarId,
-              },
-            }))
-          }
           seenWordIds={state.seenWordIds}
-          masteredWordsCount={masteredWordsCount}
           activeWorldId={state.activeWorldId}
           screenTime={screenTime}
           onStartWorldRound={startWorldRound}
@@ -1652,98 +1594,6 @@ export function App() {
           onOpenAlphabetRecall={() => setTab('alphabet')}
         />
       </main>
-
-      <footer className="app-beta-footer">
-        <span>ZukkoKids</span>
-        <button
-          type="button"
-          className="beta-feedback-link"
-          onClick={() => {
-            playFeedbackChime('pop');
-            setPreviewWelcome(true);
-          }}
-        >
-          Bosh sahifa
-        </button>
-      </footer>
-
-      {guestReturnPromptOpen && isGuest && !upgradeAuthOpen && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="guest-return-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              playFeedbackChime('pop');
-              setGuestReturnPromptOpen(false);
-            }
-          }}
-        >
-          <div className="modal-card guest-return-modal">
-            <div className="modal-header-row">
-              <div className="modal-title-with-icon">
-                <span className="modal-icon-badge" aria-hidden="true">
-                  <MascotSvg size={28} />
-                </span>
-                <h2 id="guest-return-modal-title" className="modal-title">
-                  Qaytganingizdan xursandmiz!
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="btn-circle-close"
-                onClick={() => {
-                  playFeedbackChime('pop');
-                  setGuestReturnPromptOpen(false);
-                }}
-                aria-label="Yopish"
-              >
-                <CloseIcon size={18} />
-              </button>
-            </div>
-
-            <p className="onboarding-text" style={{ marginTop: 8 }}>
-              Siz hozir <strong>Sinov rejimida</strong>siz. Natijalaringiz faqat shu brauzerda
-              saqlanmoqda. Telegram yoki Google orqali 10 soniyada ro‘yxatdan o‘tsangiz, barcha
-              yulduzlar va o‘qilgan so‘zlar bulutda saqlanadi hamda kundalik eslatmalar yoqiladi!
-            </p>
-
-            {(state.seenWordIds.length > 0 || totalStarsAll > 0) && (
-              <div className="guest-return-stats">
-                <span>{state.seenWordIds.length} ta ko‘rilgan so‘z</span>
-                <span>·</span>
-                <span>{totalStarsAll} ta yulduzcha</span>
-              </div>
-            )}
-
-            <div className="guest-return-actions">
-              <button
-                type="button"
-                className="btn-3d-emerald btn-with-icon"
-                onClick={() => {
-                  playFeedbackChime('pop');
-                  setGuestReturnPromptOpen(false);
-                  setUpgradeAuthOpen(true);
-                }}
-              >
-                <Cloud size={18} aria-hidden="true" />
-                <span>Telegram / Google bilan ro‘yxatdan o‘tish</span>
-              </button>
-              <button
-                type="button"
-                className="btn-3d-cream"
-                onClick={() => {
-                  playFeedbackChime('pop');
-                  setGuestReturnPromptOpen(false);
-                }}
-              >
-                Keyinroq (Sinovda davom etish)
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {onboardingModal.open && (
         <Suspense fallback={<ScreenLoadingFallback />}>

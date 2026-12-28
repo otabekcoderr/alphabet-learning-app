@@ -6,14 +6,14 @@
 
 ---
 
-## Yagona Audio Qarz Jadvali (Jami: 14 ta fayl)
+## Yagona Audio Qarz Jadvali (Jami: 17 ta fayl)
 
 | # | Fayl (`public/audio/`) | Holat | Qayerda ishlatiladi | Hozirgi fallback / routing | Malika uchun matn (skript) | Sabab / QA izohi | Ustuvorlik |
 | :-: | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
 | 1 | `syl_qo.mp3` | Mavjud — qayta yozish | Bo‘g‘in pufakchalari, Konstruktor, `ZukkoMistakeGame` | Hozirgi `syl_qo.mp3` (`ZukkoMistakeGame` da past ustuvorlik) | `qo` (aniq qisqa «qo» bo‘g‘ini) | Handoff ro‘yxati — `o / oʻ` kontrastida aniq eshitilishini tasdiqlang | **P1** |
 | 2 | `syl_qo_ap.mp3` | Mavjud — qayta yozish | `QO‘-ZI-QO-RIN` va `o / oʻ` kontrastli mashqlar | Hozirgi `syl_qo_ap.mp3` (`ZukkoMistakeGame` da past ustuvorlik) | `qoʻ` (aniq «qoʻ» bo‘g‘ini, `qo` dan yaqqol farqli) | Handoff ro‘yxati — `qo` bilan adashib ketmasligi uchun qayta yozish | **P1** |
 | 3 | `syl_mon.mp3` | Mavjud — qayta yozish | `LI-MON`, `KA-MON`, `SHIR-MON`, ko‘plab distraktorlar | Hozirgi `syl_mon.mp3` (`ZukkoMistakeGame` da past ustuvorlik) | `mon` (aniq «mon» bo‘g‘ini) | Handoff ro‘yxati — eng ko‘p ishlatiladigan bo‘g‘inlardan biri, talaffuzini tasdiqlang | **P1** |
-| 4 | `instr_mistake_intro.mp3` | Yo‘q — yangi | `ZukkoMistakeGame` (raund/sprint boshlanishi) | `instr_stage1_constructor.mp3` (`recorded: false`) | `Voy, Zukko adashib qoldi! Rasmga qara va to‘g‘ri bo‘g‘in yoki harfni topib, Zukkoga yordam ber!` | 2.5-A 3-o‘yin kirish yo‘riqnomasi | **P1** |
+| 4 | `instr_mistake_intro.mp3` | Yo‘q — yangi | `ZukkoMistakeGame` (raund/sprint boshlanishi) | `null` → joriy so‘z statik audiosi (`recorded: false`) | `Voy, Zukko adashib qoldi! Rasmga qara va to‘g‘ri bo‘g‘in yoki harfni topib, Zukkoga yordam ber!` | 2.5-A 3-o‘yin kirish yo‘riqnomasi (noto‘g‘ri konstruktor fallbacki olib tashlandi) | **P1** |
 | 5 | `instr_mistake_fixed.mp3` | Yo‘q — yangi | `ZukkoMistakeGame` (xato tuzatilganda) | `praise_2.mp3` (`recorded: false`) | `Barakalla! Zukkoning xatosini tuzatding!` | 2.5-A 3-o‘yin muvaffaqiyat daldasi | **P1** |
 | 6 | `instr_mistake_victory.mp3` | Yo‘q — yangi | `ZukkoMistakeGame` (5 raundlik sprint yakuni) | `praise_round_complete.mp3` (`recorded: false`) | `Ofarin! Bugun Zukkoga barcha xatolarni topishga yordam berding!` | 2.5-A 3-o‘yin g‘alaba ekrani | **P1** |
 | 7 | `instr_race_intro.mp3` | Yo‘q — yangi | `TrainRaceGame` (poyga boshlanishi) | `instr_stage3_exam_voice_word.mp3` (`recorded: false`) | `Poyezd poygasiga xush kelibsan! Har bir so‘zni ovoz chiqarib o‘qi — shunda poyezding tezlab marraga uchadi!` | 2.5-A 2-o‘yin kirish yo‘riqnomasi | **P2** |
@@ -24,6 +24,9 @@
 | 12 | `letter_l.mp3` | Mavjud — qayta yozish | Alifbo kartasi (`L — Lola`) | `resolveLetterRecallAudioSequence('L')` → `sound_l.mp3` + `letter_l.mp3` | `L. Lola.` (boshidagi «L» yutilmasdan aniq) | QA auditi: boshidagi «L.» tovushi yutilib qolgan (`audioRecorder.ts:899`) | **P2** |
 | 13 | `sound_r.mp3` | Mavjud — qayta yozish | Alifbo va pufakchalar (`R` tovushi) | Hozirgi `sound_r.mp3` ishlatilmoqda | `rrrr` (toza titroq fonetik «r», ortiqcha shovqinsiz) | Handoff ro‘yxati — inson/Malika etalon yozuvini tasdiqlang | **P3** |
 | 14 | `letter_r.mp3` | Mavjud — qayta yozish | Alifbo kartasi (`R — Ro‘mol`) | Hozirgi `letter_r.mp3` ishlatilmoqda | `R. Ro‘mol.` | Handoff ro‘yxati — «R» talaffuzi va pauzasini tasdiqlang | **P3** |
+| 15 | `hub_game_race.mp3` | Yo‘q — yangi | `GamesHubModal` (`Poyezd poygasi` `🔊` tugmasi) | Keshli `/api/tts` (`speakUzbekText`, oflaynda `pop`) | `Poyezd poygasi!` | Child-First O‘yinlar oynasi qisqa ovozli nomi | **P2** |
+| 16 | `hub_game_mistake.mp3` | Yo‘q — yangi | `GamesHubModal` (`Xatoni top!` `🔊` tugmasi) | Keshli `/api/tts` (`speakUzbekText`, oflaynda `pop`) | `Xatoni top!` | Child-First O‘yinlar oynasi qisqa ovozli nomi | **P2** |
+| 17 | `hub_game_alphabet.mp3` | Yo‘q — yangi | `GamesHubModal` (`Harflar` `🔊` tugmasi) | `/audio/instr_alpha_chart.mp3` | `Harflar!` | Child-First O‘yinlar oynasi qisqa ovozli nomi | **P2** |
 
 ---
 
