@@ -5417,7 +5417,7 @@ h4,
   }
 
   .app-shell-child-home {
-    padding-bottom: calc(156px + var(--safe-bottom));
+    padding-bottom: calc(168px + var(--safe-bottom));
   }
 
   .child-home-layout {
@@ -9678,6 +9678,64 @@ h4,
   .games-hub-card-img {
     max-height: 68px;
     max-width: 96px;
+  }
+}
+
+@media (min-width: 768px) and (max-height: 820px) {
+  .app-shell-child-home {
+    padding-top: 6px;
+    padding-bottom: 8px;
+  }
+
+  .app-shell-child-home .app-header {
+    padding: 0 0 4px;
+  }
+
+  .child-home-shell {
+    gap: 4px;
+  }
+
+  .child-home-greeting-bar {
+    padding: 3px 6px 3px 16px;
+  }
+
+  .child-home-greeting-audio-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .child-home-map-stage .home-map-stack {
+    gap: 2px;
+  }
+
+  .child-home-map-stage .adventure-map-board {
+    padding: 0 8px;
+  }
+
+  .child-home-map-stage .island-art-wrap {
+    width: clamp(4.75rem, 11dvh, 6.25rem);
+  }
+
+  .child-home-map-stage .island-node-active .island-art-wrap {
+    width: clamp(5.5rem, 12.5dvh, 7.25rem);
+  }
+
+  .child-home-map-stage .island-art-wrap.island-art-forest {
+    width: clamp(4rem, 9dvh, 5.25rem);
+  }
+
+  .child-home-map-stage .adventure-row-center {
+    margin: -14px 0;
+  }
+
+  .child-home-map-stage .island-node-coming-soon {
+    padding: 3px 12px;
+  }
+
+  .child-home-action-dock {
+    padding: 2px 0 0;
   }
 }
 
