@@ -5,22 +5,20 @@ import { ALIFBE_LETTERS_29 } from '../../data/curriculum';
 import {
   BEGINNER_TRACE_SPECS,
   LETTER_ISLAND_ASSETS,
-  TRACE_COMPONENT_COVERAGE_THRESHOLD,
-  TRACE_GRID_SIZE,
-  TRACE_SINGLE_COVERAGE_THRESHOLD,
+  TRACE_CENTERLINE_HIT_RADIUS_NORM,
+  TRACE_STROKE_COVERAGE_THRESHOLD,
   TWIN_HINT_WRONG_THRESHOLD,
   TWIN_SOUND_PAIRS,
   TWIN_TAP_COOLDOWN_MS,
-  applyTraceBrushStroke,
+  applyCenterlineBrushStroke,
   buildBridgePairTasks,
-  buildSnappedGuideStrokes,
   buildTraceRoundLetters,
   buildTwinSoundRounds,
   createInitialTwinGameState,
-  createTraceCoverageState,
+  createTraceCenterlineState,
   evaluateTwinAnswerTap,
-  findNextUncoveredHintPoint,
-  isPointInTraceMask,
+  findNextUncoveredCenterlineHint,
+  mapCenterlineStrokesToInkBox,
   resolveTraceGuideStrokes,
 } from '../letterIslandEngine';
 
@@ -30,39 +28,6 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 function publicAssetExists(publicUrl: string): boolean {
   const rel = publicUrl.replace(/^\//, '');
   return fs.existsSync(path.join(PUBLIC_DIR, rel));
-}
-
-/** Build a synthetic 3-component `Ö` mask: main `O` ring + left umlaut dot + right umlaut dot. */
-function buildSyntheticOmlautMask(gridSize: number): boolean[] {
-  const mask = new Array<boolean>(gridSize * gridSize).fill(false);
-  const cx = gridSize / 2;
-  const cy = gridSize * 0.62;
-  const outerR = gridSize * 0.34;
-  const innerR = gridSize * 0.21;
-
-  for (let r = 0; r < gridSize; r++) {
-    for (let c = 0; c < gridSize; c++) {
-      const dist = Math.hypot(c + 0.5 - cx, r + 0.5 - cy);
-      if (dist <= outerR && dist >= innerR) {
-        mask[r * gridSize + c] = true;
-      }
-    }
-  }
-
-  // Left dot (2x2 cells near top-left)
-  for (let r = 3; r <= 4; r++) {
-    for (let c = 9; c <= 10; c++) {
-      mask[r * gridSize + c] = true;
-    }
-  }
-  // Right dot (2x2 cells near top-right)
-  for (let r = 3; r <= 4; r++) {
-    for (let c = 17; c <= 18; c++) {
-      mask[r * gridSize + c] = true;
-    }
-  }
-
-  return mask;
 }
 
 describe('letterIslandEngine — Audio & Visual Assets Verification', () => {
@@ -120,70 +85,104 @@ describe('letterIslandEngine — Audio & Visual Assets Verification', () => {
   });
 });
 
-describe('letterIslandEngine — Mode 1: Connected Components, Strict Coverage & Guide Snapping', () => {
-  it('requires BOTH >= 82% overall coverage AND >= 60% of every connected component (Ö dots test)', () => {
-    const mask = buildSyntheticOmlautMask(TRACE_GRID_SIZE);
-    let state = createTraceCoverageState(
-      mask,
-      TRACE_GRID_SIZE,
-      TRACE_SINGLE_COVERAGE_THRESHOLD,
-      TRACE_COMPONENT_COVERAGE_THRESHOLD,
-    );
+describe('letterIslandEngine — Mode 1: Duolingo-ABC Centerline Checkpoints & Smooth Curves', () => {
+  const INK_BOX = { left: 0.12, top: 0.12, right: 0.88, bottom: 0.88 };
 
-    // Must detect 3 distinct connected components: main O ring + 2 top umlaut dots
-    expect(state.components).toHaveLength(3);
+  it('completes a single-pass natural trace of O without requiring coloring in the thick outline', () => {
+    const mapped = mapCenterlineStrokesToInkBox(resolveTraceGuideStrokes('O'), INK_BOX);
+    let state = createTraceCenterlineState(mapped, TRACE_STROKE_COVERAGE_THRESHOLD);
+
+    expect(state.strokes).toHaveLength(1);
     expect(state.isComplete).toBe(false);
 
-    // Scribble in empty corner — must NOT inflate coverage
-    state = applyTraceBrushStroke(state, { x: 0.04, y: 0.04 }, { x: 0.08, y: 0.08 }, 0.05);
-    expect(state.coverage).toBe(0);
+    // Scribble in far corner — must NOT advance checkpoints
+    state = applyCenterlineBrushStroke(
+      state,
+      { x: 0.02, y: 0.02 },
+      { x: 0.06, y: 0.06 },
+      TRACE_CENTERLINE_HIT_RADIUS_NORM,
+    );
+    expect(state.hitCheckpoints).toBe(0);
 
-    // Trace 100% of the main O ring ONLY (leaving both top dots completely untouched)
-    const ringSteps = 24;
-    const cx = 0.5;
-    const cy = 0.62;
-    const r = 0.275;
-    for (let i = 0; i < ringSteps; i++) {
-      const a0 = (i / ringSteps) * Math.PI * 2;
-      const a1 = ((i + 1) / ringSteps) * Math.PI * 2;
-      state = applyTraceBrushStroke(
+    // Single smooth finger pass along the centerline of O completes it cleanly!
+    const ring = mapped[0]!;
+    for (let i = 1; i < ring.length; i++) {
+      state = applyCenterlineBrushStroke(
         state,
-        { x: cx + Math.cos(a0) * r, y: cy + Math.sin(a0) * r },
-        { x: cx + Math.cos(a1) * r, y: cy + Math.sin(a1) * r },
-        0.09,
+        ring[i - 1]!,
+        ring[i]!,
+        TRACE_CENTERLINE_HIT_RADIUS_NORM,
       );
     }
 
-    // Overall coverage is > 85%, yet BOTH dots are missing -> MUST NOT complete!
-    expect(state.coverage).toBeGreaterThanOrEqual(0.82);
-    expect(state.allComponentsCovered).toBe(false);
-    expect(state.isComplete).toBe(false);
-
-    // Hint must point directly into one of the uncovered top dots (y < 0.25)
-    const hint1 = findNextUncoveredHintPoint(state);
-    expect(hint1).not.toBeNull();
-    expect(hint1!.y).toBeLessThan(0.25);
-    expect(isPointInTraceMask(hint1!, state.targetSet, TRACE_GRID_SIZE)).toBe(true);
-
-    // Trace ONLY the left dot -> still missing right dot -> MUST NOT complete!
-    state = applyTraceBrushStroke(state, { x: 9.8 / 28, y: 3.8 / 28 }, { x: 10.2 / 28, y: 4.2 / 28 }, 0.06);
-    expect(state.allComponentsCovered).toBe(false);
-    expect(state.isComplete).toBe(false);
-
-    // Hint now points directly into the right dot (x > 0.55, y < 0.25)
-    const hint2 = findNextUncoveredHintPoint(state);
-    expect(hint2).not.toBeNull();
-    expect(hint2!.x).toBeGreaterThan(0.55);
-    expect(hint2!.y).toBeLessThan(0.25);
-
-    // Trace the right dot -> ALL 3 components covered + overall >= 82% -> COMPLETE!
-    state = applyTraceBrushStroke(state, { x: 17.8 / 28, y: 3.8 / 28 }, { x: 18.2 / 28, y: 4.2 / 28 }, 0.06);
-    expect(state.allComponentsCovered).toBe(true);
+    expect(state.allStrokesComplete).toBe(true);
     expect(state.isComplete).toBe(true);
-    expect(findNextUncoveredHintPoint(state)).toBeNull();
+    expect(findNextUncoveredCenterlineHint(state)).toBeNull();
   });
 
-  it('guarantees 100% of snapped guide points stay strictly inside the glyph mask for all 18 traceable letters (including Ö, Ğ, Ş, Ç)', () => {
+  it('requires BOTH the main O ring AND both top dots on Ö (1-tap per dot, never completes without dots)', () => {
+    const mapped = mapCenterlineStrokesToInkBox(resolveTraceGuideStrokes('Ö'), INK_BOX);
+    let state = createTraceCenterlineState(mapped, TRACE_STROKE_COVERAGE_THRESHOLD);
+
+    // 3 strokes: O ring + left dot + right dot
+    expect(state.strokes).toHaveLength(3);
+    expect(state.strokes[0]!.isDot).toBe(false);
+    expect(state.strokes[1]!.isDot).toBe(true);
+    expect(state.strokes[2]!.isDot).toBe(true);
+
+    // Trace 100% of the main O ring ONLY (leaving both top dots untouched)
+    const ring = mapped[0]!;
+    for (let i = 1; i < ring.length; i++) {
+      state = applyCenterlineBrushStroke(
+        state,
+        ring[i - 1]!,
+        ring[i]!,
+        TRACE_CENTERLINE_HIT_RADIUS_NORM,
+      );
+    }
+
+    expect(state.strokes[0]!.isComplete).toBe(true);
+    expect(state.strokes[1]!.isComplete).toBe(false);
+    expect(state.strokes[2]!.isComplete).toBe(false);
+    expect(state.isComplete).toBe(false);
+
+    // Next hint must point directly to the left umlaut dot!
+    const hint1 = findNextUncoveredCenterlineHint(state);
+    expect(hint1).not.toBeNull();
+    expect(hint1!.y).toBeLessThan(0.28);
+    expect(hint1!.x).toBeLessThan(0.5);
+
+    // Single gentle tap on the left dot completes stroke 1, still missing right dot
+    const leftDot = mapped[1]![0]!;
+    state = applyCenterlineBrushStroke(
+      state,
+      leftDot,
+      leftDot,
+      TRACE_CENTERLINE_HIT_RADIUS_NORM,
+    );
+    expect(state.strokes[1]!.isComplete).toBe(true);
+    expect(state.isComplete).toBe(false);
+
+    // Next hint points directly to the right umlaut dot!
+    const hint2 = findNextUncoveredCenterlineHint(state);
+    expect(hint2).not.toBeNull();
+    expect(hint2!.y).toBeLessThan(0.28);
+    expect(hint2!.x).toBeGreaterThan(0.5);
+
+    // Single gentle tap on the right dot completes Ö!
+    const rightDot = mapped[2]![0]!;
+    state = applyCenterlineBrushStroke(
+      state,
+      rightDot,
+      rightDot,
+      TRACE_CENTERLINE_HIT_RADIUS_NORM,
+    );
+    expect(state.allStrokesComplete).toBe(true);
+    expect(state.isComplete).toBe(true);
+    expect(findNextUncoveredCenterlineHint(state)).toBeNull();
+  });
+
+  it('produces uniform-spacing, smooth, in-bounds mathematical centerlines for all 18 traceable letters (including Ö, Ğ, Ş, Ç)', () => {
     const traceableGlyphs = [
       ...BEGINNER_TRACE_SPECS.map((s) => s.letterKey),
       'Ö',
@@ -191,29 +190,31 @@ describe('letterIslandEngine — Mode 1: Connected Components, Strict Coverage &
       'Ş',
       'Ç',
     ];
-    const inkBox = { left: 0.12, top: 0.12, right: 0.88, bottom: 0.88 };
-    const sampleMask = buildSyntheticOmlautMask(TRACE_GRID_SIZE);
-    const cov = createTraceCoverageState(sampleMask, TRACE_GRID_SIZE);
 
     for (const glyph of traceableGlyphs) {
-      const localStrokes = resolveTraceGuideStrokes(glyph);
-      expect(localStrokes.length, `Missing guide strokes for ${glyph}`).toBeGreaterThan(0);
+      const fine = mapCenterlineStrokesToInkBox(resolveTraceGuideStrokes(glyph), INK_BOX, 0.014);
+      expect(fine.length, `Missing centerlines for ${glyph}`).toBeGreaterThan(0);
 
-      const snapped = buildSnappedGuideStrokes(
-        localStrokes,
-        inkBox,
-        cov.targetIndices,
-        TRACE_GRID_SIZE,
-      );
-      expect(snapped.length).toBe(localStrokes.length);
-
-      for (const stroke of snapped) {
-        expect(stroke.length).toBeGreaterThan(0);
+      for (const stroke of fine) {
         for (const pt of stroke) {
-          expect(
-            isPointInTraceMask(pt, cov.targetSet, TRACE_GRID_SIZE),
-            `Guide point (${pt.x.toFixed(3)}, ${pt.y.toFixed(3)}) for "${glyph}" fell outside mask`,
-          ).toBe(true);
+          expect(pt.x).toBeGreaterThanOrEqual(INK_BOX.left - 0.001);
+          expect(pt.x).toBeLessThanOrEqual(INK_BOX.right + 0.001);
+          expect(pt.y).toBeGreaterThanOrEqual(INK_BOX.top - 0.001);
+          expect(pt.y).toBeLessThanOrEqual(INK_BOX.bottom + 0.001);
+        }
+
+        // Verify constant-speed uniform spacing (no sudden jumps along any curve)
+        if (stroke.length >= 3) {
+          const segLens: number[] = [];
+          for (let i = 1; i < stroke.length; i++) {
+            segLens.push(
+              Math.hypot(stroke[i]!.x - stroke[i - 1]!.x, stroke[i]!.y - stroke[i - 1]!.y),
+            );
+          }
+          const maxLen = Math.max(...segLens);
+          const minLen = Math.min(...segLens);
+          expect(maxLen, `Jump detected in ${glyph}`).toBeLessThan(0.03);
+          expect(maxLen - minLen, `Uneven speed in ${glyph}`).toBeLessThan(0.012);
         }
       }
     }
