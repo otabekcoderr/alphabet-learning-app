@@ -17,9 +17,11 @@ export const LETTER_ISLAND_ASSETS = {
 } as const;
 
 export const TRACE_GRID_SIZE = 28;
-export const TRACE_SINGLE_COVERAGE_THRESHOLD = 0.65;
-export const TRACE_DIGRAPH_COVERAGE_THRESHOLD = 0.62;
-export const TRACE_DEFAULT_BRUSH_RADIUS_NORM = 0.095;
+export const TRACE_SINGLE_COVERAGE_THRESHOLD = 0.82;
+export const TRACE_DIGRAPH_COVERAGE_THRESHOLD = 0.78;
+export const TRACE_COMPONENT_COVERAGE_THRESHOLD = 0.6;
+/** Logical brush radius (~17.4px on a 280px logical canvas) — proportional to glyph stroke width. */
+export const TRACE_DEFAULT_BRUSH_RADIUS_NORM = 0.062;
 
 export const TWIN_TAP_COOLDOWN_MS = 250;
 export const TWIN_HINT_WRONG_THRESHOLD = 2;
@@ -29,7 +31,20 @@ export interface NormPoint {
   readonly y: number;
 }
 
+export interface NormInkBox {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 export type TraceGuideStroke = readonly NormPoint[];
+
+export interface TraceMaskComponent {
+  readonly id: number;
+  readonly indices: readonly number[];
+  readonly centroid: NormPoint;
+}
 
 export interface TraceLetterTask {
   readonly letterKey: string;
@@ -37,6 +52,8 @@ export interface TraceLetterTask {
   readonly pairDisplay: string;
   readonly exampleWord: string;
   readonly audioSound: string;
+  readonly wordAudioUrl: string;
+  readonly wordImageUrl: string;
   readonly isDigraph: boolean;
   readonly coverageThreshold: number;
   readonly guideStrokes: readonly TraceGuideStroke[];
@@ -45,9 +62,13 @@ export interface TraceLetterTask {
 export interface TraceCoverageState {
   readonly gridSize: number;
   readonly targetIndices: readonly number[];
+  readonly targetSet: ReadonlySet<number>;
+  readonly components: readonly TraceMaskComponent[];
   readonly coveredSet: ReadonlySet<number>;
   readonly coverage: number;
   readonly threshold: number;
+  readonly componentThreshold: number;
+  readonly allComponentsCovered: boolean;
   readonly isComplete: boolean;
 }
 
@@ -142,240 +163,257 @@ export function getAlifbeLetterOrThrow(letterKey: string): AlifbeLetterInfo {
 }
 
 /**
- * Curated normalized [0..1] guide strokes for animated tracing hints on the
- * HTML5 Canvas. Coordinates match centered `Baloo 2` 800-weight uppercase glyphs.
+ * Curated glyph-local `[0..1]` guide strokes (relative to each glyph's real
+ * non-transparent ink bounding box). Multi-part diacritic glyphs (`Ö`, `Ğ`, `Ş`, `Ç`)
+ * define separate strokes in pedagogical writing order (main body first, then accents).
  */
 const TRACE_GUIDE_STROKES_BY_GLYPH: Readonly<Record<string, readonly TraceGuideStroke[]>> = {
   O: [
     [
-      { x: 0.5, y: 0.2 },
-      { x: 0.3, y: 0.3 },
-      { x: 0.25, y: 0.5 },
-      { x: 0.3, y: 0.7 },
-      { x: 0.5, y: 0.8 },
-      { x: 0.7, y: 0.7 },
-      { x: 0.75, y: 0.5 },
-      { x: 0.7, y: 0.3 },
-      { x: 0.5, y: 0.2 },
+      { x: 0.5, y: 0.08 },
+      { x: 0.16, y: 0.24 },
+      { x: 0.1, y: 0.5 },
+      { x: 0.16, y: 0.76 },
+      { x: 0.5, y: 0.92 },
+      { x: 0.84, y: 0.76 },
+      { x: 0.9, y: 0.5 },
+      { x: 0.84, y: 0.24 },
+      { x: 0.5, y: 0.08 },
     ],
   ],
   A: [
     [
-      { x: 0.5, y: 0.2 },
-      { x: 0.26, y: 0.8 },
+      { x: 0.5, y: 0.08 },
+      { x: 0.14, y: 0.92 },
     ],
     [
-      { x: 0.5, y: 0.2 },
-      { x: 0.74, y: 0.8 },
+      { x: 0.5, y: 0.08 },
+      { x: 0.86, y: 0.92 },
     ],
     [
-      { x: 0.35, y: 0.58 },
-      { x: 0.65, y: 0.58 },
+      { x: 0.28, y: 0.66 },
+      { x: 0.72, y: 0.66 },
     ],
   ],
   M: [
     [
-      { x: 0.22, y: 0.8 },
-      { x: 0.22, y: 0.22 },
-      { x: 0.5, y: 0.58 },
-      { x: 0.78, y: 0.22 },
-      { x: 0.78, y: 0.8 },
+      { x: 0.1, y: 0.92 },
+      { x: 0.12, y: 0.1 },
+      { x: 0.5, y: 0.66 },
+      { x: 0.88, y: 0.1 },
+      { x: 0.9, y: 0.92 },
     ],
   ],
   N: [
     [
-      { x: 0.28, y: 0.8 },
-      { x: 0.28, y: 0.22 },
-      { x: 0.72, y: 0.8 },
-      { x: 0.72, y: 0.22 },
+      { x: 0.14, y: 0.92 },
+      { x: 0.14, y: 0.08 },
+      { x: 0.86, y: 0.92 },
+      { x: 0.86, y: 0.08 },
     ],
   ],
   L: [
     [
-      { x: 0.32, y: 0.22 },
-      { x: 0.32, y: 0.8 },
-      { x: 0.7, y: 0.8 },
+      { x: 0.16, y: 0.08 },
+      { x: 0.16, y: 0.9 },
+      { x: 0.88, y: 0.9 },
     ],
   ],
   I: [
     [
-      { x: 0.5, y: 0.22 },
-      { x: 0.5, y: 0.8 },
+      { x: 0.5, y: 0.08 },
+      { x: 0.5, y: 0.92 },
     ],
   ],
   T: [
     [
-      { x: 0.24, y: 0.24 },
-      { x: 0.76, y: 0.24 },
+      { x: 0.08, y: 0.1 },
+      { x: 0.92, y: 0.1 },
     ],
     [
-      { x: 0.5, y: 0.24 },
-      { x: 0.5, y: 0.8 },
+      { x: 0.5, y: 0.1 },
+      { x: 0.5, y: 0.92 },
     ],
   ],
   B: [
     [
-      { x: 0.3, y: 0.22 },
-      { x: 0.3, y: 0.8 },
+      { x: 0.14, y: 0.08 },
+      { x: 0.14, y: 0.92 },
     ],
     [
-      { x: 0.3, y: 0.22 },
-      { x: 0.65, y: 0.28 },
-      { x: 0.62, y: 0.48 },
-      { x: 0.3, y: 0.5 },
-      { x: 0.68, y: 0.58 },
-      { x: 0.66, y: 0.76 },
-      { x: 0.3, y: 0.8 },
+      { x: 0.14, y: 0.1 },
+      { x: 0.78, y: 0.18 },
+      { x: 0.76, y: 0.44 },
+      { x: 0.14, y: 0.48 },
+      { x: 0.84, y: 0.58 },
+      { x: 0.82, y: 0.84 },
+      { x: 0.14, y: 0.9 },
     ],
   ],
   S: [
     [
-      { x: 0.68, y: 0.28 },
-      { x: 0.5, y: 0.2 },
-      { x: 0.32, y: 0.3 },
-      { x: 0.36, y: 0.46 },
-      { x: 0.64, y: 0.56 },
-      { x: 0.68, y: 0.72 },
-      { x: 0.5, y: 0.8 },
-      { x: 0.3, y: 0.72 },
+      { x: 0.82, y: 0.18 },
+      { x: 0.5, y: 0.08 },
+      { x: 0.18, y: 0.22 },
+      { x: 0.24, y: 0.44 },
+      { x: 0.76, y: 0.58 },
+      { x: 0.82, y: 0.8 },
+      { x: 0.5, y: 0.92 },
+      { x: 0.14, y: 0.82 },
     ],
   ],
   D: [
     [
-      { x: 0.3, y: 0.22 },
-      { x: 0.3, y: 0.8 },
+      { x: 0.14, y: 0.08 },
+      { x: 0.14, y: 0.92 },
     ],
     [
-      { x: 0.3, y: 0.22 },
-      { x: 0.64, y: 0.3 },
-      { x: 0.72, y: 0.51 },
-      { x: 0.64, y: 0.72 },
-      { x: 0.3, y: 0.8 },
+      { x: 0.14, y: 0.1 },
+      { x: 0.72, y: 0.2 },
+      { x: 0.88, y: 0.5 },
+      { x: 0.72, y: 0.8 },
+      { x: 0.14, y: 0.9 },
     ],
   ],
   K: [
     [
-      { x: 0.3, y: 0.22 },
-      { x: 0.3, y: 0.8 },
+      { x: 0.14, y: 0.08 },
+      { x: 0.14, y: 0.92 },
     ],
     [
-      { x: 0.7, y: 0.24 },
-      { x: 0.32, y: 0.52 },
-      { x: 0.72, y: 0.8 },
+      { x: 0.84, y: 0.1 },
+      { x: 0.2, y: 0.52 },
+      { x: 0.86, y: 0.92 },
     ],
   ],
   R: [
     [
-      { x: 0.3, y: 0.22 },
-      { x: 0.3, y: 0.8 },
+      { x: 0.14, y: 0.08 },
+      { x: 0.14, y: 0.92 },
     ],
     [
-      { x: 0.3, y: 0.22 },
-      { x: 0.66, y: 0.28 },
-      { x: 0.64, y: 0.48 },
-      { x: 0.3, y: 0.52 },
-      { x: 0.7, y: 0.8 },
+      { x: 0.14, y: 0.1 },
+      { x: 0.78, y: 0.18 },
+      { x: 0.78, y: 0.46 },
+      { x: 0.14, y: 0.52 },
+      { x: 0.84, y: 0.92 },
     ],
   ],
   U: [
     [
-      { x: 0.28, y: 0.22 },
-      { x: 0.28, y: 0.64 },
-      { x: 0.5, y: 0.8 },
-      { x: 0.72, y: 0.64 },
-      { x: 0.72, y: 0.22 },
+      { x: 0.14, y: 0.08 },
+      { x: 0.14, y: 0.72 },
+      { x: 0.5, y: 0.92 },
+      { x: 0.86, y: 0.72 },
+      { x: 0.86, y: 0.08 },
     ],
   ],
   E: [
     [
-      { x: 0.32, y: 0.22 },
-      { x: 0.32, y: 0.8 },
+      { x: 0.16, y: 0.08 },
+      { x: 0.16, y: 0.92 },
     ],
     [
-      { x: 0.32, y: 0.24 },
-      { x: 0.7, y: 0.24 },
+      { x: 0.16, y: 0.1 },
+      { x: 0.86, y: 0.1 },
     ],
     [
-      { x: 0.32, y: 0.5 },
-      { x: 0.64, y: 0.5 },
+      { x: 0.16, y: 0.5 },
+      { x: 0.78, y: 0.5 },
     ],
     [
-      { x: 0.32, y: 0.78 },
-      { x: 0.7, y: 0.78 },
+      { x: 0.16, y: 0.9 },
+      { x: 0.88, y: 0.9 },
     ],
   ],
   Ö: [
+    // Stroke 1: Main O ring
     [
-      { x: 0.5, y: 0.3 },
-      { x: 0.32, y: 0.38 },
-      { x: 0.28, y: 0.56 },
-      { x: 0.32, y: 0.74 },
-      { x: 0.5, y: 0.82 },
-      { x: 0.68, y: 0.74 },
-      { x: 0.72, y: 0.56 },
-      { x: 0.68, y: 0.38 },
-      { x: 0.5, y: 0.3 },
+      { x: 0.5, y: 0.26 },
+      { x: 0.16, y: 0.4 },
+      { x: 0.1, y: 0.62 },
+      { x: 0.16, y: 0.84 },
+      { x: 0.5, y: 0.94 },
+      { x: 0.84, y: 0.84 },
+      { x: 0.9, y: 0.62 },
+      { x: 0.84, y: 0.4 },
+      { x: 0.5, y: 0.26 },
     ],
+    // Stroke 2: Left umlaut dot
     [
-      { x: 0.4, y: 0.18 },
-      { x: 0.6, y: 0.18 },
+      { x: 0.34, y: 0.07 },
+      { x: 0.34, y: 0.13 },
+    ],
+    // Stroke 3: Right umlaut dot
+    [
+      { x: 0.66, y: 0.07 },
+      { x: 0.66, y: 0.13 },
     ],
   ],
   Ğ: [
+    // Stroke 1: Main G curve
     [
-      { x: 0.68, y: 0.38 },
-      { x: 0.5, y: 0.3 },
-      { x: 0.3, y: 0.42 },
-      { x: 0.3, y: 0.68 },
-      { x: 0.52, y: 0.82 },
-      { x: 0.7, y: 0.72 },
-      { x: 0.7, y: 0.58 },
-      { x: 0.54, y: 0.58 },
+      { x: 0.84, y: 0.34 },
+      { x: 0.52, y: 0.25 },
+      { x: 0.16, y: 0.4 },
+      { x: 0.12, y: 0.64 },
+      { x: 0.22, y: 0.86 },
+      { x: 0.54, y: 0.94 },
+      { x: 0.86, y: 0.84 },
+      { x: 0.86, y: 0.62 },
+      { x: 0.56, y: 0.62 },
     ],
+    // Stroke 2: Top breve arc
     [
-      { x: 0.38, y: 0.17 },
-      { x: 0.5, y: 0.22 },
-      { x: 0.62, y: 0.17 },
+      { x: 0.28, y: 0.06 },
+      { x: 0.5, y: 0.14 },
+      { x: 0.72, y: 0.06 },
     ],
   ],
   Ş: [
+    // Stroke 1: Main S curve
     [
-      { x: 0.66, y: 0.28 },
-      { x: 0.5, y: 0.2 },
-      { x: 0.34, y: 0.3 },
-      { x: 0.38, y: 0.44 },
-      { x: 0.64, y: 0.54 },
-      { x: 0.66, y: 0.68 },
-      { x: 0.5, y: 0.74 },
-      { x: 0.32, y: 0.68 },
+      { x: 0.82, y: 0.14 },
+      { x: 0.5, y: 0.06 },
+      { x: 0.18, y: 0.18 },
+      { x: 0.24, y: 0.38 },
+      { x: 0.76, y: 0.5 },
+      { x: 0.82, y: 0.68 },
+      { x: 0.5, y: 0.78 },
+      { x: 0.16, y: 0.7 },
     ],
+    // Stroke 2: Bottom cedilla
     [
-      { x: 0.5, y: 0.76 },
-      { x: 0.5, y: 0.88 },
+      { x: 0.52, y: 0.82 },
+      { x: 0.56, y: 0.92 },
+      { x: 0.44, y: 0.95 },
     ],
   ],
   Ç: [
+    // Stroke 1: Main C curve
     [
-      { x: 0.68, y: 0.3 },
-      { x: 0.5, y: 0.2 },
-      { x: 0.32, y: 0.34 },
-      { x: 0.3, y: 0.52 },
-      { x: 0.36, y: 0.68 },
-      { x: 0.52, y: 0.74 },
-      { x: 0.68, y: 0.66 },
+      { x: 0.86, y: 0.18 },
+      { x: 0.54, y: 0.06 },
+      { x: 0.18, y: 0.22 },
+      { x: 0.12, y: 0.44 },
+      { x: 0.2, y: 0.68 },
+      { x: 0.54, y: 0.78 },
+      { x: 0.86, y: 0.68 },
     ],
+    // Stroke 2: Bottom cedilla
     [
-      { x: 0.5, y: 0.76 },
-      { x: 0.5, y: 0.88 },
+      { x: 0.52, y: 0.82 },
+      { x: 0.56, y: 0.92 },
+      { x: 0.44, y: 0.95 },
     ],
   ],
 };
 
 const FALLBACK_GUIDE_STROKES: readonly TraceGuideStroke[] = [
   [
-    { x: 0.3, y: 0.25 },
-    { x: 0.3, y: 0.75 },
-    { x: 0.7, y: 0.75 },
+    { x: 0.2, y: 0.15 },
+    { x: 0.2, y: 0.85 },
+    { x: 0.8, y: 0.85 },
   ],
 ];
 
@@ -384,22 +422,25 @@ export function resolveTraceGuideStrokes(glyph: string): readonly TraceGuideStro
   return TRACE_GUIDE_STROKES_BY_GLYPH[upper] ?? FALLBACK_GUIDE_STROKES;
 }
 
-/** Beginner-friendly starter pool for 5 y/o kids (vowels + clear early consonants). */
-const BEGINNER_TRACE_POOL_KEYS: readonly string[] = [
-  'O',
-  'A',
-  'M',
-  'N',
-  'L',
-  'I',
-  'T',
-  'B',
-  'S',
-  'D',
-  'K',
-  'R',
-  'U',
-  'E',
+/** All 14 beginner trace letters mapped to verified `DYNAMIC_WORD_POOL` example words (never defective `letter_l`/`letter_r`). */
+export const BEGINNER_TRACE_SPECS: ReadonlyArray<{
+  readonly letterKey: string;
+  readonly wordId: string;
+}> = [
+  { letterKey: 'O', wordId: 'olma' },
+  { letterKey: 'A', wordId: 'anor' },
+  { letterKey: 'M', wordId: 'mushuk' },
+  { letterKey: 'N', wordId: 'non' },
+  { letterKey: 'L', wordId: 'lola' },
+  { letterKey: 'I', wordId: 'ilon' },
+  { letterKey: 'T', wordId: 'tulki' },
+  { letterKey: 'B', wordId: 'bola' },
+  { letterKey: 'S', wordId: 'sabzi' },
+  { letterKey: 'D', wordId: 'dada' },
+  { letterKey: 'K', wordId: 'kitob' },
+  { letterKey: 'R', wordId: 'robot' },
+  { letterKey: 'U', wordId: 'uzum' },
+  { letterKey: 'E', wordId: 'eshik' },
 ];
 
 /** Build a deterministic 5-letter tracing round for Mode 1 («Harfni chiz»). */
@@ -409,20 +450,26 @@ export function buildTraceRoundLetters(
   count = 5,
 ): TraceLetterTask[] {
   const rng = mulberry32(fnv1a32(`island-trace:${seed}:${scriptMode}`));
-  const shuffled = deterministicShuffle(BEGINNER_TRACE_POOL_KEYS, rng);
-  const pickedKeys = shuffled.slice(0, Math.max(1, Math.min(count, shuffled.length)));
+  const shuffled = deterministicShuffle(BEGINNER_TRACE_SPECS, rng);
+  const pickedSpecs = shuffled.slice(0, Math.max(1, Math.min(count, shuffled.length)));
 
-  return pickedKeys.map((key) => {
-    const info = getAlifbeLetterOrThrow(key);
+  return pickedSpecs.map(({ letterKey, wordId }) => {
+    const info = getAlifbeLetterOrThrow(letterKey);
+    const wordItem = WORD_MAP.get(wordId);
     const rawUpper = info.display.split(' ')[0] ?? info.letter;
     const glyph = formatReadingText(rawUpper, scriptMode);
     const isDigraph = glyph.length > 1;
+    const wordAudioUrl = wordItem?.audioSound ?? info.audioSound;
+    const wordText = wordItem?.text ?? info.exampleWord;
+
     return {
       letterKey: info.letter,
       glyph,
       pairDisplay: formatReadingText(info.display, scriptMode),
-      exampleWord: formatReadingText(info.exampleWord, scriptMode),
+      exampleWord: formatReadingText(wordText, scriptMode),
       audioSound: info.audioSound,
+      wordAudioUrl,
+      wordImageUrl: `/images/words/${wordId}.webp`,
       isDigraph,
       coverageThreshold: isDigraph
         ? TRACE_DIGRAPH_COVERAGE_THRESHOLD
@@ -432,33 +479,209 @@ export function buildTraceRoundLetters(
   });
 }
 
+/**
+ * Extract 8-connected components from a `gridSize × gridSize` boolean glyph mask.
+ * Used to guarantee multi-part glyphs (`Ö` ring + 2 dots, `Ğ` + breve, `Ş/Ç` + cedilla)
+ * require EVERY component to be traced before completion.
+ */
+export function extractConnectedComponents(
+  targetMask: readonly boolean[],
+  gridSize: number = TRACE_GRID_SIZE,
+): TraceMaskComponent[] {
+  const maxLen = Math.min(targetMask.length, gridSize * gridSize);
+  const visited = new Uint8Array(maxLen);
+  const rawComponents: number[][] = [];
+
+  for (let start = 0; start < maxLen; start++) {
+    if (!targetMask[start] || visited[start]) continue;
+
+    const queue: number[] = [start];
+    visited[start] = 1;
+    const indices: number[] = [];
+
+    let head = 0;
+    while (head < queue.length) {
+      const idx = queue[head++]!;
+      indices.push(idx);
+      const row = Math.floor(idx / gridSize);
+      const col = idx % gridSize;
+
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = row + dr;
+          const nc = col + dc;
+          if (nr < 0 || nr >= gridSize || nc < 0 || nc >= gridSize) continue;
+          const nIdx = nr * gridSize + nc;
+          if (nIdx < maxLen && targetMask[nIdx] && !visited[nIdx]) {
+            visited[nIdx] = 1;
+            queue.push(nIdx);
+          }
+        }
+      }
+    }
+
+    rawComponents.push(indices);
+  }
+
+  // Drop isolated 1-cell anti-aliasing specks only when real >=2-cell components exist
+  const hasRealComponent = rawComponents.some((c) => c.length >= 2);
+  const filtered = hasRealComponent
+    ? rawComponents.filter((c) => c.length >= 2)
+    : rawComponents;
+
+  return filtered.map((indices, id) => {
+    let sumX = 0;
+    let sumY = 0;
+    for (const idx of indices) {
+      sumX += ((idx % gridSize) + 0.5) / gridSize;
+      sumY += (Math.floor(idx / gridSize) + 0.5) / gridSize;
+    }
+    return {
+      id,
+      indices,
+      centroid: {
+        x: sumX / indices.length,
+        y: sumY / indices.length,
+      },
+    };
+  });
+}
+
+/** Check whether a normalized `[0..1]` point lies inside a masked glyph cell. */
+export function isPointInTraceMask(
+  pt: NormPoint,
+  targetSet: ReadonlySet<number>,
+  gridSize: number = TRACE_GRID_SIZE,
+): boolean {
+  const col = Math.max(0, Math.min(gridSize - 1, Math.floor(pt.x * gridSize)));
+  const row = Math.max(0, Math.min(gridSize - 1, Math.floor(pt.y * gridSize)));
+  return targetSet.has(row * gridSize + col);
+}
+
+/**
+ * Snap any normalized `[0..1]` point onto the nearest true cell in `targetIndices`
+ * (preferring interior cells when equidistant) so guide indicators NEVER drift
+ * even 1px outside the rendered letter stroke.
+ */
+export function snapPointToMask(
+  pt: NormPoint,
+  targetIndices: readonly number[],
+  gridSize: number = TRACE_GRID_SIZE,
+): NormPoint {
+  if (targetIndices.length === 0) {
+    return pt;
+  }
+
+  let bestIdx = targetIndices[0]!;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+
+  for (const idx of targetIndices) {
+    const cx = ((idx % gridSize) + 0.5) / gridSize;
+    const cy = (Math.floor(idx / gridSize) + 0.5) / gridSize;
+    const dx = cx - pt.x;
+    const dy = cy - pt.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestIdx = idx;
+    }
+  }
+
+  return {
+    x: ((bestIdx % gridSize) + 0.5) / gridSize,
+    y: (Math.floor(bestIdx / gridSize) + 0.5) / gridSize,
+  };
+}
+
+/**
+ * Map glyph-local `[0..1]` guide strokes into the canvas's measured `inkBox`
+ * and densely snap every sampled point onto real glyph mask cells (`alpha > 128`).
+ */
+export function buildSnappedGuideStrokes(
+  localStrokes: readonly TraceGuideStroke[],
+  inkBox: NormInkBox,
+  targetIndices: readonly number[],
+  gridSize: number = TRACE_GRID_SIZE,
+): TraceGuideStroke[] {
+  const boxW = Math.max(0.05, inkBox.right - inkBox.left);
+  const boxH = Math.max(0.05, inkBox.bottom - inkBox.top);
+
+  return localStrokes.map((stroke) => {
+    const mapped = stroke.map((pt) => ({
+      x: inkBox.left + pt.x * boxW,
+      y: inkBox.top + pt.y * boxH,
+    }));
+
+    if (targetIndices.length === 0) {
+      return mapped;
+    }
+
+    const snappedPoints: NormPoint[] = [];
+    for (let i = 0; i < mapped.length; i++) {
+      const curr = mapped[i]!;
+      if (i === 0) {
+        snappedPoints.push(snapPointToMask(curr, targetIndices, gridSize));
+        continue;
+      }
+      const prev = mapped[i - 1]!;
+      const dist = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+      const subSteps = Math.max(1, Math.ceil(dist / (0.85 / gridSize)));
+      for (let s = 1; s <= subSteps; s++) {
+        const t = s / subSteps;
+        const interp: NormPoint = {
+          x: prev.x + (curr.x - prev.x) * t,
+          y: prev.y + (curr.y - prev.y) * t,
+        };
+        const snapped = snapPointToMask(interp, targetIndices, gridSize);
+        const last = snappedPoints[snappedPoints.length - 1];
+        if (!last || Math.hypot(snapped.x - last.x, snapped.y - last.y) > 0.001) {
+          snappedPoints.push(snapped);
+        }
+      }
+    }
+
+    // Ensure at least 2 points for single-dot strokes so demo trail renders visibly
+    if (snappedPoints.length === 1) {
+      snappedPoints.push(snappedPoints[0]!);
+    }
+    return snappedPoints;
+  });
+}
+
 /** Build an initial pure coverage state from a boolean grid (`gridSize * gridSize`). */
 export function createTraceCoverageState(
   targetMask: readonly boolean[],
   gridSize: number = TRACE_GRID_SIZE,
   threshold: number = TRACE_SINGLE_COVERAGE_THRESHOLD,
+  componentThreshold: number = TRACE_COMPONENT_COVERAGE_THRESHOLD,
 ): TraceCoverageState {
+  const components = extractConnectedComponents(targetMask, gridSize);
   const targetIndices: number[] = [];
-  const maxLen = Math.min(targetMask.length, gridSize * gridSize);
-  for (let i = 0; i < maxLen; i++) {
-    if (targetMask[i]) {
-      targetIndices.push(i);
+  for (const comp of components) {
+    for (const idx of comp.indices) {
+      targetIndices.push(idx);
     }
   }
   return {
     gridSize,
     targetIndices,
+    targetSet: new Set<number>(targetIndices),
+    components,
     coveredSet: new Set<number>(),
     coverage: 0,
     threshold,
+    componentThreshold,
+    allComponentsCovered: false,
     isComplete: false,
   };
 }
 
 /**
  * Apply a brush stroke segment (normalized `[0..1]` coordinates) against the
- * target letter mask. Only target letter cells inside `brushRadiusNorm` are
- * counted — scribbling in empty margins never inflates coverage.
+ * target letter mask. Completion requires BOTH:
+ * 1) overall coverage `>= state.threshold` (`82%` / `78%`), AND
+ * 2) EVERY connected component covered `>= state.componentThreshold` (`60%`).
  */
 export function applyTraceBrushStroke(
   state: TraceCoverageState,
@@ -473,7 +696,7 @@ export function applyTraceBrushStroke(
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dist = Math.hypot(dx, dy);
-  const stepSize = Math.max(0.015, brushRadiusNorm * 0.4);
+  const stepSize = Math.max(0.012, brushRadiusNorm * 0.35);
   const steps = Math.max(1, Math.ceil(dist / stepSize));
   const radiusSq = brushRadiusNorm * brushRadiusNorm;
 
@@ -505,23 +728,59 @@ export function applyTraceBrushStroke(
   }
 
   const coverage = nextCovered.size / state.targetIndices.length;
+  const allComponentsCovered =
+    state.components.length > 0 &&
+    state.components.every((comp) => {
+      let hit = 0;
+      for (const idx of comp.indices) {
+        if (nextCovered.has(idx)) hit += 1;
+      }
+      return hit / comp.indices.length >= state.componentThreshold;
+    });
+
   return {
     ...state,
     coveredSet: nextCovered,
     coverage,
-    isComplete: coverage >= state.threshold,
+    allComponentsCovered,
+    isComplete: coverage >= state.threshold && allComponentsCovered,
   };
 }
 
 /**
- * Find the next uncovered region of the letter (top-to-bottom, left-to-right)
- * so the UI can gently pulse a guide dot if the child stops partway.
+ * Find the next uncovered hint point inside the glyph mask.
+ * Prioritizes any incomplete connected component (e.g., missed umlaut dots on `Ö`
+ * or breve on `Ğ`), snapping strictly onto an uncovered cell of that component.
  */
 export function findNextUncoveredHintPoint(state: TraceCoverageState): NormPoint | null {
   if (state.isComplete || state.targetIndices.length === 0) {
     return null;
   }
   const g = state.gridSize;
+
+  // Prefer the least-covered incomplete component (so missed dots/accents get immediate guidance)
+  let worstComp: TraceMaskComponent | null = null;
+  let worstRatio = Number.POSITIVE_INFINITY;
+
+  for (const comp of state.components) {
+    let hit = 0;
+    for (const idx of comp.indices) {
+      if (state.coveredSet.has(idx)) hit += 1;
+    }
+    const ratio = hit / comp.indices.length;
+    if (ratio < state.componentThreshold && ratio < worstRatio) {
+      worstRatio = ratio;
+      worstComp = comp;
+    }
+  }
+
+  if (worstComp) {
+    const uncoveredInComp = worstComp.indices.filter((idx) => !state.coveredSet.has(idx));
+    if (uncoveredInComp.length > 0) {
+      return snapPointToMask(worstComp.centroid, uncoveredInComp, g);
+    }
+  }
+
   for (const idx of state.targetIndices) {
     if (!state.coveredSet.has(idx)) {
       return {

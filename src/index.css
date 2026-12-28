@@ -10555,30 +10555,40 @@ h4,
   box-sizing: border-box;
 }
 
-.letter-island-letter-pill {
+.letter-island-word-chip {
   display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 12px;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 14px;
   background: #fff7ed;
   border: 2px solid #fdba74;
+  border-bottom: 3px solid #f97316;
+  cursor: pointer;
   flex-shrink: 0;
+}
+
+.letter-island-word-chip-img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+.letter-island-word-chip-text {
+  display: inline-flex;
+  align-items: center;
 }
 
 .letter-island-letter-pair {
   font-family: var(--font-display, 'Baloo 2', cursive);
-  font-size: clamp(17px, 4.4vw, 22px);
+  font-size: clamp(15px, 4vw, 19px);
   font-weight: 800;
   color: #c2410c;
   line-height: 1;
-}
-
-.letter-island-letter-word {
-  font-family: var(--font-body, 'Nunito', sans-serif);
-  font-size: clamp(11px, 2.8vw, 13px);
-  font-weight: 800;
-  color: #0f766e;
+  white-space: nowrap;
 }
 
 .letter-island-prompt-text {

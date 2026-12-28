@@ -125,10 +125,27 @@ export function LetterIslandGame({
     }
   }, []);
 
+  /** Play `[letterSoundUrl, exampleWordUrl]` sequentially via static-only `playStaticAudioChain`. */
+  const playLetterAndWordAudio = useCallback(
+    async (soundUrl: string, wordUrl: string) => {
+      const opId = ++audioOpIdRef.current;
+      const firstStatus = await playStaticAudioChain([soundUrl]);
+      if (!mountedRef.current || audioOpIdRef.current !== opId) return;
+      if (firstStatus === 'aborted' || !wordUrl || wordUrl === soundUrl) return;
+
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, 120);
+      });
+      if (!mountedRef.current || audioOpIdRef.current !== opId) return;
+      await playStaticAudioChain([wordUrl]);
+    },
+    [],
+  );
+
   // Preload static sounds for active mode
   useEffect(() => {
     const urls: string[] = [];
-    for (const t of traceTasks) urls.push(t.audioSound);
+    for (const t of traceTasks) urls.push(t.audioSound, t.wordAudioUrl);
     for (const q of twinQuestions) {
       for (const c of q.choices) urls.push(c.audioSound);
     }
@@ -143,7 +160,7 @@ export function LetterIslandGame({
   const currentBridgeTask = bridgeTasks[bridgeIndex] ?? bridgeTasks[0]!;
   const isCurrentBridgeDone = bridgeCompletedIds.includes(currentBridgeTask.id);
 
-  // Play gentle mode prompt / target sound on step entry
+  // Play gentle mode prompt + [letter sound, example word] on step entry
   useEffect(() => {
     if (showVictory) return;
     const opId = ++audioOpIdRef.current;
@@ -154,7 +171,10 @@ export function LetterIslandGame({
           await playGameShellVoiceSlot('island_trace_prompt');
         }
         if (!mountedRef.current || audioOpIdRef.current !== opId) return;
-        await playStaticAudioChain([currentTraceTask.audioSound]);
+        await playLetterAndWordAudio(
+          currentTraceTask.audioSound,
+          currentTraceTask.wordAudioUrl,
+        );
       } else if (mode === 'twins') {
         if (twinState.currentIndex === 0) {
           await playGameShellVoiceSlot('island_twins_prompt');
@@ -166,7 +186,10 @@ export function LetterIslandGame({
           await playGameShellVoiceSlot('island_bridge_prompt');
         }
         if (!mountedRef.current || audioOpIdRef.current !== opId) return;
-        await playStaticAudioChain([currentBridgeTask.audioSound]);
+        await playLetterAndWordAudio(
+          currentBridgeTask.audioSound,
+          currentBridgeTask.wordAudioUrl,
+        );
       }
     })();
   }, [
@@ -176,9 +199,12 @@ export function LetterIslandGame({
     twinState.currentIndex,
     bridgeIndex,
     roundNonce,
+    playLetterAndWordAudio,
     currentTraceTask.audioSound,
+    currentTraceTask.wordAudioUrl,
     currentTwinQuestion.target.audioSound,
     currentBridgeTask.audioSound,
+    currentBridgeTask.wordAudioUrl,
   ]);
 
   const resetModeState = useCallback(
@@ -235,8 +261,17 @@ export function LetterIslandGame({
     if (!prefersReducedMotion) {
       triggerCelebrationBurst('word');
     }
-    void playStaticUrl(currentTraceTask.audioSound);
-  }, [traceCompleted, prefersReducedMotion, playStaticUrl, currentTraceTask.audioSound]);
+    void playLetterAndWordAudio(
+      currentTraceTask.audioSound,
+      currentTraceTask.wordAudioUrl,
+    );
+  }, [
+    traceCompleted,
+    prefersReducedMotion,
+    playLetterAndWordAudio,
+    currentTraceTask.audioSound,
+    currentTraceTask.wordAudioUrl,
+  ]);
 
   const handleTraceNext = () => {
     if (!traceCompleted) return; // No skip-exploit
@@ -313,8 +348,16 @@ export function LetterIslandGame({
     if (!prefersReducedMotion) {
       triggerCelebrationBurst('word');
     }
-    void playStaticUrl(currentBridgeTask.audioSound);
-  }, [bridgeCompletedIds, currentBridgeTask, prefersReducedMotion, playStaticUrl]);
+    void playLetterAndWordAudio(
+      currentBridgeTask.audioSound,
+      currentBridgeTask.wordAudioUrl,
+    );
+  }, [
+    bridgeCompletedIds,
+    currentBridgeTask,
+    prefersReducedMotion,
+    playLetterAndWordAudio,
+  ]);
 
   const handleBridgeNext = () => {
     if (!isCurrentBridgeDone) return; // No skip-exploit
@@ -360,11 +403,17 @@ export function LetterIslandGame({
       return;
     }
     if (mode === 'trace') {
-      void playStaticUrl(currentTraceTask.audioSound);
+      void playLetterAndWordAudio(
+        currentTraceTask.audioSound,
+        currentTraceTask.wordAudioUrl,
+      );
     } else if (mode === 'twins') {
       void playStaticUrl(currentTwinQuestion.target.audioSound);
     } else {
-      void playStaticUrl(currentBridgeTask.audioSound);
+      void playLetterAndWordAudio(
+        currentBridgeTask.audioSound,
+        currentBridgeTask.wordAudioUrl,
+      );
     }
   };
 
@@ -489,24 +538,46 @@ export function LetterIslandGame({
           {mode === 'trace' && (
             <section className="letter-island-trace-layout" aria-label="Harfni chizish mashqi">
               <div className="letter-island-prompt-strip">
-                <div className="letter-island-letter-pill">
-                  <span className="letter-island-letter-pair">
-                    {currentTraceTask.pairDisplay}
+                <button
+                  type="button"
+                  className="letter-island-word-chip"
+                  onClick={() =>
+                    void playLetterAndWordAudio(
+                      currentTraceTask.audioSound,
+                      currentTraceTask.wordAudioUrl,
+                    )
+                  }
+                  aria-label={`${currentTraceTask.glyph} — ${currentTraceTask.exampleWord} eshitish`}
+                >
+                  <img
+                    src={currentTraceTask.wordImageUrl}
+                    alt={currentTraceTask.exampleWord}
+                    className="letter-island-word-chip-img"
+                    width={36}
+                    height={36}
+                    draggable={false}
+                  />
+                  <span className="letter-island-word-chip-text">
+                    <span className="letter-island-letter-pair">
+                      {currentTraceTask.glyph} · {currentTraceTask.exampleWord}
+                    </span>
                   </span>
-                  <span className="letter-island-letter-word">
-                    {currentTraceTask.exampleWord}
-                  </span>
-                </div>
+                </button>
 
                 <span className="letter-island-prompt-text" aria-live="polite">
-                  {traceCompleted ? 'Ajoyib! Keyingisiga o‘t!' : 'Barmog‘ing bilan chiz!'}
+                  {traceCompleted ? 'Ajoyib! Keyingisiga o‘t!' : 'Chizib ko‘r!'}
                 </span>
 
                 <button
                   type="button"
                   className="btn-3d-cream letter-island-sound-btn"
-                  onClick={() => void playStaticUrl(currentTraceTask.audioSound)}
-                  aria-label={`${currentTraceTask.glyph} tovushini eshitish`}
+                  onClick={() =>
+                    void playLetterAndWordAudio(
+                      currentTraceTask.audioSound,
+                      currentTraceTask.wordAudioUrl,
+                    )
+                  }
+                  aria-label={`${currentTraceTask.glyph} va ${currentTraceTask.exampleWord} tovushini eshitish`}
                 >
                   <Volume2 size={20} strokeWidth={2.5} aria-hidden="true" />
                 </button>
@@ -546,7 +617,10 @@ export function LetterIslandGame({
                   onClick={() => {
                     playFeedbackChime('pop');
                     setTraceHintEpoch((e) => e + 1);
-                    void playStaticUrl(currentTraceTask.audioSound);
+                    void playLetterAndWordAudio(
+                      currentTraceTask.audioSound,
+                      currentTraceTask.wordAudioUrl,
+                    );
                   }}
                 >
                   <Sparkles size={18} aria-hidden="true" />
@@ -647,7 +721,12 @@ export function LetterIslandGame({
                   className={`letter-island-bridge-pair-card ${
                     isCurrentBridgeDone ? 'is-done' : ''
                   }`}
-                  onClick={() => void playStaticUrl(currentBridgeTask.audioSound)}
+                  onClick={() =>
+                    void playLetterAndWordAudio(
+                      currentBridgeTask.audioSound,
+                      currentBridgeTask.wordAudioUrl,
+                    )
+                  }
                   aria-label={`${currentBridgeTask.legacyGlyph} va ${currentBridgeTask.newGlyph} tovushini eshitish`}
                 >
                   <span className="bridge-glyph-legacy">{currentBridgeTask.legacyGlyph}</span>
@@ -733,7 +812,10 @@ export function LetterIslandGame({
                     onClick={() => {
                       playFeedbackChime('pop');
                       setBridgeHintEpoch((e) => e + 1);
-                      void playStaticUrl(currentBridgeTask.audioSound);
+                      void playLetterAndWordAudio(
+                        currentBridgeTask.audioSound,
+                        currentBridgeTask.wordAudioUrl,
+                      );
                     }}
                   >
                     <Sparkles size={18} aria-hidden="true" />

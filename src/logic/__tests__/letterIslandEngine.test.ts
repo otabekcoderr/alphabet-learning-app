@@ -3,19 +3,25 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALIFBE_LETTERS_29 } from '../../data/curriculum';
 import {
+  BEGINNER_TRACE_SPECS,
   LETTER_ISLAND_ASSETS,
+  TRACE_COMPONENT_COVERAGE_THRESHOLD,
   TRACE_GRID_SIZE,
+  TRACE_SINGLE_COVERAGE_THRESHOLD,
   TWIN_HINT_WRONG_THRESHOLD,
   TWIN_SOUND_PAIRS,
   TWIN_TAP_COOLDOWN_MS,
   applyTraceBrushStroke,
   buildBridgePairTasks,
+  buildSnappedGuideStrokes,
   buildTraceRoundLetters,
   buildTwinSoundRounds,
   createInitialTwinGameState,
   createTraceCoverageState,
   evaluateTwinAnswerTap,
   findNextUncoveredHintPoint,
+  isPointInTraceMask,
+  resolveTraceGuideStrokes,
 } from '../letterIslandEngine';
 
 const ROOT = path.resolve(__dirname, '../../..');
@@ -24,6 +30,39 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 function publicAssetExists(publicUrl: string): boolean {
   const rel = publicUrl.replace(/^\//, '');
   return fs.existsSync(path.join(PUBLIC_DIR, rel));
+}
+
+/** Build a synthetic 3-component `Ö` mask: main `O` ring + left umlaut dot + right umlaut dot. */
+function buildSyntheticOmlautMask(gridSize: number): boolean[] {
+  const mask = new Array<boolean>(gridSize * gridSize).fill(false);
+  const cx = gridSize / 2;
+  const cy = gridSize * 0.62;
+  const outerR = gridSize * 0.34;
+  const innerR = gridSize * 0.21;
+
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
+      const dist = Math.hypot(c + 0.5 - cx, r + 0.5 - cy);
+      if (dist <= outerR && dist >= innerR) {
+        mask[r * gridSize + c] = true;
+      }
+    }
+  }
+
+  // Left dot (2x2 cells near top-left)
+  for (let r = 3; r <= 4; r++) {
+    for (let c = 9; c <= 10; c++) {
+      mask[r * gridSize + c] = true;
+    }
+  }
+  // Right dot (2x2 cells near top-right)
+  for (let r = 3; r <= 4; r++) {
+    for (let c = 17; c <= 18; c++) {
+      mask[r * gridSize + c] = true;
+    }
+  }
+
+  return mask;
 }
 
 describe('letterIslandEngine — Audio & Visual Assets Verification', () => {
@@ -38,6 +77,23 @@ describe('letterIslandEngine — Audio & Visual Assets Verification', () => {
 
     for (const imgPath of Object.values(LETTER_ISLAND_ASSETS)) {
       expect(publicAssetExists(imgPath), `Missing island asset: ${imgPath}`).toBe(true);
+    }
+  });
+
+  it('verifies all 14 beginner trace letters have valid sound, word audio, and word WebP (never letter_l/letter_r)', () => {
+    const allTasks = buildTraceRoundLetters('seed-all-14', 'new_2027', BEGINNER_TRACE_SPECS.length);
+    expect(allTasks).toHaveLength(BEGINNER_TRACE_SPECS.length);
+
+    for (const task of allTasks) {
+      expect(publicAssetExists(task.audioSound), `Missing sound: ${task.audioSound}`).toBe(true);
+      expect(publicAssetExists(task.wordAudioUrl), `Missing word audio: ${task.wordAudioUrl}`).toBe(
+        true,
+      );
+      expect(publicAssetExists(task.wordImageUrl), `Missing word image: ${task.wordImageUrl}`).toBe(
+        true,
+      );
+      expect(task.wordAudioUrl).not.toContain('letter_l.mp3');
+      expect(task.wordAudioUrl).not.toContain('letter_r.mp3');
     }
   });
 
@@ -64,44 +120,103 @@ describe('letterIslandEngine — Audio & Visual Assets Verification', () => {
   });
 });
 
-describe('letterIslandEngine — Mode 1: TraceCoverageGrid', () => {
-  function buildVerticalBarMask(gridSize: number): boolean[] {
-    const mask = new Array<boolean>(gridSize * gridSize).fill(false);
-    const midCol = Math.floor(gridSize / 2);
-    for (let r = 6; r <= 20; r++) {
-      mask[r * gridSize + midCol] = true;
+describe('letterIslandEngine — Mode 1: Connected Components, Strict Coverage & Guide Snapping', () => {
+  it('requires BOTH >= 82% overall coverage AND >= 60% of every connected component (Ö dots test)', () => {
+    const mask = buildSyntheticOmlautMask(TRACE_GRID_SIZE);
+    let state = createTraceCoverageState(
+      mask,
+      TRACE_GRID_SIZE,
+      TRACE_SINGLE_COVERAGE_THRESHOLD,
+      TRACE_COMPONENT_COVERAGE_THRESHOLD,
+    );
+
+    // Must detect 3 distinct connected components: main O ring + 2 top umlaut dots
+    expect(state.components).toHaveLength(3);
+    expect(state.isComplete).toBe(false);
+
+    // Scribble in empty corner — must NOT inflate coverage
+    state = applyTraceBrushStroke(state, { x: 0.04, y: 0.04 }, { x: 0.08, y: 0.08 }, 0.05);
+    expect(state.coverage).toBe(0);
+
+    // Trace 100% of the main O ring ONLY (leaving both top dots completely untouched)
+    const ringSteps = 24;
+    const cx = 0.5;
+    const cy = 0.62;
+    const r = 0.275;
+    for (let i = 0; i < ringSteps; i++) {
+      const a0 = (i / ringSteps) * Math.PI * 2;
+      const a1 = ((i + 1) / ringSteps) * Math.PI * 2;
+      state = applyTraceBrushStroke(
+        state,
+        { x: cx + Math.cos(a0) * r, y: cy + Math.sin(a0) * r },
+        { x: cx + Math.cos(a1) * r, y: cy + Math.sin(a1) * r },
+        0.09,
+      );
     }
-    return mask;
-  }
 
-  it('ignores scribbling in empty margins and completes smoothly when tracing over the glyph', () => {
-    const mask = buildVerticalBarMask(TRACE_GRID_SIZE);
-    let state = createTraceCoverageState(mask, TRACE_GRID_SIZE, 0.65);
-
-    expect(state.targetIndices.length).toBe(15);
-    expect(state.coverage).toBe(0);
+    // Overall coverage is > 85%, yet BOTH dots are missing -> MUST NOT complete!
+    expect(state.coverage).toBeGreaterThanOrEqual(0.82);
+    expect(state.allComponentsCovered).toBe(false);
     expect(state.isComplete).toBe(false);
 
-    // Scribble far away in top-left corner — must NOT inflate coverage
-    state = applyTraceBrushStroke(state, { x: 0.05, y: 0.05 }, { x: 0.12, y: 0.12 }, 0.08);
-    expect(state.coverage).toBe(0);
+    // Hint must point directly into one of the uncovered top dots (y < 0.25)
+    const hint1 = findNextUncoveredHintPoint(state);
+    expect(hint1).not.toBeNull();
+    expect(hint1!.y).toBeLessThan(0.25);
+    expect(isPointInTraceMask(hint1!, state.targetSet, TRACE_GRID_SIZE)).toBe(true);
+
+    // Trace ONLY the left dot -> still missing right dot -> MUST NOT complete!
+    state = applyTraceBrushStroke(state, { x: 9.8 / 28, y: 3.8 / 28 }, { x: 10.2 / 28, y: 4.2 / 28 }, 0.06);
+    expect(state.allComponentsCovered).toBe(false);
     expect(state.isComplete).toBe(false);
 
-    // Trace halfway down the vertical bar
-    state = applyTraceBrushStroke(state, { x: 0.5, y: 0.22 }, { x: 0.5, y: 0.45 }, 0.08);
-    expect(state.coverage).toBeGreaterThan(0.2);
-    expect(state.isComplete).toBe(false);
+    // Hint now points directly into the right dot (x > 0.55, y < 0.25)
+    const hint2 = findNextUncoveredHintPoint(state);
+    expect(hint2).not.toBeNull();
+    expect(hint2!.x).toBeGreaterThan(0.55);
+    expect(hint2!.y).toBeLessThan(0.25);
 
-    // Hint point should point to an uncovered cell further down
-    const hint = findNextUncoveredHintPoint(state);
-    expect(hint).not.toBeNull();
-    expect(hint!.y).toBeGreaterThan(0.4);
-
-    // Trace the remainder of the vertical bar
-    state = applyTraceBrushStroke(state, { x: 0.5, y: 0.45 }, { x: 0.5, y: 0.78 }, 0.08);
-    expect(state.coverage).toBeGreaterThanOrEqual(0.65);
+    // Trace the right dot -> ALL 3 components covered + overall >= 82% -> COMPLETE!
+    state = applyTraceBrushStroke(state, { x: 17.8 / 28, y: 3.8 / 28 }, { x: 18.2 / 28, y: 4.2 / 28 }, 0.06);
+    expect(state.allComponentsCovered).toBe(true);
     expect(state.isComplete).toBe(true);
     expect(findNextUncoveredHintPoint(state)).toBeNull();
+  });
+
+  it('guarantees 100% of snapped guide points stay strictly inside the glyph mask for all 18 traceable letters (including Ö, Ğ, Ş, Ç)', () => {
+    const traceableGlyphs = [
+      ...BEGINNER_TRACE_SPECS.map((s) => s.letterKey),
+      'Ö',
+      'Ğ',
+      'Ş',
+      'Ç',
+    ];
+    const inkBox = { left: 0.12, top: 0.12, right: 0.88, bottom: 0.88 };
+    const sampleMask = buildSyntheticOmlautMask(TRACE_GRID_SIZE);
+    const cov = createTraceCoverageState(sampleMask, TRACE_GRID_SIZE);
+
+    for (const glyph of traceableGlyphs) {
+      const localStrokes = resolveTraceGuideStrokes(glyph);
+      expect(localStrokes.length, `Missing guide strokes for ${glyph}`).toBeGreaterThan(0);
+
+      const snapped = buildSnappedGuideStrokes(
+        localStrokes,
+        inkBox,
+        cov.targetIndices,
+        TRACE_GRID_SIZE,
+      );
+      expect(snapped.length).toBe(localStrokes.length);
+
+      for (const stroke of snapped) {
+        expect(stroke.length).toBeGreaterThan(0);
+        for (const pt of stroke) {
+          expect(
+            isPointInTraceMask(pt, cov.targetSet, TRACE_GRID_SIZE),
+            `Guide point (${pt.x.toFixed(3)}, ${pt.y.toFixed(3)}) for "${glyph}" fell outside mask`,
+          ).toBe(true);
+        }
+      }
+    }
   });
 
   it('builds deterministic 5-letter beginner trace rounds', () => {
@@ -111,6 +226,8 @@ describe('letterIslandEngine — Mode 1: TraceCoverageGrid', () => {
     expect(a.map((t) => t.letterKey)).toEqual(b.map((t) => t.letterKey));
     for (const item of a) {
       expect(publicAssetExists(item.audioSound)).toBe(true);
+      expect(publicAssetExists(item.wordAudioUrl)).toBe(true);
+      expect(publicAssetExists(item.wordImageUrl)).toBe(true);
       expect(item.guideStrokes.length).toBeGreaterThan(0);
     }
   });

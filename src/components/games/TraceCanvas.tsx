@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
+  TRACE_COMPONENT_COVERAGE_THRESHOLD,
   TRACE_DEFAULT_BRUSH_RADIUS_NORM,
   TRACE_GRID_SIZE,
   applyTraceBrushStroke,
+  buildSnappedGuideStrokes,
   createTraceCoverageState,
   findNextUncoveredHintPoint,
+  type NormInkBox,
   type NormPoint,
   type TraceCoverageState,
   type TraceGuideStroke,
@@ -23,118 +26,261 @@ export interface TraceCanvasProps {
   onComplete: () => void;
 }
 
-const LOGICAL_MASK_SIZE = 280;
-const CANVAS_FONT_STACK = "'Baloo 2', 'Nunito', sans-serif";
-
-function getGlyphFontPx(glyph: string, size: number): number {
-  if (glyph.length >= 2) {
-    return Math.round(size * 0.52);
-  }
-  return Math.round(size * 0.72);
+interface MeasuredGlyphLayout {
+  readonly mask: boolean[];
+  readonly inkBox: NormInkBox;
+  /** Font size expressed as a fraction of the canvas logical size (`0..1`). */
+  readonly fontScaleNorm: number;
+  /** X/Y draw anchor in normalized `[0..1]` canvas coordinates so ink is dead-center. */
+  readonly drawXNorm: number;
+  readonly drawYNorm: number;
 }
 
+const LOGICAL_MASK_SIZE = 280;
+const SAFE_MARGIN_FRAC = 0.12;
+const CANVAS_FONT_STACK = "'Baloo 2', 'Nunito', sans-serif";
+const DEMO_DRAW_MS = 1750;
+const DEMO_FADE_MS = 280;
+const DEMO_TOTAL_MS = DEMO_DRAW_MS + DEMO_FADE_MS;
+
+const DEFAULT_INK_BOX: NormInkBox = {
+  left: SAFE_MARGIN_FRAC,
+  top: SAFE_MARGIN_FRAC,
+  right: 1 - SAFE_MARGIN_FRAC,
+  bottom: 1 - SAFE_MARGIN_FRAC,
+};
+
 /**
- * Sample an offscreen 2D canvas rendering of `glyph` into a boolean
- * `gridSize × gridSize` target mask (100% DPR-independent).
+ * Measure the true non-transparent ink bounding box of `glyph` in `Baloo 2` 800-weight,
+ * compute the exact scale + offset that centers the ink at `(W/2, H/2)` with ~12% margin,
+ * and sample the centered `gridSize × gridSize` alpha mask (`alpha > 128`).
  */
-function buildGlyphMaskFromOffscreenCanvas(
+function measureAndCenterGlyph(
   glyph: string,
   gridSize: number,
-): boolean[] {
-  const totalCells = gridSize * gridSize;
-  const fallback = new Array<boolean>(totalCells).fill(false);
+): MeasuredGlyphLayout {
+  const emptyMask = new Array<boolean>(gridSize * gridSize).fill(false);
+  const fallback: MeasuredGlyphLayout = {
+    mask: emptyMask,
+    inkBox: DEFAULT_INK_BOX,
+    fontScaleNorm: glyph.length >= 2 ? 0.5 : 0.68,
+    drawXNorm: 0.5,
+    drawYNorm: 0.54,
+  };
+
   if (typeof document === 'undefined') {
     return fallback;
   }
 
-  const offscreen = document.createElement('canvas');
-  offscreen.width = LOGICAL_MASK_SIZE;
-  offscreen.height = LOGICAL_MASK_SIZE;
-  const ctx = offscreen.getContext('2d', { willReadFrequently: true });
-  if (!ctx) {
+  const probeSize = LOGICAL_MASK_SIZE;
+  const probeFontPx = glyph.length >= 2 ? 140 : 196;
+  const probeAnchorX = probeSize / 2;
+  const probeAnchorY = probeSize * 0.56;
+
+  const probe = document.createElement('canvas');
+  probe.width = probeSize;
+  probe.height = probeSize;
+  const pCtx = probe.getContext('2d', { willReadFrequently: true });
+  if (!pCtx) return fallback;
+
+  pCtx.clearRect(0, 0, probeSize, probeSize);
+  pCtx.fillStyle = '#000000';
+  pCtx.textAlign = 'center';
+  pCtx.textBaseline = 'middle';
+  pCtx.font = `800 ${probeFontPx}px ${CANVAS_FONT_STACK}`;
+  pCtx.fillText(glyph, probeAnchorX, probeAnchorY);
+
+  const probeData = pCtx.getImageData(0, 0, probeSize, probeSize).data;
+  let minX = probeSize;
+  let minY = probeSize;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < probeSize; y++) {
+    for (let x = 0; x < probeSize; x++) {
+      const alpha = probeData[(y * probeSize + x) * 4 + 3] ?? 0;
+      if (alpha > 32) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX <= minX || maxY <= minY) {
     return fallback;
   }
 
-  ctx.clearRect(0, 0, LOGICAL_MASK_SIZE, LOGICAL_MASK_SIZE);
-  ctx.fillStyle = '#000000';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `800 ${getGlyphFontPx(glyph, LOGICAL_MASK_SIZE)}px ${CANVAS_FONT_STACK}`;
-  ctx.fillText(glyph, LOGICAL_MASK_SIZE / 2, LOGICAL_MASK_SIZE * 0.54);
+  const inkW = maxX - minX + 1;
+  const inkH = maxY - minY + 1;
+  const targetSpan = probeSize * (1 - 2 * SAFE_MARGIN_FRAC);
+  const scale = Math.min(targetSpan / inkW, targetSpan / inkH);
 
-  const imageData = ctx.getImageData(0, 0, LOGICAL_MASK_SIZE, LOGICAL_MASK_SIZE).data;
-  const cellW = LOGICAL_MASK_SIZE / gridSize;
-  const cellH = LOGICAL_MASK_SIZE / gridSize;
+  const inkCenterX = (minX + maxX) / 2;
+  const inkCenterY = (minY + maxY) / 2;
+  const finalFontPx = probeFontPx * scale;
+  const drawX = probeSize / 2 + (probeAnchorX - inkCenterX) * scale;
+  const drawY = probeSize / 2 + (probeAnchorY - inkCenterY) * scale;
+
+  const destW = inkW * scale;
+  const destH = inkH * scale;
+  const inkBox: NormInkBox = {
+    left: (probeSize - destW) / 2 / probeSize,
+    right: (probeSize + destW) / 2 / probeSize,
+    top: (probeSize - destH) / 2 / probeSize,
+    bottom: (probeSize + destH) / 2 / probeSize,
+  };
+
+  // Render centered glyph onto clean logical canvas so mask matches rendered ink 1:1
+  const centered = document.createElement('canvas');
+  centered.width = probeSize;
+  centered.height = probeSize;
+  const cCtx = centered.getContext('2d', { willReadFrequently: true });
+  if (!cCtx) return fallback;
+
+  cCtx.clearRect(0, 0, probeSize, probeSize);
+  cCtx.fillStyle = '#000000';
+  cCtx.textAlign = 'center';
+  cCtx.textBaseline = 'middle';
+  cCtx.font = `800 ${finalFontPx}px ${CANVAS_FONT_STACK}`;
+  cCtx.fillText(glyph, drawX, drawY);
+
+  const centeredData = cCtx.getImageData(0, 0, probeSize, probeSize).data;
+  const mask = new Array<boolean>(gridSize * gridSize).fill(false);
+  const cellW = probeSize / gridSize;
+  const cellH = probeSize / gridSize;
 
   for (let row = 0; row < gridSize; row++) {
     for (let col = 0; col < gridSize; col++) {
       const startX = Math.floor(col * cellW);
-      const endX = Math.min(LOGICAL_MASK_SIZE, Math.ceil((col + 1) * cellW));
+      const endX = Math.min(probeSize, Math.ceil((col + 1) * cellW));
       const startY = Math.floor(row * cellH);
-      const endY = Math.min(LOGICAL_MASK_SIZE, Math.ceil((row + 1) * cellH));
+      const endY = Math.min(probeSize, Math.ceil((row + 1) * cellH));
 
       let hitPixels = 0;
       let samplePixels = 0;
       for (let y = startY; y < endY; y += 2) {
         for (let x = startX; x < endX; x += 2) {
           samplePixels += 1;
-          const alpha = imageData[(y * LOGICAL_MASK_SIZE + x) * 4 + 3] ?? 0;
-          if (alpha > 64) {
+          const alpha = centeredData[(y * probeSize + x) * 4 + 3] ?? 0;
+          if (alpha > 128) {
             hitPixels += 1;
           }
         }
       }
 
-      if (samplePixels > 0 && hitPixels / samplePixels >= 0.2) {
-        fallback[row * gridSize + col] = true;
+      if (samplePixels > 0 && hitPixels / samplePixels >= 0.25) {
+        mask[row * gridSize + col] = true;
       }
     }
   }
 
-  return fallback;
+  return {
+    mask,
+    inkBox,
+    fontScaleNorm: finalFontPx / probeSize,
+    drawXNorm: drawX / probeSize,
+    drawYNorm: drawY / probeSize,
+  };
 }
 
-/** Interpolate a normalized guide bead position along `guideStrokes` at phase `t in [0, 1)`. */
-function sampleGuideBeadPoint(
+/** Compute cumulative segment lengths across all strokes for smooth stroke-by-stroke demo playback. */
+function getDemoTrailState(
   strokes: readonly TraceGuideStroke[],
-  phase: number,
-): NormPoint | null {
-  const segments: Array<{ a: NormPoint; b: NormPoint; len: number }> = [];
-  let totalLen = 0;
-  for (const stroke of strokes) {
-    for (let i = 0; i < stroke.length - 1; i++) {
-      const a = stroke[i]!;
-      const b = stroke[i + 1]!;
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      if (len > 0.001) {
-        segments.push({ a, b, len });
-        totalLen += len;
-      }
+  progress: number,
+): {
+  completedStrokes: readonly TraceGuideStroke[];
+  activeStrokePoints: NormPoint[];
+  headPoint: NormPoint | null;
+} {
+  const strokeMeta = strokes.map((stroke) => {
+    let len = 0;
+    for (let i = 1; i < stroke.length; i++) {
+      len += Math.hypot(
+        stroke[i]!.x - stroke[i - 1]!.x,
+        stroke[i]!.y - stroke[i - 1]!.y,
+      );
     }
-  }
-  if (segments.length === 0 || totalLen <= 0) {
-    return strokes[0]?.[0] ?? null;
+    // Give short diacritic dot strokes enough visual duration to be clearly seen
+    return { stroke, len: Math.max(len, 0.14) };
+  });
+
+  const totalWeight = strokeMeta.reduce((acc, s) => acc + s.len, 0);
+  if (totalWeight <= 0) {
+    return { completedStrokes: [], activeStrokePoints: [], headPoint: null };
   }
 
-  let targetDist = ((phase % 1) + 1) % 1 * totalLen;
-  for (const seg of segments) {
-    if (targetDist <= seg.len) {
-      const localT = seg.len > 0 ? targetDist / seg.len : 0;
+  const clamped = Math.max(0, Math.min(1, progress));
+  let remaining = clamped * totalWeight;
+  const completedStrokes: TraceGuideStroke[] = [];
+
+  for (const meta of strokeMeta) {
+    if (remaining >= meta.len) {
+      completedStrokes.push(meta.stroke);
+      remaining -= meta.len;
+      continue;
+    }
+
+    const localRatio = meta.len > 0 ? remaining / meta.len : 0;
+    const pts = meta.stroke;
+    if (pts.length <= 1) {
+      const p = pts[0] ?? null;
       return {
-        x: seg.a.x + (seg.b.x - seg.a.x) * localT,
-        y: seg.a.y + (seg.b.y - seg.a.y) * localT,
+        completedStrokes,
+        activeStrokePoints: p ? [p] : [],
+        headPoint: p,
       };
     }
-    targetDist -= seg.len;
+
+    let segTotal = 0;
+    for (let i = 1; i < pts.length; i++) {
+      segTotal += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y);
+    }
+
+    if (segTotal <= 0.001) {
+      const p = pts[0]!;
+      return { completedStrokes, activeStrokePoints: [p], headPoint: p };
+    }
+
+    let distLeft = localRatio * segTotal;
+    const activeStrokePoints: NormPoint[] = [pts[0]!];
+    let headPoint = pts[0]!;
+
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!;
+      const b = pts[i]!;
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (distLeft >= segLen) {
+        activeStrokePoints.push(b);
+        headPoint = b;
+        distLeft -= segLen;
+      } else {
+        const t = segLen > 0 ? distLeft / segLen : 0;
+        headPoint = {
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.y - a.y) * t,
+        };
+        activeStrokePoints.push(headPoint);
+        break;
+      }
+    }
+
+    return { completedStrokes, activeStrokePoints, headPoint };
   }
-  return segments[segments.length - 1]!.b;
+
+  const lastStroke = strokes[strokes.length - 1];
+  const lastPt = lastStroke?.[lastStroke.length - 1] ?? null;
+  return { completedStrokes, activeStrokePoints: [], headPoint: lastPt };
 }
 
 /**
  * Kid-friendly HTML5 2D Canvas letter-tracing surface:
  * - Zero inline SVG illustrations, strict `touch-action: none`, DPR capped at 2×.
- * - Stores strokes in normalized `[0..1]` space so resizing never clears work.
- * - Uses soft grid coverage (`>= 62–65%`) with zero geometric punishment.
+ * - Centers every glyph by its true non-transparent ink bounding box (`W/2, H/2`).
+ * - Snaps all guide/demo coordinates strictly inside the glyph alpha mask.
+ * - Plays a stroke-by-stroke animated demo on entry and whenever «Ko‘rsat» is tapped.
+ * - Requires both overall coverage (`>= 82%`) and every connected component (`>= 60%`).
  */
 export function TraceCanvas({
   glyph,
@@ -155,10 +301,24 @@ export function TraceCanvas({
   const activePointerIdRef = useRef<number | null>(null);
   const lastPointRef = useRef<NormPoint | null>(null);
   const completedFiredRef = useRef(false);
+
+  const layoutRef = useRef<MeasuredGlyphLayout>({
+    mask: [],
+    inkBox: DEFAULT_INK_BOX,
+    fontScaleNorm: 0.68,
+    drawXNorm: 0.5,
+    drawYNorm: 0.54,
+  });
+  const snappedGuidesRef = useRef<TraceGuideStroke[]>([]);
   const coverageStateRef = useRef<TraceCoverageState>(
-    createTraceCoverageState([], TRACE_GRID_SIZE, coverageThreshold),
+    createTraceCoverageState(
+      [],
+      TRACE_GRID_SIZE,
+      coverageThreshold,
+      TRACE_COMPONENT_COVERAGE_THRESHOLD,
+    ),
   );
-  const hintActiveUntilRef = useRef<number>(0);
+  const demoStartMsRef = useRef<number | null>(null);
 
   const [canvasCssSize, setCanvasCssSize] = useState<{ w: number; h: number }>({
     w: 240,
@@ -166,8 +326,9 @@ export function TraceCanvas({
   });
   const [fontReadyTick, setFontReadyTick] = useState(0);
   const [coveragePct, setCoveragePct] = useState(0);
+  const [componentsDone, setComponentsDone] = useState(false);
 
-  // Wait for Baloo 2 webfont before finalizing glyph mask & stroke contour
+  // Wait for Baloo 2 webfont before finalizing glyph measurement
   useEffect(() => {
     if (typeof document === 'undefined' || !('fonts' in document)) return;
     let cancelled = false;
@@ -211,28 +372,49 @@ export function TraceCanvas({
     return () => window.removeEventListener('resize', syncSize);
   }, []);
 
-  // Reset strokes & coverage when glyph or resetEpoch changes
+  // Reset strokes, re-measure ink box, snap guide paths, and trigger 1 auto-demo on new glyph
   useEffect(() => {
     strokesRef.current = [];
     isDrawingRef.current = false;
     activePointerIdRef.current = null;
     lastPointRef.current = null;
     completedFiredRef.current = isCompleted;
-    const mask = buildGlyphMaskFromOffscreenCanvas(glyph, TRACE_GRID_SIZE);
-    coverageStateRef.current = createTraceCoverageState(
-      mask,
+
+    const measured = measureAndCenterGlyph(glyph, TRACE_GRID_SIZE);
+    layoutRef.current = measured;
+
+    const initialCov = createTraceCoverageState(
+      measured.mask,
       TRACE_GRID_SIZE,
       coverageThreshold,
+      TRACE_COMPONENT_COVERAGE_THRESHOLD,
     );
-    setCoveragePct(isCompleted ? 100 : 0);
-    onCoverageChange?.(isCompleted ? 1 : 0);
-  }, [glyph, coverageThreshold, resetEpoch, onCoverageChange]);
+    coverageStateRef.current = initialCov;
+    snappedGuidesRef.current = buildSnappedGuideStrokes(
+      guideStrokes,
+      measured.inkBox,
+      initialCov.targetIndices,
+      TRACE_GRID_SIZE,
+    );
 
-  // Rebuild mask silently after Baloo 2 finishes loading without wiping child's existing strokes
+    demoStartMsRef.current = !isCompleted && !reducedMotion ? performance.now() : null;
+    setCoveragePct(isCompleted ? 100 : 0);
+    setComponentsDone(isCompleted);
+    onCoverageChange?.(isCompleted ? 1 : 0);
+  }, [glyph, coverageThreshold, guideStrokes, resetEpoch, reducedMotion, onCoverageChange]);
+
+  // Re-measure silently after Baloo 2 finishes loading without wiping child's existing strokes
   useEffect(() => {
     if (fontReadyTick === 0) return;
-    const mask = buildGlyphMaskFromOffscreenCanvas(glyph, TRACE_GRID_SIZE);
-    let nextState = createTraceCoverageState(mask, TRACE_GRID_SIZE, coverageThreshold);
+    const measured = measureAndCenterGlyph(glyph, TRACE_GRID_SIZE);
+    layoutRef.current = measured;
+
+    let nextState = createTraceCoverageState(
+      measured.mask,
+      TRACE_GRID_SIZE,
+      coverageThreshold,
+      TRACE_COMPONENT_COVERAGE_THRESHOLD,
+    );
     for (const stroke of strokesRef.current) {
       for (let i = 1; i < stroke.length; i++) {
         nextState = applyTraceBrushStroke(
@@ -244,14 +426,20 @@ export function TraceCanvas({
       }
     }
     coverageStateRef.current = nextState;
-  }, [fontReadyTick, glyph, coverageThreshold]);
+    snappedGuidesRef.current = buildSnappedGuideStrokes(
+      guideStrokes,
+      measured.inkBox,
+      nextState.targetIndices,
+      TRACE_GRID_SIZE,
+    );
+  }, [fontReadyTick, glyph, coverageThreshold, guideStrokes]);
 
-  // Trigger extra glowing guide pulse when user taps "Ko‘rsat"
+  // Replay full stroke-by-stroke demo whenever «Ko‘rsat» is tapped
   useEffect(() => {
-    if (hintPulseEpoch > 0) {
-      hintActiveUntilRef.current = performance.now() + 3400;
+    if (hintPulseEpoch > 0 && !isCompleted && !reducedMotion) {
+      demoStartMsRef.current = performance.now();
     }
-  }, [hintPulseEpoch]);
+  }, [hintPulseEpoch, isCompleted, reducedMotion]);
 
   const drawFrame = useCallback(
     (nowMs: number) => {
@@ -271,17 +459,20 @@ export function TraceCanvas({
         canvas.height = targetH;
       }
 
+      const layout = layoutRef.current;
+      const minDim = Math.min(cssW, cssH);
+
       ctx.save();
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, cssW, cssH);
 
-      // 1. Warm storybook notebook guide lines
-      const topLineY = cssH * 0.2;
-      const midLineY = cssH * 0.54;
-      const baseLineY = cssH * 0.82;
+      // 1. Notebook guide lines aligned directly to the centered glyph's real vertical bounds
+      const topLineY = layout.inkBox.top * cssH;
+      const baseLineY = layout.inkBox.bottom * cssH;
+      const midLineY = ((layout.inkBox.top + layout.inkBox.bottom) / 2) * cssH;
 
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = 'rgba(217, 119, 6, 0.16)';
+      ctx.strokeStyle = 'rgba(217, 119, 6, 0.17)';
       ctx.beginPath();
       ctx.moveTo(16, topLineY);
       ctx.lineTo(cssW - 16, topLineY);
@@ -298,42 +489,40 @@ export function TraceCanvas({
       ctx.stroke();
       ctx.restore();
 
-      // 2. Large Baloo 2 target letter silhouette + soft dashed outline
-      const minDim = Math.min(cssW, cssH);
-      const fontPx = getGlyphFontPx(glyph, minDim);
+      // 2. Centered Baloo 2 target letter silhouette + crisp dashed outline
+      const fontPx = layout.fontScaleNorm * minDim;
+      const drawX = layout.drawXNorm * cssW;
+      const drawY = layout.drawYNorm * cssH;
+
       ctx.font = `800 ${fontPx}px ${CANVAS_FONT_STACK}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      const centerX = cssW / 2;
-      const centerY = cssH * 0.54;
-
       if (isCompleted) {
-        // Joyful emerald + gold completion fill
         ctx.fillStyle = '#10B981';
-        ctx.fillText(glyph, centerX, centerY);
-        ctx.lineWidth = Math.max(4, minDim * 0.022);
+        ctx.fillText(glyph, drawX, drawY);
+        ctx.lineWidth = Math.max(3.5, minDim * 0.02);
         ctx.strokeStyle = '#F59E0B';
-        ctx.strokeText(glyph, centerX, centerY);
+        ctx.strokeText(glyph, drawX, drawY);
       } else {
-        ctx.fillStyle = 'rgba(19, 78, 74, 0.10)';
-        ctx.fillText(glyph, centerX, centerY);
+        ctx.fillStyle = 'rgba(19, 78, 74, 0.11)';
+        ctx.fillText(glyph, drawX, drawY);
 
         ctx.save();
         ctx.setLineDash([7, 6]);
-        ctx.lineWidth = Math.max(2.5, minDim * 0.014);
-        ctx.strokeStyle = 'rgba(19, 78, 74, 0.28)';
-        ctx.strokeText(glyph, centerX, centerY);
+        ctx.lineWidth = Math.max(2.2, minDim * 0.013);
+        ctx.strokeStyle = 'rgba(19, 78, 74, 0.30)';
+        ctx.strokeText(glyph, drawX, drawY);
         ctx.restore();
       }
 
-      // 3. Child's tactile orange finger strokes (kept visible underneath completed glow)
+      // 3. Child's tactile orange finger strokes (proportional to logical brush radius)
       if (!isCompleted && strokesRef.current.length > 0) {
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.lineWidth = Math.max(16, minDim * 0.095);
-        ctx.strokeStyle = 'rgba(249, 115, 22, 0.86)';
+        ctx.lineWidth = Math.max(12, minDim * TRACE_DEFAULT_BRUSH_RADIUS_NORM * 1.45);
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.88)';
 
         for (const stroke of strokesRef.current) {
           if (stroke.length === 0) continue;
@@ -353,54 +542,129 @@ export function TraceCanvas({
         ctx.restore();
       }
 
-      // 4. Gentle animated guide dot (paused while actively drawing or completed)
+      // 4. Stroke-by-stroke animated «Ko‘rsat» demo OR gentle next-uncovered guide dot
       if (!isCompleted && !isDrawingRef.current) {
-        const showRequestedHint = nowMs < hintActiveUntilRef.current;
-        const uncoveredPoint =
-          strokesRef.current.length > 0
-            ? findNextUncoveredHintPoint(coverageStateRef.current)
-            : null;
+        const guides = snappedGuidesRef.current;
+        const demoStart = demoStartMsRef.current;
+        const demoElapsed = demoStart !== null ? nowMs - demoStart : -1;
 
-        let guidePt: NormPoint | null = null;
-        if (uncoveredPoint && (showRequestedHint || coverageStateRef.current.coverage >= 0.25)) {
-          guidePt = uncoveredPoint;
-        } else {
-          const phase = reducedMotion ? 0 : (nowMs / 2800) % 1;
-          guidePt = sampleGuideBeadPoint(guideStrokes, phase);
-        }
-
-        if (guidePt) {
-          const gx = guidePt.x * cssW;
-          const gy = guidePt.y * cssH;
-          const pulse = reducedMotion ? 1 : 1 + 0.16 * Math.sin(nowMs / 240);
-          const outerR = Math.max(12, minDim * 0.056) * pulse;
-          const innerR = Math.max(6, minDim * 0.028);
+        if (!reducedMotion && demoStart !== null && demoElapsed >= 0 && demoElapsed <= DEMO_TOTAL_MS && guides.length > 0) {
+          const drawRatio = Math.min(1, demoElapsed / DEMO_DRAW_MS);
+          const fadeAlpha =
+            demoElapsed <= DEMO_DRAW_MS
+              ? 1
+              : Math.max(0, 1 - (demoElapsed - DEMO_DRAW_MS) / DEMO_FADE_MS);
+          const trail = getDemoTrailState(guides, drawRatio);
 
           ctx.save();
-          ctx.beginPath();
-          ctx.arc(gx, gy, outerR, 0, Math.PI * 2);
-          ctx.fillStyle = showRequestedHint
-            ? 'rgba(245, 158, 11, 0.36)'
-            : 'rgba(249, 115, 22, 0.24)';
-          ctx.fill();
+          ctx.globalAlpha = fadeAlpha;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.lineWidth = Math.max(10, minDim * 0.068);
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.56)';
 
-          ctx.beginPath();
-          ctx.arc(gx, gy, innerR, 0, Math.PI * 2);
-          ctx.fillStyle = '#F97316';
-          ctx.fill();
-          ctx.lineWidth = 2.5;
-          ctx.strokeStyle = '#FFFBF2';
-          ctx.stroke();
+          const drawTrailStroke = (pts: readonly NormPoint[]) => {
+            if (pts.length === 0) return;
+            ctx.beginPath();
+            ctx.moveTo(pts[0]!.x * cssW, pts[0]!.y * cssH);
+            if (pts.length === 1) {
+              ctx.lineTo(pts[0]!.x * cssW + 0.2, pts[0]!.y * cssH + 0.2);
+            } else {
+              for (let i = 1; i < pts.length; i++) {
+                ctx.lineTo(pts[i]!.x * cssW, pts[i]!.y * cssH);
+              }
+            }
+            ctx.stroke();
+          };
+
+          for (const st of trail.completedStrokes) {
+            drawTrailStroke(st);
+          }
+          drawTrailStroke(trail.activeStrokePoints);
+
+          if (trail.headPoint) {
+            const hx = trail.headPoint.x * cssW;
+            const hy = trail.headPoint.y * cssH;
+            ctx.beginPath();
+            ctx.arc(hx, hy, Math.max(13, minDim * 0.055), 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(hx, hy, Math.max(7, minDim * 0.03), 0, Math.PI * 2);
+            ctx.fillStyle = '#F97316';
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#FFFBF2';
+            ctx.stroke();
+          }
           ctx.restore();
+        } else {
+          if (demoStart !== null && demoElapsed > DEMO_TOTAL_MS) {
+            demoStartMsRef.current = null;
+          }
+
+          if (reducedMotion) {
+            // Reduced motion: render crisp static numbered start markers inside each stroke
+            guides.forEach((st, idx) => {
+              const startPt = st[0];
+              if (!startPt) return;
+              const sx = startPt.x * cssW;
+              const sy = startPt.y * cssH;
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+              ctx.fillStyle = '#F97316';
+              ctx.fill();
+              ctx.lineWidth = 2;
+              ctx.strokeStyle = '#FFFBF2';
+              ctx.stroke();
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = `800 11px ${CANVAS_FONT_STACK}`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(String(idx + 1), sx, sy + 0.5);
+              ctx.restore();
+            });
+          } else {
+            // Idle ready state: gentle pulsing dot strictly inside the next uncovered part (or stroke 1 start)
+            const nextHint =
+              strokesRef.current.length > 0
+                ? findNextUncoveredHintPoint(coverageStateRef.current)
+                : (guides[0]?.[0] ?? findNextUncoveredHintPoint(coverageStateRef.current));
+
+            if (nextHint) {
+              const gx = nextHint.x * cssW;
+              const gy = nextHint.y * cssH;
+              const pulse = 1 + 0.16 * Math.sin(nowMs / 240);
+              const outerR = Math.max(11, minDim * 0.048) * pulse;
+              const innerR = Math.max(6, minDim * 0.025);
+
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(gx, gy, outerR, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(249, 115, 22, 0.25)';
+              ctx.fill();
+
+              ctx.beginPath();
+              ctx.arc(gx, gy, innerR, 0, Math.PI * 2);
+              ctx.fillStyle = '#F97316';
+              ctx.fill();
+              ctx.lineWidth = 2.5;
+              ctx.strokeStyle = '#FFFBF2';
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
         }
       }
 
       ctx.restore();
     },
-    [canvasCssSize, glyph, guideStrokes, isCompleted, reducedMotion],
+    [canvasCssSize, glyph, isCompleted, reducedMotion],
   );
 
-  // Animation loop for the gentle guide bead (stops automatically when reducedMotion or completed)
+  // Animation loop for demo playback and gentle idle guide dot
   useEffect(() => {
     drawFrame(performance.now());
     if (reducedMotion || isCompleted) {
@@ -437,6 +701,7 @@ export function TraceCanvas({
 
     const pct = Math.min(100, Math.round(nextCoverageState.coverage * 100));
     setCoveragePct(pct);
+    setComponentsDone(nextCoverageState.allComponentsCovered);
     onCoverageChange?.(nextCoverageState.coverage);
 
     if (nextCoverageState.isComplete && !completedFiredRef.current) {
@@ -444,6 +709,7 @@ export function TraceCanvas({
       isDrawingRef.current = false;
       activePointerIdRef.current = null;
       lastPointRef.current = null;
+      demoStartMsRef.current = null;
       onComplete();
     }
   };
@@ -461,6 +727,8 @@ export function TraceCanvas({
       // Ignore capture errors in synthetic test environments
     }
 
+    // Cancel any active demo immediately so the child can trace without waiting
+    demoStartMsRef.current = null;
     activePointerIdRef.current = e.pointerId;
     isDrawingRef.current = true;
     lastPointRef.current = pt;
@@ -514,6 +782,7 @@ export function TraceCanvas({
         data-testid="trace-canvas"
         data-glyph={glyph}
         data-coverage={coveragePct}
+        data-components-done={componentsDone ? 'true' : 'false'}
         data-completed={isCompleted ? 'true' : 'false'}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
