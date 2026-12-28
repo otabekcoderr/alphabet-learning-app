@@ -30,8 +30,9 @@ describe('Child-First Home, GamesHubModal & ParentCorner Contracts', () => {
     expect(childHomeSrc).not.toMatch(/speechSynthesis/i);
 
     expect(childHomeSrc).toContain('GamesHubModal');
-    expect(childHomeSrc).toContain('/images/zukko.webp');
-    expect(childHomeSrc).toContain('island-zukko-buddy');
+    expect(childHomeSrc).not.toContain('island-zukko-buddy');
+    expect(childHomeSrc).not.toContain('island-active-halo');
+    expect(childHomeSrc).toContain('island-start-pill');
     expect(childHomeSrc).toContain('scrollIntoView');
     expect(childHomeSrc).toContain('O‘yinlar');
   });
@@ -64,8 +65,12 @@ describe('Child-First Home, GamesHubModal & ParentCorner Contracts', () => {
     ]);
 
     for (const item of GAMES_HUB_CATALOG) {
-      const imgDiskPath = path.join(PUBLIC_DIR, item.imageSrc.replace(/^\//, ''));
-      expect(fs.existsSync(imgDiskPath), `Missing GamesHub asset: ${imgDiskPath}`).toBe(true);
+      if (item.imageSrc) {
+        const imgDiskPath = path.join(PUBLIC_DIR, item.imageSrc.replace(/^\//, ''));
+        expect(fs.existsSync(imgDiskPath), `Missing GamesHub asset: ${imgDiskPath}`).toBe(true);
+      } else {
+        expect(item.badgeLetters).toEqual(['A', 'B', 'D']);
+      }
       if (item.staticAudioUrl) {
         const audioDiskPath = path.join(PUBLIC_DIR, item.staticAudioUrl.replace(/^\//, ''));
         expect(fs.existsSync(audioDiskPath), `Missing GamesHub audio: ${audioDiskPath}`).toBe(true);

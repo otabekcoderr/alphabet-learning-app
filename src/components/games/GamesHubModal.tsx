@@ -14,9 +14,10 @@ export type GamesHubItemId = 'train-race' | 'zukko-mistake' | 'alphabet';
 export interface GamesHubItem {
   id: GamesHubItemId;
   titleUz: string;
-  imageSrc: string;
+  /** Pre-generated `.webp` illustration path, or `null` when rendered with 3D HTML letter blocks. */
+  imageSrc: string | null;
   imageAlt: string;
-  /** Optional colorful HTML letter blocks rendered alongside the visual (no inline SVG). */
+  /** Tactile 3D HTML letter cubes rendered in the visual stage (no inline SVG). */
   badgeLetters?: readonly [string, string, string];
   /** Pre-generated static MP3 if available; otherwise cached VoiceLab TTS speaks `spokenNameUz`. */
   staticAudioUrl: string | null;
@@ -50,7 +51,7 @@ export const GAMES_HUB_CATALOG: readonly GamesHubItem[] = [
   {
     id: 'alphabet',
     titleUz: 'Harflar',
-    imageSrc: '/images/zukko.webp',
+    imageSrc: null,
     imageAlt: 'O‘zbek alifbosi harflari',
     badgeLetters: ['A', 'B', 'D'],
     staticAudioUrl: '/audio/instr_alpha_chart.mp3',
@@ -208,32 +209,45 @@ export function GamesHubModal({
               {visibleItems.map((item) => {
                 const isSpeaking = speakingId === item.id;
                 return (
-                  <div key={item.id} className={`games-hub-card-shell ${item.accentClass}`} role="listitem">
-                    <motion.button
+                  <div
+                    key={item.id}
+                    className={`games-hub-card-shell ${item.accentClass}`}
+                    role="listitem"
+                  >
+                    <button
                       type="button"
-                      whileHover={{ y: -3, scale: 1.015 }}
-                      whileTap={{ scale: 0.97 }}
                       className="games-hub-card-launch"
                       onClick={() => handleLaunchGame(item.id)}
                       aria-label={`${item.titleUz} o‘yinini boshlash`}
                     >
                       <div className="games-hub-card-visual">
-                        <img
-                          src={item.imageSrc}
-                          alt={item.imageAlt}
-                          className="games-hub-card-img"
-                          draggable={false}
-                        />
-                        {item.badgeLetters && (
-                          <div className="games-hub-abc-badge" aria-hidden="true">
-                            <span className="abc-letter abc-a">{item.badgeLetters[0]}</span>
-                            <span className="abc-letter abc-b">{item.badgeLetters[1]}</span>
-                            <span className="abc-letter abc-c">{item.badgeLetters[2]}</span>
+                        {item.imageSrc ? (
+                          <img
+                            src={item.imageSrc}
+                            alt={item.imageAlt}
+                            width={140}
+                            height={112}
+                            loading="eager"
+                            decoding="async"
+                            className="games-hub-card-img"
+                            draggable={false}
+                          />
+                        ) : item.badgeLetters ? (
+                          <div className="games-hub-abc-cubes" aria-hidden="true">
+                            <span className="games-hub-cube games-hub-cube-a">
+                              {item.badgeLetters[0]}
+                            </span>
+                            <span className="games-hub-cube games-hub-cube-b">
+                              {item.badgeLetters[1]}
+                            </span>
+                            <span className="games-hub-cube games-hub-cube-d">
+                              {item.badgeLetters[2]}
+                            </span>
                           </div>
-                        )}
+                        ) : null}
                       </div>
                       <span className="games-hub-card-title">{item.titleUz}</span>
-                    </motion.button>
+                    </button>
 
                     <button
                       type="button"
@@ -249,7 +263,7 @@ export function GamesHubModal({
                         void handleSpeakItem(item);
                       }}
                     >
-                      <Volume2 size={20} strokeWidth={2.5} aria-hidden="true" />
+                      <Volume2 size={18} strokeWidth={2.5} aria-hidden="true" />
                     </button>
                   </div>
                 );

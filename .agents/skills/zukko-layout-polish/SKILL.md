@@ -17,7 +17,7 @@ Apply these rules whenever creating, fixing, or auditing UI layouts in `src/comp
 
 - **Zero adult chrome on `ChildHome`:** Never render `GuestSaveBanner`, `PwaInstallBanner`, `AccountIdBadge`, profile editors (`Rasm/Ism`), time-pressure counters (`N daq qoldi`), unnamed progress bars, or global mastery stats (`0/138 mustaqil`) on the child's home screen or round victory screen. All adult controls belong behind the PIN-gated `ParentCorner` (a subtle dot on `Ota-ona 🔒` may indicate pending parent notices).
 - **Minimal 3-slot top bar:** Left = static `ZukkoKids` logo (never navigates child to landing page), Center = large `⭐ N`, Right = compact `Ota-ona 🔒`.
-- **Map is the hero (`>= 70%` of screen):** Compact 1-row spoken greeting (`«Keling, o‘qiymiz!»` or `«Salom, [Ism]! Keling, o‘qiymiz!»` + `🔊`) above the 5-world adventure map. Active world stands out with a bright halo and `zukko.webp` positioned on its safe inward shoulder; inactive worlds remain visually calmer.
+- **Map is the hero (`>= 70%` of screen):** Compact 1-row spoken greeting (`«Keling, o‘qiymiz!»` or `«Salom, [Ism]! Keling, o‘qiymiz!»` + `🔊`) above the 5-world adventure map. Active world uses a crisp floating pointer-pill (`«BOSHLASH»` / `«DAVOM ET»`) above the island; inactive worlds remain visually calmer.
 - **Simple 2-button bottom dock:**
   1. Primary CTA (`min-height: 56px`, `100%` width on mobile): `▶ O‘yinni boshlash!` / `▶ Davom etamiz!`
   2. Secondary hub trigger (`min-height: 56px`): `🎮 O‘yinlar` → opens the illustrated, voice-assisted `GamesHubModal` (mini-games + `Harflar`).
@@ -49,10 +49,11 @@ Apply these rules whenever creating, fixing, or auditing UI layouts in `src/comp
   ```
 - Verify at maximum scroll (`window.scrollTo(0, document.documentElement.scrollHeight)`): the bottom-most interactive card (`.island-node-coming-soon`) must satisfy `lastCard.bottom <= dock.top - 16`.
 
-## 4. Zero Edge Clipping (`1366×768` & `360×740`)
+## 4. Tactile 3D, No Blurry Glow & No Art Overlap
 
-- Headers, active-world Zukko buddy (`island-zukko-buddy`), and primary panels must satisfy `top >= 0`, `left >= 0`, and `right <= window.innerWidth` on initial load.
-- Horizontal overflow must remain strictly `0`: `document.documentElement.scrollWidth <= window.innerWidth`.
+- **Tactile 3D, No Blurry Glow:** Pressable cards and buttons use crisp `2px` borders + a `4–5px` darker bottom 3D edge (`translateY(3px)` on press) instead of blurry radial glows or pulsing rings. On the learning path map, highlight the active node with a crisp floating pointer-pill (`«BOSHLASH»` / `«DAVOM ET»`) above the island (`bottom: calc(100% + 8px)`), never a fuzzy halo.
+- **No Art Overlap:** Never place mascots, badges, or audio buttons (`🔊`) on top of illustrations or labels. Reserve explicit clearance so `rectsIntersect(controlRect, artRect) === false` on every card.
+- **Zero Edge Clipping (`1366×768` & `360×740`):** Headers, active-world pointer-pill, and primary panels must satisfy `top >= 0`, `left >= 0`, and `right <= window.innerWidth` with `overflowX <= 0`.
 
 ## 5. Clear Child Affordances (`>= 56px` Touch Targets)
 
@@ -97,7 +98,8 @@ After any layout change in `src/components/` or `src/index.css`, open the live a
 
 **Pass criteria (all must hold):**
 - [ ] `overflowX <= 0` on both `360×740` and `1366×768`.
-- [ ] `headerTop >= 0`, `starsCenterDelta <= 24`, and `zukkoRect.left >= 0 && zukkoRect.right <= vw`.
-- [ ] On `360×740` scrolled to bottom: `lastCardBottom <= dockTop - 16`.
-- [ ] Both dock buttons have `h >= 56` and non-empty Uzbek labels.
-- [ ] `GamesHubModal` opens cleanly with `overflowX <= 0`, all `.webp` images loaded (`naturalWidth > 0`), and `0` console/404 errors.
+- [ ] `headerTop >= 0`, `starsCenterDelta <= 24`, and `.island-start-pill` has `top >= 0` with `0px` overlap against the island art.
+- [ ] On `360×740` scrolled to bottom: `lastCardBottom <= dockTop - 20`.
+- [ ] On `1366×768`: `dockBottom <= 764` (`0` vertical scroll).
+- [ ] **Visible Image & Intersection Gate:** Every visible `<img>` satisfies `complete && naturalWidth > 0` AND rendered `rect.width >= 40 && rect.height >= 40 && getComputedStyle(img).opacity > 0`; overlay buttons (`🔊`) satisfy `rectsIntersect === false` against card visuals and titles.
+- [ ] `0` console errors and `0` broken image/audio 404s.

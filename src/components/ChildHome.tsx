@@ -117,11 +117,7 @@ export function ChildHome({
     const itemsInWorld = DYNAMIC_WORD_POOL.filter((item) => item.worldId === world.worldId);
     const readCount = itemsInWorld.filter((item) => seenSet.has(item.id)).length;
     const isSelected = world.worldId === activeWorld.worldId;
-    // Place Zukko on the inward safe shoulder so 360px mobile never clips past left/right edge
-    const zukkoSideClass =
-      world.worldId === 1 || world.worldId === 4
-        ? 'island-zukko-right'
-        : 'island-zukko-left';
+    const pointerLabel = hasStartedBefore ? 'DAVOM ET' : 'BOSHLASH';
 
     return (
       <motion.button
@@ -131,7 +127,7 @@ export function ChildHome({
         initial={{ opacity: 0, y: 14, scale: 0.94 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ delay: idx * 0.05, type: 'spring', stiffness: 280, damping: 22 }}
-        whileHover={{ y: -4, scale: isSelected ? 1.04 : 1.02 }}
+        whileHover={{ y: -4, scale: isSelected ? 1.03 : 1.02 }}
         whileTap={{ scale: 0.96 }}
         className={`world-card island-node ${placementClass} ${
           isSelected ? 'island-node-active' : 'island-node-inactive'
@@ -144,16 +140,12 @@ export function ChildHome({
         aria-label={`${world.worldId}-olam: ${SHORT_WORLD_TITLES[world.worldId]} (${readCount}/${itemsInWorld.length})`}
       >
         <div className="island-art-wrap">
-          {isSelected && <span className="island-active-halo" aria-hidden="true" />}
-          <WorldIslandArt worldId={world.worldId} />
           {isSelected && (
-            <img
-              src="/images/zukko.webp"
-              alt="Zukko tulki"
-              className={`island-zukko-buddy ${zukkoSideClass}`}
-              draggable={false}
-            />
+            <span className="island-start-pill" aria-hidden="true">
+              {pointerLabel}
+            </span>
           )}
+          <WorldIslandArt worldId={world.worldId} />
           <span
             className={`island-number-badge ${isSelected ? 'island-badge-active' : ''}`}
             aria-hidden="true"

@@ -462,41 +462,43 @@ export function ParentCorner({
         </nav>
 
         <div className="parent-topbar-actions">
-          <button
-            type="button"
-            className="btn-3d-cream btn-compact btn-with-icon nav-btn notif-bell-btn parent-topbar-icon-btn"
-            aria-label={`Bildirishnomalar${unreadNotifCount > 0 ? ` (${unreadNotifCount} ta yangi)` : ''}`}
-            title="Bildirishnomalar"
-            onClick={() => {
-              playFeedbackChime('pop');
-              setNotificationsOpen(true);
-            }}
-          >
-            <Bell size={16} />
-            <span className="parent-topbar-action-label">Bildirishnomalar</span>
-            {unreadNotifCount > 0 && (
-              <span className="notif-unread-badge">{unreadNotifCount}</span>
-            )}
-          </button>
+          <div className="parent-topbar-tools">
+            <button
+              type="button"
+              className="btn-3d-cream btn-compact btn-with-icon nav-btn notif-bell-btn parent-topbar-icon-btn"
+              aria-label={`Bildirishnomalar${unreadNotifCount > 0 ? ` (${unreadNotifCount} ta yangi)` : ''}`}
+              title="Bildirishnomalar"
+              onClick={() => {
+                playFeedbackChime('pop');
+                setNotificationsOpen(true);
+              }}
+            >
+              <Bell size={16} />
+              <span className="parent-topbar-action-label">Bildirishnomalar</span>
+              {unreadNotifCount > 0 && (
+                <span className="notif-unread-badge">{unreadNotifCount}</span>
+              )}
+            </button>
 
-          <button
-            type="button"
-            className="btn-3d-cream btn-compact btn-with-icon nav-btn parent-topbar-icon-btn"
-            aria-label="Fikr bildirish"
-            title="Fikr bildirish"
-            onClick={() => {
-              playFeedbackChime('pop');
-              setFeedbackOpen(true);
-            }}
-          >
-            <MessageCircle size={16} />
-            <span className="parent-topbar-action-label">Fikr bildirish</span>
-          </button>
+            <button
+              type="button"
+              className="btn-3d-cream btn-compact btn-with-icon nav-btn parent-topbar-icon-btn"
+              aria-label="Fikr bildirish"
+              title="Fikr bildirish"
+              onClick={() => {
+                playFeedbackChime('pop');
+                setFeedbackOpen(true);
+              }}
+            >
+              <MessageCircle size={16} />
+              <span className="parent-topbar-action-label">Fikr bildirish</span>
+            </button>
+          </div>
 
           {onExitToChildHome && (
             <button
               type="button"
-              className="btn-3d-emerald btn-compact btn-with-icon nav-btn"
+              className="btn-3d-emerald btn-compact btn-with-icon nav-btn parent-topbar-exit-btn"
               onClick={() => {
                 playFeedbackChime('pop');
                 onExitToChildHome();
