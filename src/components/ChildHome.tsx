@@ -15,6 +15,7 @@ import {
 import type { ScreenTimeStatus } from '../logic/wordPoolEngine';
 import { ZUKKO_SLEEPY_ASSET } from '../logic/softCap';
 import { resolveRaceWorldId } from '../logic/trainRaceEngine';
+import { ZUKKO_MISTAKE_ASSETS } from '../logic/zukkoMistakeEngine';
 import {
   playFeedbackChime,
   playInstructionAudio,
@@ -55,6 +56,7 @@ interface ChildHomeProps {
   screenTime: ScreenTimeStatus;
   onStartWorldRound: (worldId: 1 | 2 | 3 | 4 | 5) => void;
   onStartTrainRace?: (worldId: 1 | 2 | 3 | 4) => void;
+  onStartZukkoMistake?: (worldId: 1 | 2 | 3 | 4) => void;
   onRequestParentBonus?: () => void;
   onOpenAlphabetRecall: () => void;
 }
@@ -96,6 +98,7 @@ export function ChildHome({
   screenTime,
   onStartWorldRound,
   onStartTrainRace,
+  onStartZukkoMistake,
   onRequestParentBonus,
   onOpenAlphabetRecall,
 }: ChildHomeProps) {
@@ -435,6 +438,29 @@ export function ChildHome({
               <span>Poyezd poygasi!</span>
             </motion.button>
           )}
+
+          {onStartZukkoMistake && (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              className="btn-3d-cream home-mistake-btn home-desktop-cta btn-with-icon"
+              onClick={() => {
+                playFeedbackChime('pop');
+                onStartZukkoMistake(resolveRaceWorldId(activeWorld.worldId));
+              }}
+            >
+              <img
+                src={ZUKKO_MISTAKE_ASSETS.confused}
+                alt=""
+                aria-hidden="true"
+                className="home-mistake-btn-avatar"
+                width={26}
+                height={26}
+              />
+              <span>Xatoni top!</span>
+            </motion.button>
+          )}
         </div>
       </motion.aside>
 
@@ -557,6 +583,27 @@ export function ChildHome({
             >
               <Sparkles size={18} aria-hidden="true" />
               <span>Poyga!</span>
+            </motion.button>
+          )}
+          {onStartZukkoMistake && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              className="btn-3d-cream mobile-thumb-mistake-btn"
+              onClick={() => {
+                playFeedbackChime('pop');
+                onStartZukkoMistake(resolveRaceWorldId(activeWorld.worldId));
+              }}
+              aria-label="Zukko adashdi — Xatoni top!"
+            >
+              <img
+                src={ZUKKO_MISTAKE_ASSETS.confused}
+                alt=""
+                aria-hidden="true"
+                className="mobile-thumb-mistake-img"
+                width={38}
+                height={38}
+              />
             </motion.button>
           )}
         </div>

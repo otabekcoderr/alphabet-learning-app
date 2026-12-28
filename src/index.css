@@ -8661,6 +8661,38 @@ h4,
   white-space: nowrap;
 }
 
+.home-mistake-btn {
+  margin-top: 8px;
+  justify-content: center;
+  font-size: 16px;
+  min-height: 56px;
+}
+
+.home-mistake-btn-avatar {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.mobile-thumb-mistake-btn {
+  flex: 0 0 56px;
+  width: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  height: 56px;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-thumb-mistake-img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
 .sleep-zukko-wrap {
   width: clamp(132px, 24dvh, 176px);
   height: clamp(132px, 24dvh, 176px);
@@ -8715,8 +8747,357 @@ h4,
   .train-race-shell *::after,
   .soft-cap-modal *,
   .soft-cap-modal *::before,
-  .soft-cap-modal *::after {
+  .soft-cap-modal *::after,
+  .zukko-mistake-page *,
+  .zukko-mistake-page *::before,
+  .zukko-mistake-page *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ===== 2.5-A Game 3: ZukkoMistakeGame ===== */
+.zukko-mistake-page {
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, var(--bg-cream, #fffbf2) 0%, #fef3c7 100%);
+  padding: max(8px, var(--safe-top, 0px)) max(12px, var(--shell-pad-x, 12px))
+    max(12px, var(--safe-bottom, 0px));
+  box-sizing: border-box;
+  color: var(--text-teal, #134e4a);
+}
+
+.zukko-mistake-page-lesson {
+  height: auto;
+  max-height: none;
+  flex: 1 1 auto;
+  background: transparent;
+  padding: 0;
+}
+
+.zukko-mistake-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: clamp(8px, 1.5dvh, 14px);
+  overflow: hidden;
+}
+
+.zukko-mistake-hero-col,
+.zukko-mistake-play-col {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.2dvh, 12px);
+}
+
+.zukko-mistake-badge-row {
+  display: flex;
+  justify-content: center;
+}
+
+.zukko-mistake-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zukko-mistake-scene-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 4vw, 24px);
+  background: #ffffff;
+  border: 3px solid #fde68a;
+  border-radius: 24px;
+  padding: clamp(8px, 1.4dvh, 14px) 16px;
+  box-shadow: 0 6px 0 #fcd34d;
+  box-sizing: border-box;
+}
+
+.zukko-mistake-pic-btn {
+  position: relative;
+  min-width: 96px;
+  min-height: 96px;
+  padding: 6px;
+  border-radius: 20px;
+  border: 2px solid #fef3c7;
+  background: #fffbeb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.zukko-mistake-pic-sound {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--orange, #f97316);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 #c2410c;
+}
+
+.zukko-mistake-fox-img {
+  width: clamp(84px, 14dvh, 114px);
+  height: clamp(84px, 14dvh, 114px);
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.zukko-mistake-prompt {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-body, 'Nunito', sans-serif);
+  font-weight: 800;
+  font-size: clamp(14px, 2.1dvh, 17px);
+  line-height: 1.25;
+  color: var(--text-teal, #134e4a);
+  max-width: 100%;
+}
+
+.zukko-mistake-word-row {
+  width: 100%;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1.4vw, 8px);
+  padding: 6px 4px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.zukko-mistake-slot {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-weight: 800;
+  font-size: clamp(24px, 4.4dvh, 36px);
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  border-radius: 16px;
+  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.zukko-mistake-word-row.is-sound-mode .zukko-mistake-slot {
+  padding: 6px 8px;
+  min-width: 36px;
+}
+
+.zukko-mistake-word-row.is-compact .zukko-mistake-slot {
+  font-size: clamp(19px, 3.3vw, 28px);
+  padding: 6px 7px;
+  min-width: 30px;
+}
+
+.zukko-mistake-slot.is-static {
+  background: #ffffff;
+  color: var(--text-teal, #134e4a);
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 3px 0 #cbd5e1;
+}
+
+.zukko-mistake-slot.is-target {
+  min-width: 56px;
+  min-height: 56px;
+  cursor: pointer;
+}
+
+.zukko-mistake-slot.is-wrong-mark {
+  background: #fffbeb;
+  color: #b45309;
+  border: 3px dashed var(--orange, #f97316);
+  box-shadow: 0 4px 0 #fdba74;
+}
+
+.zukko-mistake-slot.is-fixed {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 3px solid var(--emerald, #059669);
+  box-shadow: 0 4px 0 #6ee7b7;
+}
+
+.zukko-mistake-options-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 2vw, 14px);
+  box-sizing: border-box;
+}
+
+.zukko-mistake-options-grid.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.zukko-mistake-option-btn {
+  min-width: 56px;
+  min-height: clamp(64px, 9.5dvh, 80px);
+  padding: 8px 10px;
+  border-radius: 20px;
+  border: 3px solid #fde68a;
+  background: #ffffff;
+  color: var(--text-teal, #134e4a);
+  box-shadow: 0 5px 0 #fcd34d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.zukko-mistake-option-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #fcd34d;
+}
+
+.zukko-mistake-option-btn.is-tried {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+  box-shadow: 0 3px 0 #f59e0b;
+}
+
+.zukko-mistake-option-btn.is-hint-glow {
+  background: #ecfdf5;
+  border-color: var(--emerald, #059669);
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.28), 0 5px 0 #059669;
+}
+
+.zukko-mistake-option-btn.is-correct {
+  background: var(--emerald, #059669);
+  border-color: #047857;
+  color: #ffffff;
+  box-shadow: 0 5px 0 #065f46;
+}
+
+.zukko-mistake-option-text {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-weight: 800;
+  font-size: clamp(32px, 5dvh, 42px);
+  line-height: 1;
+}
+
+.zukko-mistake-victory-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.zukko-mistake-victory-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border: 3px solid #fde68a;
+  border-radius: 28px;
+  padding: clamp(16px, 2.6dvh, 24px) 20px;
+  box-shadow: 0 8px 0 #fcd34d;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.zukko-mistake-victory-img {
+  width: clamp(112px, 19dvh, 152px);
+  height: clamp(112px, 19dvh, 152px);
+  object-fit: contain;
+}
+
+.zukko-mistake-victory-title {
+  margin: 0;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(26px, 4.2dvh, 34px);
+  color: var(--text-teal, #134e4a);
+}
+
+.zukko-mistake-victory-copy {
+  margin: 0;
+  font-family: var(--font-body, 'Nunito', sans-serif);
+  font-weight: 700;
+  font-size: 16px;
+  color: #0f766e;
+}
+
+.zukko-mistake-victory-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.zukko-mistake-victory-actions {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.zukko-mistake-action-btn {
+  flex: 1 1 150px;
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+@media (max-height: 480px) {
+  .zukko-mistake-stage {
+    max-width: 820px;
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .zukko-mistake-hero-col {
+    flex: 0 0 42%;
+  }
+
+  .zukko-mistake-play-col {
+    flex: 1 1 54%;
+  }
+
+  .zukko-mistake-option-btn {
+    min-height: 56px;
+  }
+
+  .zukko-mistake-option-text {
+    font-size: 28px;
   }
 }

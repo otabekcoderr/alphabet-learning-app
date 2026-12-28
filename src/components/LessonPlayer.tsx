@@ -60,6 +60,7 @@ import {
   INSTRUCTION_FALLBACK_TEXT,
   playFeedbackAudio,
   playFeedbackChime,
+  playGameShellVoiceSlot,
   playInstructionAudio,
   playLetterRecallAudio,
   playPraiseAudio,
@@ -92,10 +93,12 @@ import {
   shouldAutoPlayTrainInstruction,
 } from '../logic/letterTrainLayout';
 import { canRenderInTrainRace } from '../logic/trainRaceEngine';
+import { pickZukkoMistakeStage1Index } from '../logic/gameModeRouter';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { AlhamdulillahHabitBlock } from './BismillahAlhamdulillah';
 import { GameShellHud } from './games/GameShellHud';
 import { LetterTrainGame } from './games/LetterTrainGame';
+import { ZukkoMistakeGame } from './games/ZukkoMistakeGame';
 import { GameVisual } from './GameVisual';
 import { GuestSaveBanner } from './GuestSaveBanner';
 import { ArrowRight, Check, CloseIcon, Home, Mic, Sparkles, Square, Star, Volume2 } from './Icons';
@@ -748,6 +751,15 @@ export function LessonPlayer({
   const isLetterTrainExam =
     wordPhase === 'exam' && Boolean(currentItem && canRenderInLetterTrain(currentItem));
 
+  const zukkoMistakeStage1Index = useMemo(
+    () => pickZukkoMistakeStage1Index(sessionQueue),
+    [sessionQueue],
+  );
+  const isZukkoMistakeStage1 =
+    wordPhase === 'stage1_build' &&
+    zukkoMistakeStage1Index !== null &&
+    currentStep?.stage1OrderIndex === zukkoMistakeStage1Index;
+
   const trainWordIndex = useMemo(() => {
     if (!isLetterTrainExam) return 0;
     let count = 0;
@@ -762,7 +774,7 @@ export function LessonPlayer({
 
   // Auto-play static instruction clip on stage/mode transitions (Stage 3 never reads target word)
   useEffect(() => {
-    if (roundFinished || !currentItem || isLetterTrainExam) return;
+    if (roundFinished || !currentItem || isLetterTrainExam || isZukkoMistakeStage1) return;
     if (suppressNextAutoInstrRef.current) {
       suppressNextAutoInstrRef.current = false;
       return;
@@ -776,7 +788,7 @@ export function LessonPlayer({
     if (instrKey) {
       void playInstructionAudio(instrKey);
     }
-  }, [roundFinished, stepIdx, currentItem, wordPhase, buildGameMode, isOfflineFallbackActive, isLetterTrainExam]);
+  }, [roundFinished, stepIdx, currentItem, wordPhase, buildGameMode, isOfflineFallbackActive, isLetterTrainExam, isZukkoMistakeStage1]);
 
   // Stage 3 Exam: Progressive Visual Scaffolding Timer (4.5s syllable split, no automatic word audio)
   useEffect(() => {
@@ -2214,8 +2226,8 @@ export function LessonPlayer({
     <div className="lesson-immersive-shell">
       <StorybookBackdrop />
 
-      {/* Top HUD Bar matching Mockups 07, 08, 09, 12 (unified GameShellHud for LetterTrainGame) */}
-      {isLetterTrainExam ? (
+      {/* Top HUD Bar matching Mockups 07, 08, 09, 12 (unified GameShellHud for LetterTrainGame & ZukkoMistakeGame) */}
+      {isLetterTrainExam || isZukkoMistakeStage1 ? (
         <GameShellHud
           ariaLabel={worldTitle}
           currentStepDisplay={currentStepDisplay}
@@ -2230,6 +2242,10 @@ export function LessonPlayer({
           }}
           onReplayAudio={() => {
             playFeedbackChime('pop');
+            if (isZukkoMistakeStage1) {
+              void playGameShellVoiceSlot('mistake_intro');
+              return;
+            }
             void playInstructionAudio(
               isOfflineFallbackActive
                 ? 'instr_stage3_exam_offline_word'
@@ -2288,8 +2304,25 @@ export function LessonPlayer({
           transition={{ duration: 0.22 }}
           className="lesson-stage-inner"
         >
-          {/* STAGE 1: BUILD */}
-          {wordPhase === 'stage1_build' && (
+          {/* STAGE 1: BUILD (ZukkoMistakeGame resting round or standard Stage 1 modes) */}
+          {isZukkoMistakeStage1 ? (
+            <ZukkoMistakeGame
+              variant="lesson"
+              words={[currentItem]}
+              roundIndexOffset={currentStep?.stage1OrderIndex ?? 0}
+              seed={`lesson-${worldId ?? 1}-${sessionItems.map((s) => s.item.id).join('-')}`}
+              scriptMode={scriptMode}
+              worldTitle={worldTitle}
+              showHud={false}
+              onRoundSolved={() => advanceAfterStage1()}
+              onExit={() => {
+                if (!roundFinished) {
+                  trackEvent('lesson_abandoned', { world: worldId, stepIndex: stepIdx });
+                }
+                onBack();
+              }}
+            />
+          ) : wordPhase === 'stage1_build' && (
             <div className="stage1-shell">
               <div className="lesson-mode-heading-row">
                 <span className="step-pill-tag">

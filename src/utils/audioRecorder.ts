@@ -1794,10 +1794,18 @@ export async function verifyAudioWithStt(
   return json;
 }
 
-export type GameShellAudioSlot = 'race_intro' | 'race_victory' | 'softcap_sleepy';
+export type GameShellAudioSlot =
+  | 'race_intro'
+  | 'race_victory'
+  | 'softcap_sleepy'
+  | 'mistake_intro'
+  | 'mistake_fixed'
+  | 'mistake_victory';
 
 export interface GameShellVoiceSlotEntry {
   futureStaticUrl: string;
+  /** True only after the VoiceLab Malika MP3 is committed to `public/audio/` (test-enforced). */
+  recorded: boolean;
   fallbackStaticUrl: string;
   scriptTextUz: string;
 }
@@ -1805,20 +1813,42 @@ export interface GameShellVoiceSlotEntry {
 export const GAME_SHELL_VOICE_SLOTS: Record<GameShellAudioSlot, GameShellVoiceSlotEntry> = {
   race_intro: {
     futureStaticUrl: '/audio/instr_race_intro.mp3',
+    recorded: false,
     fallbackStaticUrl: '/audio/instr_stage3_exam_voice_word.mp3',
     scriptTextUz:
       'Poyezd poygasiga xush kelibsan! Har bir so‘zni ovoz chiqarib o‘qi — shunda poyezding tezlab marraga uchadi!',
   },
   race_victory: {
     futureStaticUrl: '/audio/instr_race_victory.mp3',
+    recorded: false,
     fallbackStaticUrl: '/audio/praise_round_complete.mp3',
     scriptTextUz: 'Barakalla! Ikkalangiz ham marraga a’lo darajada yetib keldingiz!',
   },
   softcap_sleepy: {
     futureStaticUrl: '/audio/instr_softcap_sleepy.mp3',
+    recorded: false,
     fallbackStaticUrl: '/audio/instr_home_sleep.mp3',
     scriptTextUz:
       'Zukko biroz charchadi. Bugun ajoyib o‘qiding — endi ko‘zlarimiz biroz dam olsin!',
+  },
+  mistake_intro: {
+    futureStaticUrl: '/audio/instr_mistake_intro.mp3',
+    recorded: false,
+    fallbackStaticUrl: '/audio/instr_stage1_constructor.mp3',
+    scriptTextUz:
+      'Voy, Zukko adashib qoldi! Rasmga qara va to‘g‘ri bo‘g‘in yoki harfni topib, Zukkoga yordam ber!',
+  },
+  mistake_fixed: {
+    futureStaticUrl: '/audio/instr_mistake_fixed.mp3',
+    recorded: false,
+    fallbackStaticUrl: '/audio/praise_2.mp3',
+    scriptTextUz: 'Barakalla! Zukkoning xatosini tuzatding!',
+  },
+  mistake_victory: {
+    futureStaticUrl: '/audio/instr_mistake_victory.mp3',
+    recorded: false,
+    fallbackStaticUrl: '/audio/praise_round_complete.mp3',
+    scriptTextUz: 'Ofarin! Bugun Zukkoga barcha xatolarni topishga yordam berding!',
   },
 };
 
@@ -1827,18 +1857,40 @@ export function resolveGameShellVoiceSlot(slot: GameShellAudioSlot): GameShellVo
 }
 
 /**
- * Play a future VoiceLab Malika MP3 slot if present; if unavailable (404),
- * fall back cleanly to an existing pre-generated static Malika MP3 without
- * calling `/api/tts` or shipping temporary audio files.
+ * Play a future VoiceLab Malika MP3 slot if `recorded` is true; otherwise play
+ * its pre-generated static fallback directly so the browser never issues 404
+ * requests and never calls `/api/tts`.
  */
 export async function playGameShellVoiceSlot(slot: GameShellAudioSlot): Promise<boolean> {
   const entry = resolveGameShellVoiceSlot(slot);
   stopActiveAudio();
   const myGen = playbackGeneration;
-  const primary = await tryPlayStaticUrl(entry.futureStaticUrl, myGen);
-  if (primary === 'played') return true;
-  if (primary === 'aborted' || primary === 'autoplay_blocked') return false;
-  if (myGen !== playbackGeneration) return false;
+  if (entry.recorded) {
+    const primary = await tryPlayStaticUrl(entry.futureStaticUrl, myGen);
+    if (primary === 'played') return true;
+    if (primary === 'aborted' || primary === 'autoplay_blocked') return false;
+    if (myGen !== playbackGeneration) return false;
+  }
   const fallback = await tryPlayStaticUrl(entry.fallbackStaticUrl, myGen);
   return fallback === 'played';
+}
+
+/**
+ * Play the first available pre-generated static `/audio/*.mp3` from `urls` in order.
+ * Strictly static-only: NEVER falls back to `/api/tts` or browser TTS.
+ */
+export async function playStaticAudioChain(
+  urls: readonly string[],
+): Promise<AudioClipPlayStatus> {
+  stopActiveAudio();
+  const myGen = playbackGeneration;
+  for (const url of urls) {
+    if (!url || !url.startsWith('/audio/')) continue;
+    if (myGen !== playbackGeneration) return 'aborted';
+    const res = await tryPlayStaticUrl(url, myGen);
+    if (res !== 'unavailable') {
+      return res;
+    }
+  }
+  return myGen !== playbackGeneration ? 'aborted' : 'unavailable';
 }
