@@ -39,6 +39,11 @@ import {
 } from './logic/trainRaceEngine';
 import { buildZukkoMistakeSprintWords } from './logic/zukkoMistakeEngine';
 import {
+  resolveDefaultMemoryDifficulty,
+  resolveMemoryWorldId,
+  type MemoryMatchDifficulty,
+} from './logic/memoryMatchEngine';
+import {
   addPracticedSeconds,
   clampDailyLimitMinutes,
   recordLetterHintTap,
@@ -109,6 +114,9 @@ const LazyTrainRaceGame = lazy(() =>
 const LazyZukkoMistakeGame = lazy(() =>
   import('./components/games/ZukkoMistakeGame').then((m) => ({ default: m.ZukkoMistakeGame })),
 );
+const LazyMemoryMatchGame = lazy(() =>
+  import('./components/games/MemoryMatchGame').then((m) => ({ default: m.MemoryMatchGame })),
+);
 const LazySoftCapModal = lazy(() =>
   import('./components/games/SoftCapModal').then((m) => ({ default: m.SoftCapModal })),
 );
@@ -124,7 +132,7 @@ function ScreenLoadingFallback() {
   );
 }
 
-type ViewTab = 'home' | 'alphabet' | 'lesson' | 'race' | 'mistake' | 'parent';
+type ViewTab = 'home' | 'alphabet' | 'lesson' | 'race' | 'mistake' | 'memory' | 'parent';
 type GateView = { screen: 'welcome' } | { screen: 'auth'; mode: 'signup' | 'login' };
 
 function mapAuthErrorCodeToUz(code: string): string {
@@ -167,6 +175,8 @@ export function App() {
   const [raceSessionKey, setRaceSessionKey] = useState(0);
   const [mistakeWords, setMistakeWords] = useState<WordPoolItem[]>([]);
   const [mistakeSessionKey, setMistakeSessionKey] = useState(0);
+  const [memoryDifficulty, setMemoryDifficulty] = useState<MemoryMatchDifficulty>('easy');
+  const [memorySessionKey, setMemorySessionKey] = useState(0);
   const [softCapModalMode, setSoftCapModalMode] = useState<'gentle_nudge' | 'sleep_cap' | null>(null);
   const [restChosenDate, setRestChosenDate] = useState<string | null>(null);
   const [pinIntent, setPinIntent] = useState<'parent_corner' | 'bonus_time'>('parent_corner');
@@ -403,14 +413,23 @@ export function App() {
     });
   }, []);
 
-  // Track healthy daily screen-time while child is playing a reading round or race,
-  // and defer SW deploy reloads until the child exits the active lesson/race.
+  // Track healthy daily screen-time while child is playing a reading round or mini-game,
+  // and defer SW deploy reloads until the child exits the active session.
   useEffect(() => {
-    setPwaReloadDeferral(tab === 'lesson' || tab === 'race' || tab === 'mistake');
+    setPwaReloadDeferral(
+      tab === 'lesson' || tab === 'race' || tab === 'mistake' || tab === 'memory',
+    );
   }, [tab]);
 
   useEffect(() => {
-    if ((tab !== 'lesson' || bismillahPending) && tab !== 'race' && tab !== 'mistake') return;
+    if (
+      (tab !== 'lesson' || bismillahPending) &&
+      tab !== 'race' &&
+      tab !== 'mistake' &&
+      tab !== 'memory'
+    ) {
+      return;
+    }
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       const today = getLocalDateString();
@@ -574,6 +593,27 @@ export function App() {
       return attemptSoftCapGuardedAction(() => startZukkoMistakeImmediate(worldId));
     },
     [attemptSoftCapGuardedAction, startZukkoMistakeImmediate],
+  );
+
+  const startMemoryMatchImmediate = useCallback(
+    (worldId: 1 | 2 | 3 | 4, difficultyOverride?: MemoryMatchDifficulty) => {
+      const safeWorldId = resolveMemoryWorldId(worldId);
+      setRoundWorldId(safeWorldId);
+      setMemoryDifficulty(difficultyOverride ?? resolveDefaultMemoryDifficulty(safeWorldId));
+      setMemorySessionKey((prev) => prev + 1);
+      setBismillahPending(false);
+      setTab('memory');
+    },
+    [],
+  );
+
+  const startMemoryMatch = useCallback(
+    (worldId: 1 | 2 | 3 | 4, difficultyOverride?: MemoryMatchDifficulty): boolean => {
+      return attemptSoftCapGuardedAction(() =>
+        startMemoryMatchImmediate(worldId, difficultyOverride),
+      );
+    },
+    [attemptSoftCapGuardedAction, startMemoryMatchImmediate],
   );
 
   const handleRequestParentBonus = useCallback(() => {
@@ -1336,6 +1376,35 @@ export function App() {
     );
   }
 
+  // Full-screen Game 4 — «Xotira juftligi» (`MemoryMatchGame`: So‘z/Bo‘g‘in <-> Rasm)
+  if (tab === 'memory') {
+    const memoryWorldId = resolveMemoryWorldId(roundWorldId);
+    return (
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <LazyMemoryMatchGame
+          key={`memory-${memorySessionKey}-${memoryDifficulty}`}
+          worldId={memoryWorldId}
+          worldTitle={activeRoundWorld.titleUz}
+          difficulty={memoryDifficulty}
+          seed={`${getLocalDateString()}-mem${memorySessionKey}`}
+          scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
+          wordProgressMap={state.wordProgress}
+          seenWordIds={state.seenWordIds}
+          onChangeDifficulty={(nextDiff) => {
+            setMemoryDifficulty(nextDiff);
+            setMemorySessionKey((prev) => prev + 1);
+          }}
+          onPlayAgain={(nextDiff) => {
+            if (!startMemoryMatch(memoryWorldId, nextDiff ?? memoryDifficulty)) {
+              setTab('home');
+            }
+          }}
+          onExit={goToChildHome}
+        />
+      </Suspense>
+    );
+  }
+
   // Full-screen Game 2 — «Poyezd poygasi» (`TrainRaceGame`)
   if (tab === 'race') {
     const raceWorldId = roundWorldId <= 4 ? (roundWorldId as 1 | 2 | 3 | 4) : 4;
@@ -1590,6 +1659,7 @@ export function App() {
           onStartWorldRound={startWorldRound}
           onStartTrainRace={(worldId) => startTrainRace(worldId)}
           onStartZukkoMistake={(worldId) => startZukkoMistake(worldId)}
+          onStartMemoryMatch={(worldId) => startMemoryMatch(worldId)}
           onRequestParentBonus={handleRequestParentBonus}
           onOpenAlphabetRecall={() => setTab('alphabet')}
         />

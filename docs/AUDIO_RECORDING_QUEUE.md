@@ -6,7 +6,7 @@
 
 ---
 
-## Yagona Audio Qarz Jadvali (Jami: 17 ta fayl)
+## Yagona Audio Qarz Jadvali (Jami: 20 ta fayl)
 
 | # | Fayl (`public/audio/`) | Holat | Qayerda ishlatiladi | Hozirgi fallback / routing | Malika uchun matn (skript) | Sabab / QA izohi | Ustuvorlik |
 | :-: | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
@@ -27,6 +27,9 @@
 | 15 | `hub_game_race.mp3` | Yo‘q — yangi | `GamesHubModal` (`Poyezd poygasi` `🔊` tugmasi) | Keshli `/api/tts` (`speakUzbekText`, oflaynda `pop`) | `Poyezd poygasi!` | Child-First O‘yinlar oynasi qisqa ovozli nomi | **P2** |
 | 16 | `hub_game_mistake.mp3` | Yo‘q — yangi | `GamesHubModal` (`Xatoni top!` `🔊` tugmasi) | Keshli `/api/tts` (`speakUzbekText`, oflaynda `pop`) | `Xatoni top!` | Child-First O‘yinlar oynasi qisqa ovozli nomi | **P2** |
 | 17 | `hub_game_alphabet.mp3` | Yo‘q — yangi | `GamesHubModal` (`Harflar` `🔊` tugmasi) | `/audio/instr_alpha_chart.mp3` | `Harflar!` | Child-First O‘yinlar oynasi qisqa ovozli nomi | **P2** |
+| 18 | `instr_memory_intro.mp3` | Yo‘q — yangi | `MemoryMatchGame` (o‘yin boshlanishi) | `null` (jim qoladi, noto‘g‘ri yo‘riqnoma chalinmaydi) | `Keling, xotira juftligini o‘ynaymiz! Kartalarni ochib, har bir so‘zga mos rasmni top!` | 2.5-B-1 4-o‘yin kirish yo‘riqnomasi | **P2** |
+| 19 | `instr_memory_victory.mp3` | Yo‘q — yangi | `MemoryMatchGame` (g‘alaba ekrani) | `praise_round_complete.mp3` (`recorded: false`) | `Ofarin! Barcha so‘z va rasm juftliklarini a’lo darajada topding!` | 2.5-B-1 4-o‘yin yakuniy tabrik | **P2** |
+| 20 | `hub_game_memory.mp3` | Yo‘q — yangi | `GamesHubModal` (`Xotira juftligi` `🔊` tugmasi) | Keshli `/api/tts` (`speakUzbekText`, oflaynda `pop`) | `Xotira juftligi!` | Child-First O‘yinlar oynasi 4-karta qisqa ovozli nomi | **P2** |
 
 ---
 

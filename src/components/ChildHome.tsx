@@ -27,6 +27,7 @@ interface ChildHomeProps {
   onStartWorldRound: (worldId: 1 | 2 | 3 | 4 | 5) => void;
   onStartTrainRace?: (worldId: 1 | 2 | 3 | 4) => void;
   onStartZukkoMistake?: (worldId: 1 | 2 | 3 | 4) => void;
+  onStartMemoryMatch?: (worldId: 1 | 2 | 3 | 4) => void;
   onRequestParentBonus?: () => void;
   onOpenAlphabetRecall: () => void;
 }
@@ -60,6 +61,7 @@ export function ChildHome({
   onStartWorldRound,
   onStartTrainRace,
   onStartZukkoMistake,
+  onStartMemoryMatch,
   onRequestParentBonus,
   onOpenAlphabetRecall,
 }: ChildHomeProps) {
@@ -379,6 +381,11 @@ export function ChildHome({
         onSelectZukkoMistake={
           onStartZukkoMistake
             ? () => onStartZukkoMistake(resolveRaceWorldId(activeWorld.worldId))
+            : undefined
+        }
+        onSelectMemoryMatch={
+          onStartMemoryMatch
+            ? () => onStartMemoryMatch(resolveRaceWorldId(activeWorld.worldId))
             : undefined
         }
         onSelectAlphabet={onOpenAlphabetRecall}

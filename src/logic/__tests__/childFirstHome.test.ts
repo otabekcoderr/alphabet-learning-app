@@ -61,6 +61,7 @@ describe('Child-First Home, GamesHubModal & ParentCorner Contracts', () => {
     expect(GAMES_HUB_CATALOG.map((item) => item.id)).toEqual([
       'train-race',
       'zukko-mistake',
+      'memory-match',
       'alphabet',
     ]);
 
@@ -68,6 +69,15 @@ describe('Child-First Home, GamesHubModal & ParentCorner Contracts', () => {
       if (item.imageSrc) {
         const imgDiskPath = path.join(PUBLIC_DIR, item.imageSrc.replace(/^\//, ''));
         expect(fs.existsSync(imgDiskPath), `Missing GamesHub asset: ${imgDiskPath}`).toBe(true);
+      } else if (item.memoryPreview) {
+        const previewDiskPath = path.join(
+          PUBLIC_DIR,
+          item.memoryPreview.imageSrc.replace(/^\//, ''),
+        );
+        expect(fs.existsSync(previewDiskPath), `Missing GamesHub preview: ${previewDiskPath}`).toBe(
+          true,
+        );
+        expect(item.memoryPreview.wordLabel).toBe('OL-MA');
       } else {
         expect(item.badgeLetters).toEqual(['A', 'B', 'D']);
       }

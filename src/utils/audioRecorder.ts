@@ -1800,7 +1800,9 @@ export type GameShellAudioSlot =
   | 'softcap_sleepy'
   | 'mistake_intro'
   | 'mistake_fixed'
-  | 'mistake_victory';
+  | 'mistake_victory'
+  | 'memory_intro'
+  | 'memory_victory';
 
 export interface GameShellVoiceSlotEntry {
   futureStaticUrl: string;
@@ -1854,6 +1856,19 @@ export const GAME_SHELL_VOICE_SLOTS: Record<GameShellAudioSlot, GameShellVoiceSl
     recorded: false,
     fallbackStaticUrl: '/audio/praise_round_complete.mp3',
     scriptTextUz: 'Ofarin! Bugun Zukkoga barcha xatolarni topishga yordam berding!',
+  },
+  memory_intro: {
+    futureStaticUrl: '/audio/instr_memory_intro.mp3',
+    recorded: false,
+    fallbackStaticUrl: null,
+    scriptTextUz:
+      'Keling, xotira juftligini o‘ynaymiz! Kartalarni ochib, har bir so‘zga mos rasmni top!',
+  },
+  memory_victory: {
+    futureStaticUrl: '/audio/instr_memory_victory.mp3',
+    recorded: false,
+    fallbackStaticUrl: '/audio/praise_round_complete.mp3',
+    scriptTextUz: 'Ofarin! Barcha so‘z va rasm juftliklarini a’lo darajada topding!',
   },
 };
 
