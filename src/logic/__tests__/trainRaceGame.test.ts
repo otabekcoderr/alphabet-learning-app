@@ -576,7 +576,12 @@ describe('TrainRaceGame — source-level invariants', () => {
       expect(entry).toEqual(GAME_SHELL_VOICE_SLOTS[slot]);
       expect(entry.futureStaticUrl).toMatch(/^\/audio\/instr_.*\.mp3$/);
       expect(entry.scriptTextUz.length).toBeGreaterThan(20);
-      const fallbackDiskPath = path.join(ROOT, 'public', entry.fallbackStaticUrl.replace(/^\//, ''));
+      expect(entry.fallbackStaticUrl).not.toBeNull();
+      const fallbackDiskPath = path.join(
+        ROOT,
+        'public',
+        (entry.fallbackStaticUrl ?? '').replace(/^\//, ''),
+      );
       expect(fs.existsSync(fallbackDiskPath), `Missing fallback MP3: ${fallbackDiskPath}`).toBe(true);
       // Future VoiceLab clips must NOT be faked with temporary files
       const futureDiskPath = path.join(ROOT, 'public', entry.futureStaticUrl.replace(/^\//, ''));

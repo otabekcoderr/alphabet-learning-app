@@ -39,15 +39,20 @@ describe('GAME_SHELL_VOICE_SLOTS & AUDIO_RECORDING_QUEUE.md', () => {
     for (const slot of EXPECTED_SLOTS) {
       const entry = resolveGameShellVoiceSlot(slot);
       expect(entry.futureStaticUrl).toMatch(/^\/audio\/[a-z0-9_]+\.mp3$/);
-      expect(entry.fallbackStaticUrl).toMatch(/^\/audio\/[a-z0-9_]+\.mp3$/);
       expect(entry.scriptTextUz.trim().length).toBeGreaterThan(10);
 
-      const fallbackDiskPath = path.join(PUBLIC_DIR, entry.fallbackStaticUrl.replace(/^\//, ''));
-      expect(fs.existsSync(fallbackDiskPath)).toBe(true);
+      if (entry.fallbackStaticUrl !== null) {
+        expect(entry.fallbackStaticUrl).toMatch(/^\/audio\/[a-z0-9_]+\.mp3$/);
+        const fallbackDiskPath = path.join(PUBLIC_DIR, entry.fallbackStaticUrl.replace(/^\//, ''));
+        expect(fs.existsSync(fallbackDiskPath)).toBe(true);
+      }
 
       const futureDiskPath = path.join(PUBLIC_DIR, entry.futureStaticUrl.replace(/^\//, ''));
       expect(entry.recorded).toBe(fs.existsSync(futureDiskPath));
     }
+
+    // mistake_intro must never fall back to the unrelated constructor instruction
+    expect(resolveGameShellVoiceSlot('mistake_intro').fallbackStaticUrl).toBeNull();
   });
 
   it('tracks all 8 phonetic debt files and all 6 Game Shell future slots in docs/AUDIO_RECORDING_QUEUE.md', () => {

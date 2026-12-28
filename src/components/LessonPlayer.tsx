@@ -64,6 +64,7 @@ import {
   playInstructionAudio,
   playLetterRecallAudio,
   playPraiseAudio,
+  playStaticAudioChain,
   playSyllableAudio,
   playWordItemAudio,
   playWrongFeedbackAudio,
@@ -2243,7 +2244,11 @@ export function LessonPlayer({
           onReplayAudio={() => {
             playFeedbackChime('pop');
             if (isZukkoMistakeStage1) {
-              void playGameShellVoiceSlot('mistake_intro');
+              void playGameShellVoiceSlot('mistake_intro').then((played) => {
+                if (!played && currentItem?.audioSound) {
+                  void playStaticAudioChain([currentItem.audioSound]);
+                }
+              });
               return;
             }
             void playInstructionAudio(
