@@ -21,6 +21,11 @@ const EXPECTED_SLOTS: readonly GameShellAudioSlot[] = [
   'mistake_victory',
   'memory_intro',
   'memory_victory',
+  'island_intro',
+  'island_trace_prompt',
+  'island_twins_prompt',
+  'island_bridge_prompt',
+  'island_victory',
 ];
 
 const PHONETIC_DEBT_FILES = [
@@ -53,9 +58,16 @@ describe('GAME_SHELL_VOICE_SLOTS & AUDIO_RECORDING_QUEUE.md', () => {
       expect(entry.recorded).toBe(fs.existsSync(futureDiskPath));
     }
 
-    // mistake_intro and memory_intro must never fall back to unrelated instructions
+    // mistake_intro, memory_intro, and island prompt slots must never fall back to unrelated instructions
     expect(resolveGameShellVoiceSlot('mistake_intro').fallbackStaticUrl).toBeNull();
     expect(resolveGameShellVoiceSlot('memory_intro').fallbackStaticUrl).toBeNull();
+    expect(resolveGameShellVoiceSlot('island_intro').fallbackStaticUrl).toBeNull();
+    expect(resolveGameShellVoiceSlot('island_trace_prompt').fallbackStaticUrl).toBeNull();
+    expect(resolveGameShellVoiceSlot('island_twins_prompt').fallbackStaticUrl).toBeNull();
+    expect(resolveGameShellVoiceSlot('island_bridge_prompt').fallbackStaticUrl).toBeNull();
+    expect(resolveGameShellVoiceSlot('island_victory').fallbackStaticUrl).toBe(
+      '/audio/praise_round_complete.mp3',
+    );
   });
 
   it('tracks all 8 phonetic debt files and all 6 Game Shell future slots in docs/AUDIO_RECORDING_QUEUE.md', () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { LETTER_ISLAND_ASSETS } from '../../logic/letterIslandEngine';
 import { MEMORY_MATCH_ASSETS } from '../../logic/memoryMatchEngine';
 import { ZUKKO_MISTAKE_ASSETS } from '../../logic/zukkoMistakeEngine';
 import {
@@ -10,11 +11,17 @@ import {
 } from '../../utils/audioRecorder';
 import { CloseIcon, Gamepad2, Volume2 } from '../Icons';
 
-export type GamesHubItemId = 'train-race' | 'zukko-mistake' | 'memory-match' | 'alphabet';
+export type GamesHubItemId =
+  | 'train-race'
+  | 'zukko-mistake'
+  | 'memory-match'
+  | 'alphabet'
+  | 'letter-island';
 
 export interface GamesHubItem {
   id: GamesHubItemId;
   titleUz: string;
+  subtitleUz?: string;
   /** Pre-generated `.webp` illustration path, or `null` when rendered with tactile HTML blocks/mini-cards. */
   imageSrc: string | null;
   imageAlt: string;
@@ -24,6 +31,11 @@ export interface GamesHubItem {
   memoryPreview?: {
     wordLabel: string;
     imageSrc: string;
+  };
+  /** Tactile banner preview for «Harf orolchasi» (island art + Ö / Ğ / Ş tracing chips). */
+  islandPreview?: {
+    imageSrc: string;
+    chips: readonly [string, string, string];
   };
   /** Pre-generated static MP3 if available; otherwise cached VoiceLab TTS speaks `spokenNameUz`. */
   staticAudioUrl: string | null;
@@ -77,6 +89,20 @@ export const GAMES_HUB_CATALOG: readonly GamesHubItem[] = [
     spokenNameUz: 'Harflar!',
     accentClass: 'games-hub-card-alphabet',
   },
+  {
+    id: 'letter-island',
+    titleUz: 'Harf orolchasi',
+    subtitleUz: 'Chizish · Tovushlar · Ö Ğ Ş Ç',
+    imageSrc: null,
+    imageAlt: 'Harf orolchasi — harf chizish va tovushlar o‘yini',
+    islandPreview: {
+      imageSrc: LETTER_ISLAND_ASSETS.hubIslandArt,
+      chips: ['Ö', 'Ğ', 'Ş'],
+    },
+    staticAudioUrl: null,
+    spokenNameUz: 'Harf orolchasi!',
+    accentClass: 'games-hub-card-island',
+  },
 ];
 
 interface GamesHubModalProps {
@@ -85,6 +111,7 @@ interface GamesHubModalProps {
   onSelectTrainRace?: () => void;
   onSelectZukkoMistake?: () => void;
   onSelectMemoryMatch?: () => void;
+  onSelectLetterIsland?: () => void;
   onSelectAlphabet: () => void;
 }
 
@@ -94,6 +121,7 @@ export function GamesHubModal({
   onSelectTrainRace,
   onSelectZukkoMistake,
   onSelectMemoryMatch,
+  onSelectLetterIsland,
   onSelectAlphabet,
 }: GamesHubModalProps) {
   const [speakingId, setSpeakingId] = useState<GamesHubItemId | null>(null);
@@ -173,17 +201,27 @@ export function GamesHubModal({
         onSelectZukkoMistake?.();
       } else if (id === 'memory-match') {
         onSelectMemoryMatch?.();
+      } else if (id === 'letter-island') {
+        onSelectLetterIsland?.();
       } else {
         onSelectAlphabet();
       }
     },
-    [onClose, onSelectAlphabet, onSelectMemoryMatch, onSelectTrainRace, onSelectZukkoMistake],
+    [
+      onClose,
+      onSelectAlphabet,
+      onSelectLetterIsland,
+      onSelectMemoryMatch,
+      onSelectTrainRace,
+      onSelectZukkoMistake,
+    ],
   );
 
   const visibleItems = GAMES_HUB_CATALOG.filter((item) => {
     if (item.id === 'train-race') return Boolean(onSelectTrainRace);
     if (item.id === 'zukko-mistake') return Boolean(onSelectZukkoMistake);
     if (item.id === 'memory-match') return Boolean(onSelectMemoryMatch);
+    if (item.id === 'letter-island') return Boolean(onSelectLetterIsland);
     return true;
   });
 
@@ -277,6 +315,26 @@ export function GamesHubModal({
                               />
                             </span>
                           </div>
+                        ) : item.islandPreview ? (
+                          <div className="games-hub-island-preview">
+                            <img
+                              src={item.islandPreview.imageSrc}
+                              alt={item.imageAlt}
+                              width={68}
+                              height={68}
+                              loading="eager"
+                              decoding="async"
+                              className="games-hub-island-img"
+                              draggable={false}
+                            />
+                            <div className="games-hub-island-chips" aria-hidden="true">
+                              {item.islandPreview.chips.map((ch) => (
+                                <span key={ch} className="games-hub-island-chip">
+                                  {ch}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
                         ) : item.badgeLetters ? (
                           <div className="games-hub-abc-cubes" aria-hidden="true">
                             <span className="games-hub-cube games-hub-cube-a">
@@ -291,7 +349,12 @@ export function GamesHubModal({
                           </div>
                         ) : null}
                       </div>
-                      <span className="games-hub-card-title">{item.titleUz}</span>
+                      <span className="games-hub-card-text-group">
+                        <span className="games-hub-card-title">{item.titleUz}</span>
+                        {item.subtitleUz && (
+                          <span className="games-hub-card-subtitle">{item.subtitleUz}</span>
+                        )}
+                      </span>
                     </button>
 
                     <button
