@@ -178,3 +178,27 @@ describe('letterIslandEngine — Mode 2: Twin Sounds & 250ms Anti-Spam', () => {
     expect(state.starsEarned).toBe(rounds.length);
   });
 });
+
+describe('LetterIslandGame & TraceCanvas — Static Safety Guards', () => {
+  it('uses zero inline <svg>, zero window.speechSynthesis, zero /api/stt, and zero /api/tts', () => {
+    const traceSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/games/TraceCanvas.tsx'),
+      'utf8',
+    );
+    const gameSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/games/LetterIslandGame.tsx'),
+      'utf8',
+    );
+
+    for (const [label, src] of [
+      ['TraceCanvas.tsx', traceSrc],
+      ['LetterIslandGame.tsx', gameSrc],
+    ] as const) {
+      expect(src, `${label} must not contain inline <svg>`).not.toMatch(/<svg\b/i);
+      expect(src, `${label} must not use speechSynthesis`).not.toMatch(/speechSynthesis/i);
+      expect(src, `${label} must not call /api/stt`).not.toContain('/api/stt');
+      expect(src, `${label} must not call /api/tts`).not.toContain('/api/tts');
+      expect(src, `${label} must not use speakUzbekText`).not.toContain('speakUzbekText');
+    }
+  });
+});
