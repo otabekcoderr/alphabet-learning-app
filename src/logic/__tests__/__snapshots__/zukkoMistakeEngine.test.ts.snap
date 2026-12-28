@@ -8,7 +8,7 @@ exports[`zukkoMistakeEngine (138 DYNAMIC_WORD_POOL items) > produces a determini
   "1|olma|syllable_fix|OLMA->O-MA|ok:OL|dist:NA,A,BO",
   "1|bola|syllable_fix|BOLA->BO-LO|ok:LA|dist:KA,RA,BA",
   "1|bobo|syllable_fix|BOBO->BA-BO|ok:BO|dist:KO,BI,LO",
-  "1|ota|syllable_fix|OTA->A-TA|ok:O|dist:OL,NA,LO",
+  "1|ota|syllable_fix|OTA->O-TO|ok:TA|dist:BA,LA,KA",
   "1|anor|syllable_fix|ANOR->A-NAR|ok:NOR|dist:MOL,LOR,BOR",
   "1|ilon|syllable_fix|ILON->BOR-LON|ok:I|dist:A,AR,MAN",
   "1|arra|syllable_fix|ARRA->AT-RA|ok:AR|dist:LA,A,MO",
@@ -61,7 +61,7 @@ exports[`zukkoMistakeEngine (138 DYNAMIC_WORD_POOL items) > produces a determini
   "3|gilos|syllable_fix|GILOS->GʻI-LOS|ok:GI|dist:KI,BI,CHI",
   "3|yulduz|syllable_fix|YULDUZ->YUL-DOS|ok:DUZ|dist:VUZ,MUZ,TUS",
   "3|vagon|syllable_fix|VAGON->VO-GON|ok:VA|dist:DA,BA,CHA",
-  "3|tong|sound_swap|TONG->TANG|ok:O|dist:Oʻ,U,E",
+  "3|tong|sound_swap|TONG->TUNG|ok:O|dist:E,Oʻ,I",
   "3|joja|syllable_fix|JO‘JA->JO‘-CHA|ok:JA|dist:BA,HA,DA",
   "3|xoroz|sound_swap|XO‘ROZ->XOʻRAZ|ok:O|dist:U,E,Oʻ",
   "3|fil|sound_swap|FIL->FEL|ok:I|dist:U,O,A",
@@ -112,7 +112,7 @@ exports[`zukkoMistakeEngine (138 DYNAMIC_WORD_POOL items) > produces a determini
   "4|asalari|sound_swap|ASALARI->AZALARI|ok:S|dist:SH,CH,B",
   "4|qaldirgoch|syllable_fix|QALDIRG‘OCH->QAL-DIR-GʻOZ|ok:GʻOCH|dist:GON,QOR,TOSH",
   "4|dasturxon|sound_swap|DASTURXON->DAZTURXON|ok:S|dist:B,CH,SH",
-  "4|kitobxon|syllable_fix|KITOBXON->KI-TOB-DON|ok:XON|dist:GON,FON,JON",
-  "4|gulzor|sound_swap|GULZOR->GULZAR|ok:O|dist:U,E,Oʻ",
+  "4|kitobxon|syllable_fix|KITOBXON->KI-TOB-FON|ok:XON|dist:JON,GON,LON",
+  "4|gulzor|sound_swap|GULZOR->GULZUR|ok:O|dist:Oʻ,I,E",
 ]
 `;

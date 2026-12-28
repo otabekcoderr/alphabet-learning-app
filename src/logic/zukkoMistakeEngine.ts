@@ -125,6 +125,7 @@ export const MISTAKE_FORBIDDEN_WORDS: ReadonlySet<string> = new Set([
   'baliq', 'eshik', 'savat', 'buzoq', 'tovoq', 'kitob', 'sabzi', 'zebra', 'tulki', 'bilet',
   'burun', 'salat', 'bulut', 'doska', 'surat', 'terak', 'sumka', 'banan', 'kabob', 'kamon',
   'bolta', 'robot', 'karam', 'kalit', 'maral', 'motor', 'oltin', 'limon',
+  'tang', 'ata', 'kitobdon', 'gulzar',
   // Unsuitable / vulgar forms (never generated)
   'sik', 'siq', 'kot', 'koʻt', 'qot', 'qoʻt', 'boq', 'boʻq', 'poq', 'poʻq', 'bok',
   'chot', 'choʻt', 'am', 'sex', 'seks', 'fak', 'fuk', 'shit', 'harom', 'jal', 'xuy', 'huy',
