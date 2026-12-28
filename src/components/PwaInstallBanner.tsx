@@ -61,44 +61,65 @@ export function PwaInstallBanner({ variant = 'home' }: PwaInstallBannerProps) {
     }
   };
 
+  const isHomeCompact = variant === 'home';
+
   return (
     <aside
-      className={`pwa-install-banner ${variant === 'settings' ? 'pwa-install-banner-settings' : ''}`}
+      className={`pwa-install-banner ${
+        variant === 'settings' ? 'pwa-install-banner-settings' : 'pwa-install-banner-home'
+      }`}
       aria-label="Ilovani o‘rnatish tavsiyasi"
     >
       <div className="pwa-install-row">
-        <span className="pwa-install-icon" aria-hidden="true">
-          <Smartphone size={22} />
+        <span
+          className={`pwa-install-icon ${isHomeCompact ? 'pwa-install-icon-compact' : ''}`}
+          aria-hidden="true"
+        >
+          <Smartphone size={isHomeCompact ? 17 : 22} />
         </span>
 
-        <div className="pwa-install-copy">
-          <strong>ZukkoKids’ni telefonga ilova sifatida o‘rnating</strong>
-          <span>
-            Tez ochiladi va dars payti brauzer oynasini yashirib, qulay to‘liq ekranda ishlaydi.
-          </span>
-        </div>
+        {isHomeCompact ? (
+          <strong className="pwa-install-title-compact">Ilova sifatida o‘rnating</strong>
+        ) : (
+          <div className="pwa-install-copy">
+            <strong>ZukkoKids’ni telefonga ilova sifatida o‘rnating</strong>
+            <span>
+              Tez ochiladi va dars payti brauzer oynasini yashirib, qulay to‘liq ekranda ishlaydi.
+            </span>
+          </div>
+        )}
 
         <div className="pwa-install-actions">
           {nativePrompt ? (
             <button
               type="button"
-              className="btn-3d-emerald btn-compact btn-with-icon"
+              className={`btn-3d-emerald btn-compact btn-with-icon ${
+                isHomeCompact ? 'pwa-install-btn-compact' : ''
+              }`}
               disabled={installing}
               onClick={() => void handleInstallClick()}
             >
-              <Download size={15} />
-              <span>{installing ? 'O‘rnatilmoqda...' : 'Ilovani o‘rnatish'}</span>
+              <Download size={14} />
+              <span>
+                {installing
+                  ? 'O‘rnatilmoqda...'
+                  : isHomeCompact
+                    ? 'O‘rnatish'
+                    : 'Ilovani o‘rnatish'}
+              </span>
             </button>
           ) : isIos ? (
             <button
               type="button"
-              className="btn-3d-emerald btn-compact"
+              className={`btn-3d-emerald btn-compact ${
+                isHomeCompact ? 'pwa-install-btn-compact' : ''
+              }`}
               onClick={() => {
                 playFeedbackChime('pop');
                 setIosGuideOpen((prev) => !prev);
               }}
             >
-              {iosGuideOpen ? 'Yo‘riqnomani yopish' : 'iPhone’ga o‘rnatish'}
+              {iosGuideOpen ? 'Yopish' : isHomeCompact ? 'O‘rnatish' : 'iPhone’ga o‘rnatish'}
             </button>
           ) : null}
 
@@ -112,7 +133,7 @@ export function PwaInstallBanner({ variant = 'home' }: PwaInstallBannerProps) {
             }}
             aria-label="Tavsiyani yopish"
           >
-            <CloseIcon size={16} />
+            <CloseIcon size={15} />
           </button>
         </div>
       </div>
