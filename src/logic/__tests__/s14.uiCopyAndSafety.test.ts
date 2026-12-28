@@ -33,15 +33,16 @@ describe('S1-4 — Child UI safety, Uzbek copy consistency & Pufakchalar tip', (
 
   it('keeps Child Home free of English letter C, Beta badge, and un-gated parent PMF feedback', () => {
     const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
-    expect(appSrc).toContain('<span className="abc-letter abc-c">D</span>');
+    const gamesHubSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/games/GamesHubModal.tsx'),
+      'utf8',
+    );
+    expect(gamesHubSrc).toContain("badgeLetters: ['A', 'B', 'D']");
     expect(appSrc).not.toContain('<span className="abc-letter abc-c">C</span>');
+    expect(gamesHubSrc).not.toContain("'C'");
     expect(appSrc).not.toContain('beta-pill-header');
     expect(appSrc).not.toContain('Ota-ona fikri');
-
-    const childFooterMatch = appSrc.match(/<footer className="app-beta-footer">([\s\S]*?)<\/footer>/);
-    expect(childFooterMatch?.[1]).toBeTruthy();
-    expect(childFooterMatch?.[1]).toContain('ZukkoKids');
-    expect(childFooterMatch?.[1]).not.toContain('Beta');
+    expect(appSrc).not.toContain('app-beta-footer');
 
     const lessonPlayerSrc = fs.readFileSync(path.join(ROOT, 'src/components/LessonPlayer.tsx'), 'utf8');
     expect(lessonPlayerSrc).not.toContain('<FeedbackModal');
