@@ -48,6 +48,7 @@ If the branch touches `src/` or `public/`, verify the live app using `/browser` 
 
 - [ ] **Mobile `360×740`:** `document.documentElement.scrollWidth <= window.innerWidth` (0 horizontal overflow), playable screen fits `100dvh` with no excess vertical scroll.
 - [ ] **Desktop `1366×768`:** Layout centered, HUD margins clear, assets crisp.
+- [ ] **Layout geometry (`zukko-layout-polish`):** For any UI/layout change, run the `zukko-layout-polish` DOM geometry checklist (`mascot.top >= 0`, `lastCard.bottom <= stickyBar.top`, sibling button symmetry, `>= 56px` labeled child targets).
 - [ ] **Console & Network:** `0` uncaught console errors and `0` broken image/audio 404s.
 - [ ] **Child safety:** No ads, no paywalls, and no un-PIN-gated parent settings or account-delete controls visible on child screens.
 - [ ] **Touch & audio fallback:** Game remains playable via touch when mic is unavailable; no `window.speechSynthesis` fallback.
