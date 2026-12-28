@@ -58,6 +58,8 @@ import {
   normalizeUzbekScriptMode,
   type UzbekScriptMode,
 } from '../utils/uzbekScript';
+import { isStandaloneDisplayMode } from '../utils/pwa';
+import { isTelegramWebAppContext, openExternalPwaBridge } from '../utils/telegramWebApp';
 import { AccountIdBadge } from './AccountIdBadge';
 import { AvatarVisual } from './AvatarVisual';
 import { FeedbackModal } from './FeedbackModal';
@@ -72,12 +74,14 @@ import {
   Clock,
   Cloud,
   Download,
+  ExternalLink,
   Flame,
   LogOut,
   MessageCircle,
   RotateCcw,
   Settings,
   ShieldCheck,
+  Smartphone,
   Timer,
   Trash2,
   Trophy,
@@ -126,6 +130,7 @@ interface ParentCornerProps {
   onSignOut: () => void;
   onOpenGuestUpgrade: () => void;
   onOpenLegal?: (kind: LegalKind) => void;
+  onOpenWelcome?: () => void;
   onMarkNotificationsRead: (ids: string[]) => void;
 }
 
@@ -167,6 +172,7 @@ export function ParentCorner({
   onSignOut,
   onOpenGuestUpgrade,
   onOpenLegal,
+  onOpenWelcome,
   onMarkNotificationsRead,
 }: ParentCornerProps) {
   const [activeTab, setActiveTab] = useState<ParentTab>('today');
@@ -525,28 +531,46 @@ export function ParentCorner({
               />
             )}
 
-            {!isGuest && displayPublicId && (
-              <section className="parent-card parent-profile-strip" aria-label="Foydalanuvchi profili va ID">
-                <div className="parent-profile-strip-left">
-                  <div
-                    className="parent-profile-avatar"
-                    style={{ backgroundColor: activeAvatar.bg, borderColor: activeAvatar.border }}
-                    aria-hidden="true"
-                  >
-                    <AvatarVisual avatarId={activeAvatar.id} size={38} />
-                  </div>
-                  <div>
-                    <strong className="parent-profile-name">
-                      {state.profile.name.trim() || 'Bolajon'}
-                    </strong>
-                    <div className="muted-text" style={{ fontSize: 12.5 }}>
-                      {activeAvatar.label} · {state.account?.contact}
-                    </div>
+            <section className="parent-card parent-profile-strip" aria-label="Bola profili">
+              <div className="parent-profile-strip-left">
+                <div
+                  className="parent-profile-avatar"
+                  style={{ backgroundColor: activeAvatar.bg, borderColor: activeAvatar.border }}
+                  aria-hidden="true"
+                >
+                  <AvatarVisual avatarId={activeAvatar.id} size={38} />
+                </div>
+                <div>
+                  <strong className="parent-profile-name">
+                    {state.profile.name.trim() || 'Bolajon'}
+                  </strong>
+                  <div className="muted-text" style={{ fontSize: 12.5 }}>
+                    {activeAvatar.label}
+                    {!isGuest && state.account?.contact ? ` · ${state.account.contact}` : ''}
                   </div>
                 </div>
-                <AccountIdBadge publicId={displayPublicId} label="Foydalanuvchi ID:" />
-              </section>
-            )}
+              </div>
+              <div className="parent-profile-strip-right">
+                {!isGuest && displayPublicId && (
+                  <AccountIdBadge publicId={displayPublicId} label="Foydalanuvchi ID:" />
+                )}
+                <button
+                  type="button"
+                  className="btn-3d-cream btn-compact"
+                  onClick={() => {
+                    playFeedbackChime('pop');
+                    setActiveTab('settings');
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('parent-profile-editor')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 50);
+                  }}
+                >
+                  Rasm/Ism
+                </button>
+              </div>
+            </section>
 
             {/* Mockup 11: 2x2 Diagnostic Metrics Grid */}
             <div className="parent-2x2-grid">
@@ -777,6 +801,12 @@ export function ParentCorner({
                       : `${screenTime.remainingMinutes} daqiqa qoldi`}
                   </strong>
                 </p>
+                <div className="parent-progress-track" aria-label="Kunlik mashq vaqti" style={{ marginTop: 6 }}>
+                  <div
+                    className="parent-progress-fill"
+                    style={{ width: `${screenTime.progressPct}%` }}
+                  />
+                </div>
                 {screenTime.practicedSeconds > 0 && (
                   <button
                     type="button"
@@ -1156,7 +1186,7 @@ export function ParentCorner({
           <div className="parent-tab-pane">
             <h2 className="parent-page-heading">Sozlamalar</h2>
 
-            <section className="parent-card">
+            <section id="parent-profile-editor" className="parent-card">
               <h3 className="parent-card-h3-icon">
                 <MascotSvg size={26} />
                 <span>Bola taxallusi va rasmi</span>
@@ -1468,6 +1498,26 @@ export function ParentCorner({
 
             <PwaInstallBanner variant="settings" />
 
+            {isTelegramWebAppContext() && !isStandaloneDisplayMode() && (
+              <section className="parent-card tg-pwa-bridge-bar" aria-label="Ilovada ochish">
+                <div className="tg-pwa-bridge-copy">
+                  <Smartphone size={16} aria-hidden="true" />
+                  <span>O‘rnatilgan ilova bo‘lsa, unda oching</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn-3d-cream btn-compact btn-with-icon tg-pwa-bridge-btn"
+                  onClick={() => {
+                    playFeedbackChime('pop');
+                    openExternalPwaBridge();
+                  }}
+                >
+                  <ExternalLink size={14} />
+                  <span>Ilovada ochish</span>
+                </button>
+              </section>
+            )}
+
             <section className="parent-card">
               <h3>Natijalarni faylga saqlash va qayta yuklash</h3>
               <p className="muted-text" style={{ marginTop: 0 }}>
@@ -1690,6 +1740,21 @@ export function ParentCorner({
         )}
 
         <footer className="legal-links-inline parent-legal-footer">
+          {onOpenWelcome && (
+            <>
+              <button
+                type="button"
+                className="beta-feedback-link"
+                onClick={() => {
+                  playFeedbackChime('pop');
+                  onOpenWelcome();
+                }}
+              >
+                Bosh sahifa
+              </button>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
           <a
             href={LEGAL_PATHS.privacy}
             onClick={createLegalLinkHandler('privacy', onOpenLegal, () => playFeedbackChime('pop'))}

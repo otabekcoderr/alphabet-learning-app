@@ -1,0 +1,263 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ZUKKO_MISTAKE_ASSETS } from '../../logic/zukkoMistakeEngine';
+import {
+  playFeedbackChime,
+  playStaticAudioChain,
+  speakUzbekText,
+  stopActiveAudio,
+} from '../../utils/audioRecorder';
+import { CloseIcon, Gamepad2, Volume2 } from '../Icons';
+
+export type GamesHubItemId = 'train-race' | 'zukko-mistake' | 'alphabet';
+
+export interface GamesHubItem {
+  id: GamesHubItemId;
+  titleUz: string;
+  imageSrc: string;
+  imageAlt: string;
+  /** Optional colorful HTML letter blocks rendered alongside the visual (no inline SVG). */
+  badgeLetters?: readonly [string, string, string];
+  /** Pre-generated static MP3 if available; otherwise cached VoiceLab TTS speaks `spokenNameUz`. */
+  staticAudioUrl: string | null;
+  spokenNameUz: string;
+  accentClass: string;
+}
+
+/**
+ * Scalable mini-game catalog for the Child-First «O‘yinlar» hub.
+ * Future mini-games (e.g., Xotira juftligi, Harf orolchasi) append cleanly here.
+ */
+export const GAMES_HUB_CATALOG: readonly GamesHubItem[] = [
+  {
+    id: 'train-race',
+    titleUz: 'Poyezd poygasi',
+    imageSrc: '/images/games/race-locomotive-zukko.webp',
+    imageAlt: 'Zukko tulki poyezd poygasida',
+    staticAudioUrl: null,
+    spokenNameUz: 'Poyezd poygasi!',
+    accentClass: 'games-hub-card-race',
+  },
+  {
+    id: 'zukko-mistake',
+    titleUz: 'Xatoni top!',
+    imageSrc: ZUKKO_MISTAKE_ASSETS.confused,
+    imageAlt: 'Adashib qolgan Zukko tulki',
+    staticAudioUrl: null,
+    spokenNameUz: 'Xatoni top!',
+    accentClass: 'games-hub-card-mistake',
+  },
+  {
+    id: 'alphabet',
+    titleUz: 'Harflar',
+    imageSrc: '/images/zukko.webp',
+    imageAlt: 'O‘zbek alifbosi harflari',
+    badgeLetters: ['A', 'B', 'D'],
+    staticAudioUrl: '/audio/instr_alpha_chart.mp3',
+    spokenNameUz: 'Harflar!',
+    accentClass: 'games-hub-card-alphabet',
+  },
+];
+
+interface GamesHubModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSelectTrainRace?: () => void;
+  onSelectZukkoMistake?: () => void;
+  onSelectAlphabet: () => void;
+}
+
+export function GamesHubModal({
+  isOpen,
+  onClose,
+  onSelectTrainRace,
+  onSelectZukkoMistake,
+  onSelectAlphabet,
+}: GamesHubModalProps) {
+  const [speakingId, setSpeakingId] = useState<GamesHubItemId | null>(null);
+  const speakingLockRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
+  const speakSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      speakingLockRef.current = false;
+      stopActiveAudio();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      speakingLockRef.current = false;
+      setSpeakingId(null);
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        playFeedbackChime('pop');
+        stopActiveAudio();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const handleClose = useCallback(() => {
+    playFeedbackChime('pop');
+    speakingLockRef.current = false;
+    setSpeakingId(null);
+    stopActiveAudio();
+    onClose();
+  }, [onClose]);
+
+  const handleSpeakItem = useCallback(async (item: GamesHubItem) => {
+    if (speakingLockRef.current) return;
+    speakingLockRef.current = true;
+    const seq = ++speakSeqRef.current;
+    setSpeakingId(item.id);
+
+    try {
+      if (item.staticAudioUrl) {
+        const status = await playStaticAudioChain([item.staticAudioUrl]);
+        if (status === 'unavailable') {
+          playFeedbackChime('pop');
+        }
+      } else {
+        await speakUzbekText(item.spokenNameUz);
+      }
+    } catch {
+      playFeedbackChime('pop');
+    } finally {
+      if (mountedRef.current && speakSeqRef.current === seq) {
+        speakingLockRef.current = false;
+        setSpeakingId(null);
+      }
+    }
+  }, []);
+
+  const handleLaunchGame = useCallback(
+    (id: GamesHubItemId) => {
+      playFeedbackChime('pop');
+      speakingLockRef.current = false;
+      setSpeakingId(null);
+      stopActiveAudio();
+      onClose();
+      if (id === 'train-race') {
+        onSelectTrainRace?.();
+      } else if (id === 'zukko-mistake') {
+        onSelectZukkoMistake?.();
+      } else {
+        onSelectAlphabet();
+      }
+    },
+    [onClose, onSelectAlphabet, onSelectTrainRace, onSelectZukkoMistake],
+  );
+
+  const visibleItems = GAMES_HUB_CATALOG.filter((item) => {
+    if (item.id === 'train-race') return Boolean(onSelectTrainRace);
+    if (item.id === 'zukko-mistake') return Boolean(onSelectZukkoMistake);
+    return true;
+  });
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <div
+          id="games-hub-modal"
+          className="modal-backdrop games-hub-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="games-hub-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              handleClose();
+            }
+          }}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.94, y: 12 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+            className="modal-card games-hub-modal"
+          >
+            <div className="modal-header-row games-hub-header">
+              <div className="modal-title-with-icon">
+                <span className="games-hub-title-icon" aria-hidden="true">
+                  <Gamepad2 size={24} strokeWidth={2.4} />
+                </span>
+                <h2 id="games-hub-modal-title" className="modal-title">
+                  O‘yinlar
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                className="btn-circle-close games-hub-close-btn"
+                onClick={handleClose}
+                aria-label="O‘yinlar oynasini yopish"
+              >
+                <CloseIcon size={20} />
+              </button>
+            </div>
+
+            <div className="games-hub-grid" role="list" aria-label="Mini-o‘yinlar ro‘yxati">
+              {visibleItems.map((item) => {
+                const isSpeaking = speakingId === item.id;
+                return (
+                  <div key={item.id} className={`games-hub-card-shell ${item.accentClass}`} role="listitem">
+                    <motion.button
+                      type="button"
+                      whileHover={{ y: -3, scale: 1.015 }}
+                      whileTap={{ scale: 0.97 }}
+                      className="games-hub-card-launch"
+                      onClick={() => handleLaunchGame(item.id)}
+                      aria-label={`${item.titleUz} o‘yinini boshlash`}
+                    >
+                      <div className="games-hub-card-visual">
+                        <img
+                          src={item.imageSrc}
+                          alt={item.imageAlt}
+                          className="games-hub-card-img"
+                          draggable={false}
+                        />
+                        {item.badgeLetters && (
+                          <div className="games-hub-abc-badge" aria-hidden="true">
+                            <span className="abc-letter abc-a">{item.badgeLetters[0]}</span>
+                            <span className="abc-letter abc-b">{item.badgeLetters[1]}</span>
+                            <span className="abc-letter abc-c">{item.badgeLetters[2]}</span>
+                          </div>
+                        )}
+                      </div>
+                      <span className="games-hub-card-title">{item.titleUz}</span>
+                    </motion.button>
+
+                    <button
+                      type="button"
+                      className={`games-hub-audio-btn ${
+                        isSpeaking ? 'games-hub-audio-btn-playing' : ''
+                      }`}
+                      disabled={speakingId !== null && !isSpeaking}
+                      aria-pressed={isSpeaking}
+                      aria-label={`${item.titleUz} nomini eshitish`}
+                      title="Eshitish"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleSpeakItem(item);
+                      }}
+                    >
+                      <Volume2 size={20} strokeWidth={2.5} aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}
