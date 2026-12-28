@@ -37,6 +37,7 @@ import {
   buildRaceSprintWords,
   guardRaceWordCompletion,
 } from './logic/trainRaceEngine';
+import { buildZukkoMistakeSprintWords } from './logic/zukkoMistakeEngine';
 import {
   addPracticedSeconds,
   clampDailyLimitMinutes,
@@ -106,6 +107,9 @@ const LazyFeedbackModal = lazy(() =>
 const LazyTrainRaceGame = lazy(() =>
   import('./components/games/TrainRaceGame').then((m) => ({ default: m.TrainRaceGame })),
 );
+const LazyZukkoMistakeGame = lazy(() =>
+  import('./components/games/ZukkoMistakeGame').then((m) => ({ default: m.ZukkoMistakeGame })),
+);
 const LazySoftCapModal = lazy(() =>
   import('./components/games/SoftCapModal').then((m) => ({ default: m.SoftCapModal })),
 );
@@ -121,7 +125,7 @@ function ScreenLoadingFallback() {
   );
 }
 
-type ViewTab = 'home' | 'alphabet' | 'lesson' | 'race' | 'parent';
+type ViewTab = 'home' | 'alphabet' | 'lesson' | 'race' | 'mistake' | 'parent';
 type GateView = { screen: 'welcome' } | { screen: 'auth'; mode: 'signup' | 'login' };
 
 function mapAuthErrorCodeToUz(code: string): string {
@@ -162,6 +166,8 @@ export function App() {
   const [lessonSessionKey, setLessonSessionKey] = useState(0);
   const [raceWords, setRaceWords] = useState<WordPoolItem[]>([]);
   const [raceSessionKey, setRaceSessionKey] = useState(0);
+  const [mistakeWords, setMistakeWords] = useState<WordPoolItem[]>([]);
+  const [mistakeSessionKey, setMistakeSessionKey] = useState(0);
   const [softCapModalMode, setSoftCapModalMode] = useState<'gentle_nudge' | 'sleep_cap' | null>(null);
   const [restChosenDate, setRestChosenDate] = useState<string | null>(null);
   const [pinIntent, setPinIntent] = useState<'parent_corner' | 'bonus_time'>('parent_corner');
@@ -404,11 +410,11 @@ export function App() {
   // Track healthy daily screen-time while child is playing a reading round or race,
   // and defer SW deploy reloads until the child exits the active lesson/race.
   useEffect(() => {
-    setPwaReloadDeferral(tab === 'lesson' || tab === 'race');
+    setPwaReloadDeferral(tab === 'lesson' || tab === 'race' || tab === 'mistake');
   }, [tab]);
 
   useEffect(() => {
-    if ((tab !== 'lesson' || bismillahPending) && tab !== 'race') return;
+    if ((tab !== 'lesson' || bismillahPending) && tab !== 'race' && tab !== 'mistake') return;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       const today = getLocalDateString();
@@ -449,7 +455,7 @@ export function App() {
   );
 
   const attemptSoftCapGuardedAction = useCallback(
-    (action: () => void) => {
+    (action: () => void): boolean => {
       const today = getLocalDateString();
       const decision = evaluateSoftCapPolicy({
         dailyLimitMinutes: state.dailyLimitMinutes,
@@ -465,11 +471,12 @@ export function App() {
       if (decision.action === 'allow') {
         activeGraceRoundRef.current = false;
         action();
-        return;
+        return true;
       }
 
       pendingGuardedActionRef.current = action;
       setSoftCapModalMode(decision.action === 'gentle_nudge' ? 'gentle_nudge' : 'sleep_cap');
+      return false;
     },
     [
       state.dailyLimitMinutes,
@@ -544,6 +551,33 @@ export function App() {
       attemptSoftCapGuardedAction(() => startTrainRaceImmediate(worldId, seedItems));
     },
     [attemptSoftCapGuardedAction, startTrainRaceImmediate],
+  );
+
+  const startZukkoMistakeImmediate = useCallback(
+    (worldId: 1 | 2 | 3 | 4) => {
+      const today = getLocalDateString();
+      const nextKey = mistakeSessionKey + 1;
+      const words = buildZukkoMistakeSprintWords({
+        worldId,
+        pool: DYNAMIC_WORD_POOL,
+        wordProgressMap: state.wordProgress,
+        seed: `${today}-m${nextKey}`,
+      });
+      void preloadLessonSessionAudio(words);
+      setRoundWorldId(worldId);
+      setMistakeWords(words);
+      setMistakeSessionKey(nextKey);
+      setBismillahPending(false);
+      setTab('mistake');
+    },
+    [state.wordProgress, mistakeSessionKey],
+  );
+
+  const startZukkoMistake = useCallback(
+    (worldId: 1 | 2 | 3 | 4): boolean => {
+      return attemptSoftCapGuardedAction(() => startZukkoMistakeImmediate(worldId));
+    },
+    [attemptSoftCapGuardedAction, startZukkoMistakeImmediate],
   );
 
   const handleRequestParentBonus = useCallback(() => {
@@ -1305,6 +1339,30 @@ export function App() {
     );
   }
 
+  // Full-screen Game 3 — «Zukko adashdi — Xatoni top!» (`ZukkoMistakeGame`)
+  if (tab === 'mistake') {
+    const mistakeWorldId = roundWorldId <= 4 ? (roundWorldId as 1 | 2 | 3 | 4) : 4;
+    return (
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <LazyZukkoMistakeGame
+          key={`mistake-${mistakeSessionKey}`}
+          variant="sprint"
+          words={mistakeWords}
+          seed={`${getLocalDateString()}-m${mistakeSessionKey}`}
+          scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
+          worldTitle={activeRoundWorld.titleUz}
+          showHud
+          onPlayAgain={() => {
+            if (!startZukkoMistake(mistakeWorldId)) {
+              setTab('home');
+            }
+          }}
+          onExit={goToChildHome}
+        />
+      </Suspense>
+    );
+  }
+
   // Full-screen Game 2 — «Poyezd poygasi» (`TrainRaceGame`)
   if (tab === 'race') {
     const raceWorldId = roundWorldId <= 4 ? (roundWorldId as 1 | 2 | 3 | 4) : 4;
@@ -1589,6 +1647,7 @@ export function App() {
           screenTime={screenTime}
           onStartWorldRound={startWorldRound}
           onStartTrainRace={(worldId) => startTrainRace(worldId)}
+          onStartZukkoMistake={(worldId) => startZukkoMistake(worldId)}
           onRequestParentBonus={handleRequestParentBonus}
           onOpenAlphabetRecall={() => setTab('alphabet')}
         />

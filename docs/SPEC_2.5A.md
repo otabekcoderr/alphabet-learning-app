@@ -30,7 +30,7 @@ Quyidagi 7 ta arxitektura ziddiyati va yashirin xavf real kod tekshiruvida aniql
 
 1. **`getStage1GameMode` daxlsizligi vs `ZukkoMistakeGame` ni `stage1_build` ga ulash:**
    - *Xavf:* `ZukkoMistakeGame` ni qo‘shish uchun `wordPoolEngine.ts` ichidagi `getStage1GameMode` ni tahrirlash yadro daxlsizligi qoidasini va mavjud rotatsiya testlarini buzishi mumkin.
-   - *Yechim:* `wordPoolEngine.ts` ga **tegilmaydi**. Uning ustida alohida yupqa router moduli — `src/logic/gameModeRouter.ts` (`resolveStage1GameShell`) yaratiladi va faqat ruxsat etilgan so‘z/raund shartlarida `'zukko_mistake'` qobig‘ini tanlaydi (5-olam gaplari `sentence_builder` da qoladi).
+   - *Yechim:* `wordPoolEngine.ts` ga **tegilmaydi**. Uning ustida alohida yupqa router moduli — `src/logic/gameModeRouter.ts` (`pickZukkoMistakeStage1Index`) yaratiladi va faqat ruxsat etilgan so‘z/raund shartlarida `ZukkoMistakeGame` qobig‘ini tanlaydi (5-olam gaplari `sentence_builder` da qoladi).
 
 2. **10 daqiqalik Soft Cap vs `DEFAULT_DAILY_LIMIT_MINUTES = 15` va ikkinchi taymer xavfi:**
    - *Xavf:* `src/logic/wordPoolEngine.ts:271` da `DEFAULT_DAILY_LIMIT_MINUTES = 15` belgilangan va `prelaunchAudit.test.ts:37` (hamda bir nechta boshqa testlar) `15` qiymatini kutadi. Parallel ravishda ikkinchi taymer ochish `state.todayPracticedSeconds` bilan sinxronizatsiya xatosi (drift) keltirib chiqaradi.
@@ -46,7 +46,7 @@ Quyidagi 7 ta arxitektura ziddiyati va yashirin xavf real kod tekshiruvida aniql
 
 5. **13 ta 1 bo‘g‘inli so‘zda `distractorParts` kamligi (2 ta):**
    - *Xavf:* `NON`, `KRAN`, `SUT`, `TUZ`, `STUL`, `SHAR`, `G‘OZ`, `TONG`, `FIL`, `XAT`, `QOR`, `SUV`, `TOSH` elementlarida atigi 2 ta `distractorParts` mavjud. 2 variantli savol bola tomonidan shunchaki taxmin qilishga olib keladi.
-   - *Yechim:* Deterministik 4 pog‘onali variant generatori (`src/logic/zukkoMistakeGenerator.ts`) kamida **3–4 ta** variant yaratadi (1 to‘g‘ri + 1 xato + 1–2 `WORLD_ALLOWED_GRAPHEMES` ichidagi, `KNOWN_WORD_LEXICON` bilan to‘qnashmaydigan chalg‘ituvchi bo‘lak). Barcha 138 ta element ustidan deterministik Vitest testi yoziladi.
+   - *Yechim:* Deterministik variant generatori (`src/logic/zukkoMistakeEngine.ts`) kamida **3–4 ta** variant yaratadi (1 to‘g‘ri + 2–3 `WORLD_ALLOWED_GRAPHEMES` ichidagi, `KNOWN_WORD_LEXICON` va noqulay shakllar ro‘yxati bilan to‘qnashmaydigan chalg‘ituvchi bo‘lak). Barcha 138 ta element ustidan deterministik Vitest testi yoziladi. Kelgusi VoiceLab audio yozuvlari [`docs/AUDIO_RECORDING_QUEUE.md`](./AUDIO_RECORDING_QUEUE.md) da jamlangan.
 
 6. **`TrainRaceGame` qayta o‘ynalganda Spaced Repetition buzilish xavfi:**
    - *Xavf:* Bola «Poyezd poygasi»ni bir kunda 3–4 marta qayta o‘ynasa, `pedagogy.ts` dagi `masteredReviewMultiplier = 2.5` qoidasi orqali bitta so‘zning `reviewIntervalDays` qiymati sun’iy ravishda `3 → 8 → 20 → 50` kunga sakrab ketishi mumkin.
@@ -123,7 +123,7 @@ Quyidagi 7 ta arxitektura ziddiyati va yashirin xavf real kod tekshiruvida aniql
 - `src/components/games/TrainRaceGame.tsx` — 2-o‘yin («Poyezd poygasi»).
 - `src/components/games/ZukkoMistakeGame.tsx` — 3-o‘yin («Zukko adashdi — Xatoni top!»).
 - `src/logic/gameModeRouter.ts` — `getStage1GameMode` ga tegmasdan `ZukkoMistakeGame` ni ulaydigan router.
-- `src/logic/zukkoMistakeGenerator.ts` — 5 turdagi xato + 3–4 variantli deterministik generator.
+- `src/logic/zukkoMistakeEngine.ts` — «Xatoni top!» va «Tovush sehrgari» rejimli 3–4 variantli deterministik dvigatel.
 - `src/logic/softCap.ts` — yagona vaqt manbai ustidagi yumshoq chegara siyosati.
 - `src/logic/raceBotAdapter.ts` — adaptiv Zukko Bot tezligi + 2 xatoda oson so‘z + spaced repetition himoyasi.
 
@@ -193,7 +193,7 @@ flowchart TD
   - *99 ta 2–4 bo‘g‘inli so‘z (`kind === 'word'`, `syllables.length >= 2`):* bo‘g‘in va grafema xatolari ishlatiladi.
   - *13 ta 1 bo‘g‘inli so‘z (`NON`, `KRAN`, `SUT`, `TUZ`, `STUL`, `SHAR`, `G‘OZ`, `TONG`, `FIL`, `XAT`, `QOR`, `SUV`, `TOSH`):* `item.parts` (2 bo‘lak) darajasida grafema juftliklari va fonetik almashtirish orqali ishlaydi (masalan, `G‘OZ → GOZ`, `SHAR → SAR`, `TONG → TON`, `SUV → SUF`).
   - *26 ta 5-olam gapi (`kind === 'sentence'`):* bu o‘yindan **chiqariladi** (`sentence_builder` da qoladi), chunki gap ichida bitta xato bo‘g‘in izlash 5–7 yoshli bola uchun ortiqcha kognitiv yuk.
-- **5 turdagi xato generatori (`src/logic/zukkoMistakeGenerator.ts`):**
+- **5 turdagi xato generatori (`src/logic/zukkoMistakeEngine.ts`):**
   1. **Bo‘g‘in xatosi:** `distractorParts` yoki bir xil uzunlikdagi o‘rganilgan bo‘g‘in (`KI-TOB` → `KI-TON`).
   2. **`o / oʻ` juftligi:** `U+02BB` normallashtirish bilan `oʻ ↔ o`.
   3. **`g / gʻ` juftligi:** `gʻ ↔ g`.
@@ -252,6 +252,6 @@ flowchart TD
 | :---: | :--- | :--- |
 | **0 (shu hujjat)** | `docs/SPEC_2.5A.md` + `docs/ASSET_MANIFEST_2.5A.json` | JSON valid, `dist/` ga tushmaydi, `typecheck`, `test`, `build`, `check:release` yashil, `api/` = 8/12. |
 | **1** | 14 ta `.webp` asset yaratish (`public/images/games/`) + zarur audio tekshiruvi | Barcha 14 fayl VP8/VP8X/VP8L, hajmi limit ichida, `zukko-*.webp` uslubi mos, `visualCoverage.test.ts` yangilanib o‘tadi. |
-| **2** | Sof logika modullari: `softCap.ts`, `zukkoMistakeGenerator.ts`, `raceBotAdapter.ts`, `gameModeRouter.ts` | TDD Vitest testlar: barcha **138 ta** `DYNAMIC_WORD_POOL` elementi validatsiyasi, `KNOWN_WORD_LEXICON` 0 to‘qnashuv, `WORLD_ALLOWED_GRAPHEMES` 100%, 3–4 variant, `softCap` single source of truth, spaced repetition kunlik limit = 1. |
+| **2** | Sof logika modullari: `softCap.ts`, `zukkoMistakeEngine.ts`, `trainRaceEngine.ts`, `gameModeRouter.ts` | TDD Vitest testlar: barcha **138 ta** `DYNAMIC_WORD_POOL` elementi validatsiyasi, `KNOWN_WORD_LEXICON` 0 to‘qnashuv, `WORLD_ALLOWED_GRAPHEMES` 100%, 3–4 variant, `softCap` single source of truth, spaced repetition kunlik limit = 1. |
 | **3** | UI Game Shell komponentlari: `GameShellHud.tsx`, `ZukkoMistakeGame.tsx`, `LetterTrainGame.tsx`, `TrainRaceGame.tsx` | Inline `<svg>` yo‘q (poyezd/vagon/tulki/fon), `360px` da `overflow-x` yo‘q, tugmalar `>= 56×56px`, spatial predictability, no split-attention, barcha fallback yo‘llar ishlaydi. |
 | **4** | Integratsiya, to‘liq audit va QA | `LessonPlayer.tsx` minimal o‘zgarish, `PinModal` ortida `+5 daqiqa`, barcha 4 tekshiruv yashil, `api/` = 8/12, mobil qo‘lda tekshiruv. |

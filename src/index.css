@@ -8661,6 +8661,38 @@ h4,
   white-space: nowrap;
 }
 
+.home-mistake-btn {
+  margin-top: 8px;
+  justify-content: center;
+  font-size: 16px;
+  min-height: 56px;
+}
+
+.home-mistake-btn-avatar {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.mobile-thumb-mistake-btn {
+  flex: 0 0 56px;
+  width: 56px;
+  min-width: 56px;
+  min-height: 56px;
+  height: 56px;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-thumb-mistake-img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
 .sleep-zukko-wrap {
   width: clamp(132px, 24dvh, 176px);
   height: clamp(132px, 24dvh, 176px);
