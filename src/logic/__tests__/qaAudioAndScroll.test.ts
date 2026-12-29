@@ -88,10 +88,16 @@ describe('QA Bug #1 — waitForWordAudioThenDelay prevents Bubbles audio cut-off
   });
 });
 
-describe('QA Bug #2 — Letter L audio routing avoids "El" and swallowed "L."', () => {
-  it('routes syllable/bubble "L" taps to genuine Malika sound_l.mp3 instead of syl_l.mp3', () => {
-    expect(resolveSyllableAudioCandidates('L')).toEqual(['/audio/sound_l.mp3']);
-    expect(resolveSyllableAudioCandidates('l')).toEqual(['/audio/sound_l.mp3']);
+describe('QA Bug #2 — Re-recorded Letter L & R audio uses clean standard routing', () => {
+  it('routes syllable/bubble "L" taps to re-recorded syl_l.mp3 with sound_l.mp3 fallback', () => {
+    expect(resolveSyllableAudioCandidates('L')).toEqual([
+      '/audio/syl_l.mp3',
+      '/audio/sound_l.mp3',
+    ]);
+    expect(resolveSyllableAudioCandidates('l')).toEqual([
+      '/audio/syl_l.mp3',
+      '/audio/sound_l.mp3',
+    ]);
     expect(resolveSyllableAudioCandidates('FI')).toEqual([
       '/audio/syl_fi.mp3',
       '/audio/sound_fi.mp3',
@@ -102,9 +108,9 @@ describe('QA Bug #2 — Letter L audio routing avoids "El" and swallowed "L."', 
     ]);
   });
 
-  it('prepends sound_l.mp3 before letter_l.mp3 for letter L recall only', () => {
+  it('plays single re-recorded letter_l.mp3 without prepending sound_l.mp3 twice', () => {
     const seqL = resolveLetterRecallAudioSequence('L');
-    expect(seqL?.urls).toEqual(['/audio/sound_l.mp3', '/audio/letter_l.mp3']);
+    expect(seqL?.urls).toEqual(['/audio/letter_l.mp3']);
     expect(seqL?.fallbackUrl).toBe('/audio/sound_l.mp3');
 
     const seqM = resolveLetterRecallAudioSequence('M');
@@ -115,14 +121,23 @@ describe('QA Bug #2 — Letter L audio routing avoids "El" and swallowed "L."', 
   });
 
   it('confirms static Malika audio files referenced by letter L and R exist on disk', () => {
+    expect(fs.existsSync(path.join(ROOT, 'public/audio/syl_l.mp3'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'public/audio/sound_l.mp3'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'public/audio/letter_l.mp3'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'public/audio/syl_r.mp3'))).toBe(true);
     expect(fs.existsSync(path.join(ROOT, 'public/audio/sound_r.mp3'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'public/audio/letter_r.mp3'))).toBe(true);
   });
 
-  it('routes syllable/bubble "R" taps to sound_r.mp3 instead of syl_r.mp3 ("Er")', () => {
-    expect(resolveSyllableAudioCandidates('R')).toEqual(['/audio/sound_r.mp3']);
-    expect(resolveSyllableAudioCandidates('r')).toEqual(['/audio/sound_r.mp3']);
+  it('routes syllable/bubble "R" taps to re-recorded syl_r.mp3 with sound_r.mp3 fallback', () => {
+    expect(resolveSyllableAudioCandidates('R')).toEqual([
+      '/audio/syl_r.mp3',
+      '/audio/sound_r.mp3',
+    ]);
+    expect(resolveSyllableAudioCandidates('r')).toEqual([
+      '/audio/syl_r.mp3',
+      '/audio/sound_r.mp3',
+    ]);
   });
 });
 

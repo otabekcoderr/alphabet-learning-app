@@ -15,7 +15,7 @@ import {
 import { playSfx, type SfxKind } from './soundEffects';
 
 const TARGET_SAMPLE_RATE = 16_000;
-export const STATIC_AUDIO_VERSION = '234';
+export const STATIC_AUDIO_VERSION = '235';
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeAbortController: AbortController | null = null;
@@ -894,22 +894,13 @@ export async function playPraiseAudio(
 /**
  * Resolve static audio candidates for a syllable or single-letter bubble.
  *
- * QA Audit notes:
- * - Letter `L`: `public/audio/syl_l.mp3` was generated as "El." and `letter_l.mp3`
- *   swallowed "L." -> route `L` syllable taps to `/audio/sound_l.mp3`.
- * - Letter `R`: `public/audio/syl_r.mp3` was generated as the alphabet name "Er."
- *   whereas `public/audio/sound_r.mp3` is a clean rolled "Rrrrr." phonetic clip ->
- *   route `R` syllable taps to `/audio/sound_r.mp3`.
+ * Wave 1 VoiceLab (Malika) re-recorded `syl_l.mp3`, `syl_r.mp3`, `letter_l.mp3`,
+ * `letter_r.mp3`, and `sound_r.mp3`, so `L` and `R` use standard `syl_* -> sound_*`
+ * routing without legacy overrides.
  */
 export function resolveSyllableAudioCandidates(syllable: string): string[] {
   const slug = toSyllableSlug(syllable);
   if (!slug) return [];
-  if (slug === 'l') {
-    return ['/audio/sound_l.mp3'];
-  }
-  if (slug === 'r') {
-    return ['/audio/sound_r.mp3'];
-  }
   return [`/audio/syl_${slug}.mp3`, `/audio/sound_${slug}.mp3`];
 }
 
@@ -922,13 +913,6 @@ export function resolveLetterRecallAudioSequence(
   );
   if (!entry) return null;
 
-  if (entry.letter.toUpperCase() === 'L') {
-    return {
-      urls: [entry.audioSound, entry.audioRecall],
-      fallbackUrl: entry.audioSound,
-      ttsPrompt: entry.phoneticTtsPrompt,
-    };
-  }
   return {
     urls: [entry.audioRecall],
     fallbackUrl: entry.audioSound,
@@ -1825,40 +1809,40 @@ export interface GameShellVoiceSlotEntry {
 export const GAME_SHELL_VOICE_SLOTS: Record<GameShellAudioSlot, GameShellVoiceSlotEntry> = {
   race_intro: {
     futureStaticUrl: '/audio/instr_race_intro.mp3',
-    recorded: false,
+    recorded: true,
     fallbackStaticUrl: '/audio/instr_stage3_exam_voice_word.mp3',
     scriptTextUz:
       'Poyezd poygasiga xush kelibsan! Har bir so‘zni ovoz chiqarib o‘qi — shunda poyezding tezlab marraga uchadi!',
   },
   race_victory: {
     futureStaticUrl: '/audio/instr_race_victory.mp3',
-    recorded: false,
+    recorded: true,
     fallbackStaticUrl: '/audio/praise_round_complete.mp3',
     scriptTextUz: 'Barakalla! Ikkalangiz ham marraga a’lo darajada yetib keldingiz!',
   },
   softcap_sleepy: {
     futureStaticUrl: '/audio/instr_softcap_sleepy.mp3',
-    recorded: false,
+    recorded: true,
     fallbackStaticUrl: '/audio/instr_home_sleep.mp3',
     scriptTextUz:
       'Zukko biroz charchadi. Bugun ajoyib o‘qiding — endi ko‘zlarimiz biroz dam olsin!',
   },
   mistake_intro: {
     futureStaticUrl: '/audio/instr_mistake_intro.mp3',
-    recorded: false,
+    recorded: true,
     fallbackStaticUrl: null,
     scriptTextUz:
       'Voy, Zukko adashib qoldi! Rasmga qara va to‘g‘ri bo‘g‘in yoki harfni topib, Zukkoga yordam ber!',
   },
   mistake_fixed: {
     futureStaticUrl: '/audio/instr_mistake_fixed.mp3',
-    recorded: false,
+    recorded: true,
     fallbackStaticUrl: '/audio/praise_2.mp3',
     scriptTextUz: 'Barakalla! Zukkoning xatosini tuzatding!',
   },
   mistake_victory: {
     futureStaticUrl: '/audio/instr_mistake_victory.mp3',
-    recorded: false,
+    recorded: true,
     fallbackStaticUrl: '/audio/praise_round_complete.mp3',
     scriptTextUz: 'Ofarin! Bugun Zukkoga barcha xatolarni topishga yordam berding!',
   },
