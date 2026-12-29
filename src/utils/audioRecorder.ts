@@ -894,22 +894,13 @@ export async function playPraiseAudio(
 /**
  * Resolve static audio candidates for a syllable or single-letter bubble.
  *
- * QA Audit notes:
- * - Letter `L`: `public/audio/syl_l.mp3` was generated as "El." and `letter_l.mp3`
- *   swallowed "L." -> route `L` syllable taps to `/audio/sound_l.mp3`.
- * - Letter `R`: `public/audio/syl_r.mp3` was generated as the alphabet name "Er."
- *   whereas `public/audio/sound_r.mp3` is a clean rolled "Rrrrr." phonetic clip ->
- *   route `R` syllable taps to `/audio/sound_r.mp3`.
+ * Wave 1 VoiceLab (Malika) re-recorded `syl_l.mp3`, `syl_r.mp3`, `letter_l.mp3`,
+ * `letter_r.mp3`, and `sound_r.mp3`, so `L` and `R` use standard `syl_* -> sound_*`
+ * routing without legacy overrides.
  */
 export function resolveSyllableAudioCandidates(syllable: string): string[] {
   const slug = toSyllableSlug(syllable);
   if (!slug) return [];
-  if (slug === 'l') {
-    return ['/audio/sound_l.mp3'];
-  }
-  if (slug === 'r') {
-    return ['/audio/sound_r.mp3'];
-  }
   return [`/audio/syl_${slug}.mp3`, `/audio/sound_${slug}.mp3`];
 }
 
@@ -922,13 +913,6 @@ export function resolveLetterRecallAudioSequence(
   );
   if (!entry) return null;
 
-  if (entry.letter.toUpperCase() === 'L') {
-    return {
-      urls: [entry.audioSound, entry.audioRecall],
-      fallbackUrl: entry.audioSound,
-      ttsPrompt: entry.phoneticTtsPrompt,
-    };
-  }
   return {
     urls: [entry.audioRecall],
     fallbackUrl: entry.audioSound,
