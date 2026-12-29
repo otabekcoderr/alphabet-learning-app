@@ -21,8 +21,10 @@ export const TRACE_GRID_SIZE = 28;
 export const TRACE_CHECKPOINT_SPACING_NORM = 0.032;
 /** Forgiving natural finger radius (~28px on a 280px logical canvas — 1 smooth pass fills a stroke). */
 export const TRACE_CENTERLINE_HIT_RADIUS_NORM = 0.1;
-/** Each regular stroke completes when >= 80% of its centerline checkpoints are crossed. */
-export const TRACE_STROKE_COVERAGE_THRESHOLD = 0.8;
+/** Each regular stroke completes when >= 85% of its centerline checkpoints are crossed. */
+export const TRACE_STROKE_COVERAGE_THRESHOLD = 0.85;
+/** Calm pause (ms) after the child lifts their finger before showing the completion celebration. */
+export const TRACE_COMPLETION_DELAY_MS = 1500;
 /** Dot strokes (e.g. Ö umlaut dots) complete on a single tap/touch within radius. */
 export const TRACE_DOT_ARC_LENGTH_MAX = 0.08;
 

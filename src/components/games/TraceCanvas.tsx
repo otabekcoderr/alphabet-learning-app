@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   TRACE_CENTERLINE_HIT_RADIUS_NORM,
+  TRACE_COMPLETION_DELAY_MS,
   TRACE_DOT_ARC_LENGTH_MAX,
   applyCenterlineBrushStroke,
   createTraceCenterlineState,
@@ -290,6 +291,22 @@ export function TraceCanvas({
   const activePointerIdRef = useRef<number | null>(null);
   const lastPointRef = useRef<NormPoint | null>(null);
   const completedFiredRef = useRef(false);
+  const completionTimerRef = useRef<number | null>(null);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+
+  const clearCompletionTimer = useCallback(() => {
+    if (completionTimerRef.current !== null) {
+      window.clearTimeout(completionTimerRef.current);
+      completionTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearCompletionTimer();
+    };
+  }, [clearCompletionTimer]);
 
   const layoutRef = useRef<MeasuredGlyphLayout>({
     inkBox: DEFAULT_INK_BOX,
@@ -357,6 +374,7 @@ export function TraceCanvas({
 
   // Reset strokes, measure ink box, build smooth uniform centerlines, and trigger 1 auto-demo
   useEffect(() => {
+    clearCompletionTimer();
     strokesRef.current = [];
     isDrawingRef.current = false;
     activePointerIdRef.current = null;
@@ -385,7 +403,7 @@ export function TraceCanvas({
     setCoveragePct(isCompleted ? 100 : 0);
     setComponentsDone(isCompleted);
     onCoverageChange?.(isCompleted ? 1 : 0);
-  }, [glyph, coverageThreshold, guideStrokes, resetEpoch, reducedMotion, onCoverageChange]);
+  }, [glyph, coverageThreshold, guideStrokes, resetEpoch, reducedMotion, onCoverageChange, clearCompletionTimer]);
 
   // Re-measure silently after Baloo 2 finishes loading without wiping child's strokes
   useEffect(() => {
@@ -707,19 +725,10 @@ export function TraceCanvas({
     setCoveragePct(pct);
     setComponentsDone(nextState.allStrokesComplete);
     onCoverageChange?.(nextState.coverage);
-
-    if (nextState.isComplete && !completedFiredRef.current) {
-      completedFiredRef.current = true;
-      isDrawingRef.current = false;
-      activePointerIdRef.current = null;
-      lastPointRef.current = null;
-      demoStartMsRef.current = null;
-      onComplete();
-    }
   };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (isCompleted) return;
+    if (isCompleted || completedFiredRef.current) return;
     if (activePointerIdRef.current !== null) return;
     const pt = toNormalizedPoint(e);
     if (!pt) return;
@@ -731,6 +740,8 @@ export function TraceCanvas({
       // Ignore capture errors in synthetic test environments
     }
 
+    // Cancel any pending 1.5s completion timer if the child keeps refining their drawing
+    clearCompletionTimer();
     demoStartMsRef.current = null;
     activePointerIdRef.current = e.pointerId;
     isDrawingRef.current = true;
@@ -741,7 +752,7 @@ export function TraceCanvas({
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawingRef.current || isCompleted) return;
+    if (!isDrawingRef.current || isCompleted || completedFiredRef.current) return;
     if (activePointerIdRef.current !== e.pointerId) return;
     const pt = toNormalizedPoint(e);
     const prev = lastPointRef.current;
@@ -770,6 +781,23 @@ export function TraceCanvas({
     isDrawingRef.current = false;
     lastPointRef.current = null;
     drawFrame(performance.now());
+
+    // Wait 1.5s after the child finishes lifting their finger before showing the result
+    if (centerlineStateRef.current.isComplete && !completedFiredRef.current) {
+      clearCompletionTimer();
+      completionTimerRef.current = window.setTimeout(() => {
+        completionTimerRef.current = null;
+        if (
+          !completedFiredRef.current &&
+          centerlineStateRef.current.isComplete &&
+          !isDrawingRef.current
+        ) {
+          completedFiredRef.current = true;
+          demoStartMsRef.current = null;
+          onCompleteRef.current();
+        }
+      }, TRACE_COMPLETION_DELAY_MS);
+    }
   };
 
   return (
