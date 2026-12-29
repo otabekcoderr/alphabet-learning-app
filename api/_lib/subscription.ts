@@ -117,10 +117,16 @@ export function formatUzsAmount(amount: number): string {
 
 export function getAuthorizedAdminIds(): Set<string> {
   const ids = new Set<string>([DEFAULT_SUBSCRIPTION_ADMIN_ID]);
-  const envAdmin = process.env.TELEGRAM_ADMIN_CHAT_ID?.trim();
-  const envChat = process.env.TELEGRAM_CHAT_ID?.trim();
-  if (envAdmin) ids.add(envAdmin);
-  if (envChat) ids.add(envChat);
+  const rawList = [
+    process.env.TELEGRAM_ADMIN_CHAT_ID || '',
+    process.env.TELEGRAM_CHAT_ID || '',
+  ];
+  for (const raw of rawList) {
+    for (const part of raw.split(',')) {
+      const clean = part.trim();
+      if (clean) ids.add(clean);
+    }
+  }
   return ids;
 }
 

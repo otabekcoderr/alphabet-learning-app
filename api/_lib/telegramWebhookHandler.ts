@@ -731,7 +731,7 @@ async function handleAdminPromoCommand(
   if (command === '/promo') {
     const parts = arg.split(/\s+/).filter(Boolean);
     const codeArg = parts[0] || '';
-    const pctArg = Number(parts[1] ?? '');
+    const pctArg = Number((parts[1] ?? '').replace(/%+$/, ''));
     if (!codeArg || !Number.isFinite(pctArg)) {
       await sendTelegramMessage(
         botToken,

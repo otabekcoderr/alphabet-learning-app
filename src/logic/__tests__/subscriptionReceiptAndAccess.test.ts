@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deriveTelegramWebhookSecret } from '../../../api/_lib/telegramBot';
+import { handleTelegramWebhook } from '../../../api/_lib/telegramWebhookHandler';
 import {
   calculateDiscountedAmountUzs,
   DEFAULT_SUBSCRIPTION_ADMIN_ID,
@@ -147,5 +149,71 @@ describe('Subscription Access, Promo Codes, Receipt Validation & API Cap', () =>
 
     const functions = collectTsFiles(apiDir);
     expect(functions.length).toBe(8);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete process.env.TELEGRAM_BOT_TOKEN;
+    delete process.env.DATABASE_URL;
+  });
+
+  it('handles /promo and /promo_off in Telegram webhook for admin 7746735371 and blocks non-admins', async () => {
+    const botToken = '123456:TEST_BOT_TOKEN_FOR_PROMO_UNIT_TEST';
+    process.env.TELEGRAM_BOT_TOKEN = botToken;
+    delete process.env.DATABASE_URL;
+
+    const sentMessages: Array<{ chat_id: number | string; text: string }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      if (init?.body && typeof init.body === 'string') {
+        const parsed = JSON.parse(init.body) as { chat_id?: number | string; text?: string };
+        if (parsed.chat_id !== undefined && typeof parsed.text === 'string') {
+          sentMessages.push({ chat_id: parsed.chat_id, text: parsed.text });
+        }
+      }
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    const secret = deriveTelegramWebhookSecret(botToken);
+    const makeWebhookReq = (fromId: number, text: string) =>
+      new Request('https://www.zukkokids.uz/api/telegram-webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-telegram-bot-api-secret-token': secret,
+        },
+        body: JSON.stringify({
+          message: {
+            message_id: 42,
+            from: { id: fromId, first_name: 'Admin' },
+            chat: { id: fromId, type: 'private' },
+            text,
+          },
+        }),
+      });
+
+    // Non-admin is rejected cleanly
+    const resNonAdmin = await handleTelegramWebhook(makeWebhookReq(999999, '/promo ZUKKO20 20'));
+    expect(resNonAdmin.status).toBe(200);
+    expect(sentMessages.at(-1)?.text).toContain('faqat administrator uchun');
+
+    // Admin 7746735371 with valid percentage including trailing % passes validation and reaches DB check
+    const resAdminPromo = await handleTelegramWebhook(
+      makeWebhookReq(7746735371, '/promo ZUKKO20 20%'),
+    );
+    expect(resAdminPromo.status).toBe(200);
+    expect(sentMessages.at(-1)?.text).toContain('Ma’lumotlar bazasi ulanmagan');
+
+    // Admin 7746735371 with missing args gets usage hint
+    const resAdminHint = await handleTelegramWebhook(makeWebhookReq(7746735371, '/promo'));
+    expect(resAdminHint.status).toBe(200);
+    expect(sentMessages.at(-1)?.text).toContain('/promo KOD FOIZ');
+
+    // Admin 7746735371 /promo_off without code gets usage hint
+    const resAdminOffHint = await handleTelegramWebhook(makeWebhookReq(7746735371, '/promo_off'));
+    expect(resAdminOffHint.status).toBe(200);
+    expect(sentMessages.at(-1)?.text).toContain('/promo_off KOD');
   });
 });
