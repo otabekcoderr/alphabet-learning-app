@@ -1,18 +1,40 @@
-import type { MouseEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react';
+import {
+  computeDiscountedPriceUzs,
+  DEFAULT_SELECTED_PLAN_ID,
+  EMPTY_SUBSCRIPTION_STATUS,
+  formatSubscriptionDateUz,
+  formatUzs,
+  getSubscriptionPlan,
+  MAX_RECEIPT_UPLOAD_BYTES,
+  normalizePromoCodeInput,
+  PAYMENT_CARD_INFO,
+  SUBSCRIPTION_PLAN_OPTIONS,
+  submitSubscriptionReceiptApi,
+  SUPPORT_TELEGRAM_HANDLE,
+  SUPPORT_TELEGRAM_URL,
+  validatePromoCodeApi,
+  type SubscriptionPlanId,
+  type SubscriptionStatus,
+} from '../logic/subscription';
+import { playFeedbackChime } from '../utils/audioRecorder';
 import {
   ArrowLeft,
   Check,
+  CloseIcon,
+  CopyIcon,
   ExternalLink,
   Lock,
+  Send,
   ShieldCheck,
-  Sparkles,
+  Upload,
 } from './Icons';
 import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import { StorybookBackdrop } from './StorybookBackdrop';
 
 export const SUBSCRIPTION_PRIMARY_PATH = '/obuna';
 export const SUBSCRIPTION_PATHS = ['/obuna', '/tariflar'] as const;
-export const SUBSCRIPTION_TELEGRAM_URL = 'https://t.me/zukkokidsuz_bot';
+export const SUBSCRIPTION_TELEGRAM_URL = SUPPORT_TELEGRAM_URL;
 
 export function isSubscriptionPath(pathname: string): boolean {
   const normalized = (pathname || '').trim().toLowerCase().replace(/\/+$/, '') || '/';
@@ -38,73 +60,182 @@ interface SubscriptionScreenProps {
   onBack: () => void;
   onOpenLegal?: (kind: LegalKind) => void;
   backLabel?: string;
+  isAuthenticated?: boolean;
+  isGuest?: boolean;
+  publicId?: string;
+  subscription?: SubscriptionStatus;
+  initialPlanId?: SubscriptionPlanId;
+  onSelectPlanChange?: (planId: SubscriptionPlanId) => void;
+  onRequestAuth?: () => void;
+  onSubscriptionUpdated?: (next: SubscriptionStatus) => void;
 }
-
-const TRUST_ITEMS = [
-  {
-    title: 'Avto-yechilish YO‘Q',
-    desc: 'Karta ma’lumotlari saqlanmaydi va avtomatik pul yechilmaydi.',
-  },
-  {
-    title: 'Reklamasiz',
-    desc: 'Bolani chalg‘ituvchi tashqi banner va reklamalar mutlaqo yo‘q.',
-  },
-  {
-    title: 'Bolaga to‘lov oynasi ko‘rsatilmaydi',
-    desc: 'Xarita, darslar va barcha o‘yinlar 100% bolalar uchun toza.',
-  },
-  {
-    title: 'Bepul sinab ko‘rish',
-    desc: 'Avval karta kiritmasdan sinab ko‘ring, keyin qaror qiling.',
-  },
-] as const;
-
-const ACTIVATION_STEPS = [
-  {
-    step: '1',
-    title: 'Botga kiring',
-    desc: '«19 000 so‘mga faollashtirish» tugmasini bosib @zukkokidsuz_bot ga o‘ting.',
-  },
-  {
-    step: '2',
-    title: 'To‘lov chekini yuboring',
-    desc: 'Botdagi ko‘rsatma bo‘yicha to‘lab, chek skrinshotini yuboring.',
-  },
-  {
-    step: '3',
-    title: 'Obuna 1 daqiqada faollashadi',
-    desc: 'Tasdiqlangach, barcha olamlar va ovozli mashqlar darhol ochiladi.',
-  },
-] as const;
-
-const SUBSCRIPTION_FAQS = [
-  {
-    q: 'Avto-yechilish bormi? Keyingi oy avtomatik pul yechiladimi?',
-    a: 'Yo‘q! ZukkoKids’da avto-yechilish YO‘Q. Bank kartangiz ma’lumotlari saqlanmaydi va ruxsatingizsiz hech qanday mablag‘ yechilmaydi.',
-  },
-  {
-    q: '30 kunlik muddat tugagach nima bo‘ladi?',
-    a: '30 kun tugagach obuna avtomatik uzaytirilmaydi. Farzandingizning barcha yulduzlari, o‘qilgan so‘zlari va natijalari saqlanib qoladi, ilova esa bepul boshlang‘ich rejimda ishlashda davom etadi.',
-  },
-  {
-    q: 'Obuna qanday faollashtiriladi?',
-    a: '«19 000 so‘mga faollashtirish» tugmasi orqali @zukkokidsuz_bot ga kirasiz, to‘lov chekini yuborasiz va obuna 1 daqiqa ichida faollashtiriladi.',
-  },
-  {
-    q: 'Bolalar ekranida to‘lov yoki chegirma oynasi chiqadimi?',
-    a: 'Hech qachon. Bolalar ekranida (xarita, darslar va barcha o‘yinlarda) obuna, chegirma yoki to‘lov tugmalari ko‘rsatilmaydi — tariflar faqat ota-onalar uchun ajratilgan.',
-  },
-] as const;
 
 export function SubscriptionScreen({
   onBack,
   onOpenLegal,
-  backLabel = 'Bosh sahifaga qaytish',
+  backLabel = 'Orqaga',
+  isAuthenticated = false,
+  isGuest = false,
+  publicId,
+  subscription = EMPTY_SUBSCRIPTION_STATUS,
+  initialPlanId = DEFAULT_SELECTED_PLAN_ID,
+  onSelectPlanChange,
+  onRequestAuth,
+  onSubscriptionUpdated,
 }: SubscriptionScreenProps) {
+  const [selectedPlanId, setSelectedPlanId] = useState<SubscriptionPlanId>(initialPlanId);
+  const [copiedCard, setCopiedCard] = useState(false);
+
+  // Promo code state
+  const [promoInput, setPromoInput] = useState('');
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    discountPercent: number;
+  } | null>(null);
+
+  // Receipt upload state
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const canUploadReceipt = isAuthenticated && !isGuest;
+  const activePlan = getSubscriptionPlan(selectedPlanId);
+  const discountPct = appliedPromo?.discountPercent ?? 0;
+  const finalAmountUzs = computeDiscountedPriceUzs(activePlan.amountUzs, discountPct);
+  const hasDiscount = discountPct > 0 && finalAmountUzs < activePlan.amountUzs;
+
+  useEffect(() => {
+    return () => {
+      if (receiptPreviewUrl) {
+        URL.revokeObjectURL(receiptPreviewUrl);
+      }
+    };
+  }, [receiptPreviewUrl]);
+
+  const handleSelectPlan = (planId: SubscriptionPlanId) => {
+    playFeedbackChime('pop');
+    setSelectedPlanId(planId);
+    onSelectPlanChange?.(planId);
+  };
+
+  const handleCopyCard = async () => {
+    playFeedbackChime('pop');
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(PAYMENT_CARD_INFO.rawNumber);
+      } else if (typeof document !== 'undefined') {
+        const ta = document.createElement('textarea');
+        ta.value = PAYMENT_CARD_INFO.rawNumber;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedCard(true);
+      window.setTimeout(() => setCopiedCard(false), 2500);
+    } catch {
+      setCopiedCard(false);
+    }
+  };
+
+  const handleApplyPromo = async () => {
+    const normalized = normalizePromoCodeInput(promoInput);
+    if (!normalized) {
+      setPromoError('Promokodni kiriting.');
+      return;
+    }
+    setPromoLoading(true);
+    setPromoError(null);
+    const res = await validatePromoCodeApi(normalized);
+    setPromoLoading(false);
+    if (!res.ok) {
+      playFeedbackChime('soft-bonk');
+      setPromoError(res.errorUz);
+      return;
+    }
+    playFeedbackChime('chime');
+    setAppliedPromo({ code: res.code, discountPercent: res.discountPercent });
+    setPromoInput(res.code);
+    setPromoError(null);
+  };
+
+  const handleClearPromo = () => {
+    playFeedbackChime('pop');
+    setAppliedPromo(null);
+    setPromoInput('');
+    setPromoError(null);
+  };
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = '';
+    setSubmitError(null);
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setSubmitError('Faqat rasm faylini (JPG, PNG, WebP) yuklang.');
+      return;
+    }
+    if (file.size > MAX_RECEIPT_UPLOAD_BYTES * 4) {
+      setSubmitError('Rasm hajmi juda katta (maksimum 8 MB gacha rasm tanlang).');
+      return;
+    }
+
+    if (receiptPreviewUrl) {
+      URL.revokeObjectURL(receiptPreviewUrl);
+    }
+    setReceiptFile(file);
+    setReceiptPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleClearReceipt = () => {
+    playFeedbackChime('pop');
+    if (receiptPreviewUrl) {
+      URL.revokeObjectURL(receiptPreviewUrl);
+    }
+    setReceiptFile(null);
+    setReceiptPreviewUrl(null);
+    setSubmitError(null);
+  };
+
+  const handleSubmitReceipt = async () => {
+    if (!canUploadReceipt || !receiptFile || submitBusy) return;
+    setSubmitBusy(true);
+    setSubmitError(null);
+
+    const res = await submitSubscriptionReceiptApi({
+      planId: selectedPlanId,
+      file: receiptFile,
+      promoCode: appliedPromo?.code ?? null,
+    });
+    setSubmitBusy(false);
+
+    if (!res.ok) {
+      playFeedbackChime('soft-bonk');
+      setSubmitError(res.errorUz);
+      return;
+    }
+
+    playFeedbackChime('chime');
+    setSubmittedSuccess(true);
+    onSubscriptionUpdated?.(res.subscription);
+  };
+
+  const formattedExpiry = formatSubscriptionDateUz(subscription.expiresAt);
+  const showConfirmationCard = submittedSuccess || Boolean(subscription.pendingRequest);
+
   return (
     <div className="fullscreen-flow-shell subscription-page-shell">
       <StorybookBackdrop />
 
+      {/* Top Navigation Bar */}
       <div className="fullscreen-flow-topbar subscription-topbar">
         <a
           href="/"
@@ -127,7 +258,10 @@ export function SubscriptionScreen({
         <button
           type="button"
           className="btn-3d-cream btn-compact btn-with-icon"
-          onClick={onBack}
+          onClick={() => {
+            playFeedbackChime('pop');
+            onBack();
+          }}
         >
           <ArrowLeft size={16} />
           <span>{backLabel}</span>
@@ -135,241 +269,409 @@ export function SubscriptionScreen({
       </div>
 
       <main className="fullscreen-flow-card subscription-flow-card">
-        {/* New Year Promo Banner (Parents Only) */}
-        <section className="subscription-promo-banner" aria-label="Yangi yil chegirmasi">
-          <div className="subscription-promo-eyebrow">
-            <Sparkles size={15} />
-            <span>Faqat ota-onalar uchun · Yangi yil taklifi</span>
+        {/* Header */}
+        <header className="tariffs-header">
+          <h1 className="tariffs-title">Tariflar</h1>
+          <p className="tariffs-subtitle">
+            Bepul rejimda <strong>1-olam</strong> va <strong>29 harfli alifbo</strong> ochiq.
+            Obuna barcha <strong>5 ta o‘qish olami</strong>, <strong>4 ta mini-o‘yin</strong> va{' '}
+            <strong>ovozli AI (STT)</strong> ni to‘liq ochadi. <strong>Avto-yechilish YO‘Q.</strong>
+          </p>
+        </header>
+
+        {/* Active Subscription Banner */}
+        {subscription.isActive && (
+          <section className="tariffs-status-banner tariffs-status-active" role="status">
+            <ShieldCheck size={22} color="#059669" aria-hidden="true" />
+            <div>
+              <strong>Obunangiz faol!</strong>
+              <p>
+                Barcha 5 ta olam va o‘yinlar ochiq.
+                {formattedExpiry ? ` Amal qilish muddati: ${formattedExpiry} gacha.` : ''} Quyidan
+                obunani oldindan uzaytirishingiz ham mumkin.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {/* Confirmation State (after submit or while pending) */}
+        {showConfirmationCard && (
+          <section className="tariffs-confirm-card" role="status" aria-live="polite">
+            <div className="tariffs-confirm-icon" aria-hidden="true">
+              <Check size={28} strokeWidth={3} />
+            </div>
+            <h2 className="tariffs-confirm-title">
+              So‘rovingiz qabul qilindi, 12 soat ichida tasdiqlanadi
+            </h2>
+            <p className="tariffs-confirm-desc">
+              Chekingiz adminga yuborildi. Tasdiqlangach barcha 5 ta olam va o‘yinlar avtomatik
+              ochiladi
+              {subscription.pendingRequest
+                ? ` (${getSubscriptionPlan(subscription.pendingRequest.planId).titleUz} — ${formatUzs(subscription.pendingRequest.amountUzs)} so‘m)`
+                : ''}
+              .
+            </p>
+            <div className="tariffs-support-box tariffs-support-box-inline">
+              <p>Muammo bo‘lsa yoki obuna 12 soat ichida yoqilmasa, bizga yozing:</p>
+              <a
+                href={SUPPORT_TELEGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-3d-cream btn-compact btn-with-icon tariffs-support-link"
+              >
+                <Send size={15} />
+                <span>{SUPPORT_TELEGRAM_HANDLE}</span>
+                <ExternalLink size={14} />
+              </a>
+            </div>
+          </section>
+        )}
+
+        {/* STEP 1: Select Tariff */}
+        <section className="tariffs-step-section" aria-labelledby="step-1-heading">
+          <div className="tariffs-step-heading-row">
+            <span className="tariffs-step-badge" aria-hidden="true">
+              1
+            </span>
+            <h2 id="step-1-heading" className="tariffs-step-title">
+              Tarifni tanlang
+            </h2>
           </div>
-          <h1 className="subscription-title">5-yanvargacha bayram chegirmasi!</h1>
-          <p className="subscription-subtitle">
-            1 oylik to‘liq obuna <strong>29 000 so‘m</strong> o‘rniga atigi{' '}
-            <strong>19 000 so‘m / 30 kun</strong>. Avto-yechilish YO‘Q — karta ulash shart emas.
+
+          <div className="tariffs-plans-grid" role="radiogroup" aria-label="Obuna tariflari">
+            {SUBSCRIPTION_PLAN_OPTIONS.map((plan) => {
+              const isSelected = plan.id === selectedPlanId;
+              const planFinalPrice = computeDiscountedPriceUzs(plan.amountUzs, discountPct);
+              const showPlanDiscount = discountPct > 0 && planFinalPrice < plan.amountUzs;
+
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  className={`tariffs-plan-card ${
+                    isSelected ? 'tariffs-plan-card-selected' : ''
+                  }`}
+                  onClick={() => handleSelectPlan(plan.id)}
+                >
+                  <div className="tariffs-plan-top">
+                    <span className="tariffs-plan-name">{plan.titleUz}</span>
+                    {plan.badgeUz ? (
+                      <span
+                        className={`tariffs-plan-pill ${
+                          plan.recommended
+                            ? 'tariffs-plan-pill-orange'
+                            : 'tariffs-plan-pill-emerald'
+                        }`}
+                      >
+                        {plan.badgeUz}
+                      </span>
+                    ) : (
+                      <span className="tariffs-plan-pill tariffs-plan-pill-neutral">
+                        {plan.durationLabelUz}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="tariffs-plan-price-block">
+                    {showPlanDiscount && (
+                      <del className="tariffs-plan-price-old">
+                        {formatUzs(plan.amountUzs)} so‘m
+                      </del>
+                    )}
+                    <div className="tariffs-plan-price-main">
+                      <span>{formatUzs(planFinalPrice)}</span>
+                      <small>so‘m</small>
+                    </div>
+                    <span className="tariffs-plan-duration">
+                      {plan.durationLabelUz} · {plan.perMonthLabelUz}
+                    </span>
+                  </div>
+
+                  <ul className="tariffs-plan-features">
+                    {plan.featuresUz.map((feat) => (
+                      <li key={feat}>
+                        <Check size={15} className="tariffs-check-icon" aria-hidden="true" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <span className="tariffs-plan-select-indicator" aria-hidden="true">
+                    {isSelected ? '✓ Tanlandi' : 'Tanlash'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Promo code input bar */}
+          <div className="tariffs-promo-bar">
+            {appliedPromo ? (
+              <div className="tariffs-promo-applied">
+                <span className="tariffs-promo-chip">
+                  <Check size={15} aria-hidden="true" />
+                  <span>
+                    Promokod <strong>{appliedPromo.code}</strong> (-{appliedPromo.discountPercent}
+                    %) qo‘llandi
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="tariffs-promo-clear-btn"
+                  onClick={handleClearPromo}
+                  aria-label="Promokodni olib tashlash"
+                >
+                  <CloseIcon size={15} />
+                  <span>O‘chirish</span>
+                </button>
+              </div>
+            ) : (
+              <div className="tariffs-promo-form">
+                <label htmlFor="tariffs-promo-input" className="sr-only">
+                  Promokod
+                </label>
+                <input
+                  id="tariffs-promo-input"
+                  type="text"
+                  value={promoInput}
+                  onChange={(e) => {
+                    setPromoInput(e.target.value.toUpperCase());
+                    if (promoError) setPromoError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleApplyPromo();
+                    }
+                  }}
+                  placeholder="Promokod bormi? (ixtiyoriy)"
+                  maxLength={24}
+                  className="tariffs-promo-input"
+                />
+                <button
+                  type="button"
+                  className="btn-3d-cream btn-compact tariffs-promo-apply-btn"
+                  disabled={promoLoading || !promoInput.trim()}
+                  onClick={() => void handleApplyPromo()}
+                >
+                  {promoLoading ? 'Tekshirilmoqda...' : 'Qo‘llash'}
+                </button>
+              </div>
+            )}
+            {promoError && (
+              <p className="tariffs-inline-error" role="alert">
+                {promoError}
+              </p>
+            )}
+          </div>
+        </section>
+
+        {/* STEP 2: Transfer to UzCard */}
+        <section className="tariffs-step-section" aria-labelledby="step-2-heading">
+          <div className="tariffs-step-heading-row">
+            <span className="tariffs-step-badge" aria-hidden="true">
+              2
+            </span>
+            <h2 id="step-2-heading" className="tariffs-step-title">
+              {hasDiscount && (
+                <del className="tariffs-step-old-price">{formatUzs(activePlan.amountUzs)}</del>
+              )}{' '}
+              <span className="tariffs-step-amount">{formatUzs(finalAmountUzs)} so‘m</span> ni
+              kartaga o‘tkazing
+            </h2>
+          </div>
+
+          {!canUploadReceipt && (
+            <div className="tariffs-guest-notice">
+              <Lock size={16} aria-hidden="true" />
+              <span>
+                To‘lovdan oldin hisobingizga kiring — shunda obuna aynan sizning hisobingizga
+                ulanadi.
+              </span>
+            </div>
+          )}
+
+          <div className="tariffs-card-box">
+            <div className="tariffs-card-box-top">
+              <span className="tariffs-card-network">{PAYMENT_CARD_INFO.network}</span>
+              <span className="tariffs-card-plan-tag">
+                {activePlan.titleUz} ({activePlan.durationLabelUz})
+              </span>
+            </div>
+
+            <div className="tariffs-card-number" aria-label="Karta raqami">
+              {PAYMENT_CARD_INFO.displayNumber}
+            </div>
+
+            <div className="tariffs-card-footer">
+              <div className="tariffs-card-holder">
+                <span className="tariffs-card-holder-label">Karta egasi</span>
+                <strong>{PAYMENT_CARD_INFO.holderName}</strong>
+              </div>
+
+              <button
+                type="button"
+                className={`btn-3d-cream btn-compact btn-with-icon tariffs-copy-btn ${
+                  copiedCard ? 'tariffs-copy-btn-done' : ''
+                }`}
+                onClick={() => void handleCopyCard()}
+              >
+                {copiedCard ? (
+                  <>
+                    <Check size={16} />
+                    <span>Nusxalandi ✓</span>
+                  </>
+                ) : (
+                  <>
+                    <CopyIcon size={16} />
+                    <span>Karta raqamini nusxalash</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <p className="tariffs-step-hint">
+            Click, Payme, Uzum yoki bank ilovasidan kartaga o‘tkazma qiling.
           </p>
         </section>
 
-        {/* 3 Plan Cards */}
-        <section className="subscription-plans-grid" aria-label="Obuna tariflari">
-          {/* Plan 1: Free */}
-          <article className="subscription-plan-card">
-            <div className="subscription-plan-header">
-              <span className="subscription-plan-badge subscription-plan-badge-neutral">
-                Boshlang‘ich
-              </span>
-              <h2 className="subscription-plan-name">Bepul</h2>
-              <div className="subscription-price-row">
-                <span className="subscription-price-current">0 so‘m</span>
-              </div>
-              <p className="subscription-plan-caption">
-                Karta kiritmasdan darhol sinab ko‘rish uchun
-              </p>
-            </div>
-
-            <ul className="subscription-feature-list">
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Asosiy boshlang‘ich mashqlar va harflar</span>
-              </li>
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Reklamasiz xavfsiz bolalar muhiti</span>
-              </li>
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Karta kiritmasdan darhol sinab ko‘rish</span>
-              </li>
-            </ul>
-
-            <div className="subscription-plan-footer">
-              <button
-                type="button"
-                className="btn-3d-cream subscription-plan-btn"
-                onClick={onBack}
-              >
-                Bepul sinab ko‘rish
-              </button>
-            </div>
-          </article>
-
-          {/* Plan 2: 1-Month Featured */}
-          <article className="subscription-plan-card subscription-plan-card-featured">
-            <div className="subscription-plan-header">
-              <span className="subscription-plan-badge subscription-plan-badge-featured">
-                Asosiy · Tavsiya etilgan
-              </span>
-              <h2 className="subscription-plan-name">1 oylik obuna</h2>
-              <div className="subscription-price-row">
-                <del className="subscription-price-old">29 000 so‘m</del>
-                <span className="subscription-price-current subscription-price-featured">
-                  19 000 so‘m
-                </span>
-                <span className="subscription-price-period">/ 30 kun</span>
-              </div>
-              <p className="subscription-plan-caption subscription-plan-promo-note">
-                Yangi yil chegirmasi (5-yanvargacha) · Avto-yechilish YO‘Q
-              </p>
-            </div>
-
-            <ul className="subscription-feature-list">
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Barcha 5 ta o‘qish olami to‘liq ochiq</span>
-              </li>
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Jonli ovozli AI (STT) mashqlari to‘liq ochiq</span>
-              </li>
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Avto-yechilish YO‘Q — 30 kundan keyin pul yechilmaydi</span>
-              </li>
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Ota-ona diagnostikasi va kunlik hisobotlar</span>
-              </li>
-            </ul>
-
-            <div className="subscription-plan-footer">
-              <a
-                href={SUBSCRIPTION_TELEGRAM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-3d-emerald subscription-plan-btn subscription-cta-link"
-              >
-                <span>19 000 so‘mga faollashtirish</span>
-                <ExternalLink size={16} />
-              </a>
-            </div>
-          </article>
-
-          {/* Plan 3: Family (Coming Soon) */}
-          <article className="subscription-plan-card subscription-plan-card-muted">
-            <div className="subscription-plan-header">
-              <span className="subscription-plan-badge subscription-plan-badge-soon">
-                Tez kunda
-              </span>
-              <h2 className="subscription-plan-name">Oila</h2>
-              <div className="subscription-price-row">
-                <span className="subscription-price-soon-label">3 tagacha farzand</span>
-              </div>
-              <p className="subscription-plan-caption">
-                Bir oiladagi bir nechta farzandlar uchun alohida profillar
-              </p>
-            </div>
-
-            <ul className="subscription-feature-list">
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>3 tagacha farzand uchun alohida progress</span>
-              </li>
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Har bir farzand uchun alohida ota-ona hisoboti</span>
-              </li>
-              <li>
-                <Check size={16} className="subscription-check-icon" />
-                <span>Barcha olamlar va ovozli (STT) mashqlar</span>
-              </li>
-            </ul>
-
-            <div className="subscription-plan-footer">
-              <button
-                type="button"
-                className="subscription-plan-btn subscription-plan-btn-disabled"
-                disabled
-                aria-disabled="true"
-              >
-                <Lock size={15} />
-                <span>Tez kunda</span>
-              </button>
-            </div>
-          </article>
-        </section>
-
-        {/* 3-Step Manual Activation Guide */}
-        <section className="subscription-steps-card" aria-labelledby="subscription-steps-heading">
-          <h2 id="subscription-steps-heading" className="subscription-section-title">
-            Qanday faollashtiriladi?
-          </h2>
-          <ol className="subscription-steps-grid">
-            {ACTIVATION_STEPS.map((item) => (
-              <li key={item.step} className="subscription-step-item">
-                <span className="subscription-step-num" aria-hidden="true">
-                  {item.step}
-                </span>
-                <div>
-                  <strong className="subscription-step-title">{item.title}</strong>
-                  <p className="subscription-step-desc">{item.desc}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <div className="subscription-steps-cta">
-            <a
-              href={SUBSCRIPTION_TELEGRAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="subscription-bot-inline-link"
-            >
-              <span>Telegram botga o‘tish (@zukkokidsuz_bot)</span>
-              <ExternalLink size={15} />
-            </a>
-          </div>
-        </section>
-
-        {/* Trust Block */}
-        <section className="subscription-trust-section" aria-labelledby="subscription-trust-heading">
-          <div className="subscription-trust-header">
-            <ShieldCheck size={20} color="#059669" />
-            <h2 id="subscription-trust-heading" className="subscription-section-title" style={{ margin: 0 }}>
-              Ota-onalar uchun ishonch kafolati
+        {/* STEP 3: Upload Receipt Screenshot */}
+        <section className="tariffs-step-section" aria-labelledby="step-3-heading">
+          <div className="tariffs-step-heading-row">
+            <span className="tariffs-step-badge" aria-hidden="true">
+              3
+            </span>
+            <h2 id="step-3-heading" className="tariffs-step-title">
+              Chek skrinshotini yuklang
             </h2>
           </div>
-          <div className="subscription-trust-grid">
-            {TRUST_ITEMS.map((item) => (
-              <div key={item.title} className="subscription-trust-item">
-                <strong>{item.title}</strong>
-                <p>{item.desc}</p>
-              </div>
-            ))}
-          </div>
+
+          {!canUploadReceipt ? (
+            <div className="tariffs-auth-gate-box">
+              <p>
+                Obuna sizning hisobingizga bog‘lanishi va boshqa qurilmalarda ham ishlashi uchun
+                avval 1 daqiqada hisob yarating yoki kiring. Hozirgi barcha yulduz va
+                natijalaringiz saqlanib qoladi!
+              </p>
+              <button
+                type="button"
+                className="btn-3d-orange tariffs-submit-btn"
+                onClick={() => {
+                  playFeedbackChime('pop');
+                  onRequestAuth?.();
+                }}
+              >
+                Hisob yaratish / Kirish
+              </button>
+            </div>
+          ) : (
+            <>
+              {publicId && (
+                <p className="tariffs-account-line">
+                  Hisob ID: <strong>{publicId.replace(/^(\d{4})(\d{4})$/, '$1-$2')}</strong>
+                </p>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/*"
+                className="sr-only"
+                onChange={handleFileChange}
+                aria-label="Chek skrinshotini tanlash"
+              />
+
+              {receiptPreviewUrl && receiptFile ? (
+                <div className="tariffs-upload-preview">
+                  <img
+                    src={receiptPreviewUrl}
+                    alt="Yuklangan to‘lov cheki"
+                    className="tariffs-upload-thumb"
+                  />
+                  <div className="tariffs-upload-preview-meta">
+                    <strong className="tariffs-upload-filename">{receiptFile.name}</strong>
+                    <span className="muted-text">
+                      {(receiptFile.size / 1024).toFixed(0)} KB · Tayyor
+                    </span>
+                    <div className="tariffs-upload-preview-actions">
+                      <button
+                        type="button"
+                        className="btn-3d-cream btn-compact"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        Almashtirish
+                      </button>
+                      <button
+                        type="button"
+                        className="tariffs-promo-clear-btn"
+                        onClick={handleClearReceipt}
+                      >
+                        O‘chirish
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="tariffs-upload-dropzone"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload size={24} className="tariffs-upload-icon" aria-hidden="true" />
+                  <span className="tariffs-upload-label">↑ Rasmni tanlash</span>
+                  <span className="tariffs-upload-sub">JPG, PNG yoki WebP · Maksimum 2 MB</span>
+                </button>
+              )}
+
+              <p className="tariffs-step-hint">
+                To‘lov summasi va sanasi ko‘rinib tursin. Admin 12 soat ichida tasdiqlaydi.
+              </p>
+
+              {submitError && (
+                <p className="tariffs-inline-error" role="alert">
+                  {submitError}
+                </p>
+              )}
+
+              <button
+                type="button"
+                className="btn-3d-orange tariffs-submit-btn"
+                disabled={!receiptFile || submitBusy}
+                onClick={() => void handleSubmitReceipt()}
+              >
+                {submitBusy ? 'Yuborilmoqda...' : 'Tasdiqlashga yuborish'}
+              </button>
+            </>
+          )}
         </section>
 
-        {/* Short FAQ */}
-        <section className="subscription-faq-section" aria-labelledby="subscription-faq-heading">
-          <h2 id="subscription-faq-heading" className="subscription-section-title">
-            Ko‘p so‘raladigan savollar
-          </h2>
-          <div className="welcome-faq-list">
-            {SUBSCRIPTION_FAQS.map((item, idx) => (
-              <details key={item.q} className="welcome-faq-item" open={idx === 0}>
-                <summary className="welcome-faq-summary">
-                  <span>{item.q}</span>
-                  <svg
-                    className="welcome-faq-chevron"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </summary>
-                <div className="welcome-faq-answer">
-                  <p>{item.a}</p>
-                </div>
-              </details>
-            ))}
-          </div>
+        {/* Mandatory Support / Help Block */}
+        <section className="tariffs-support-box" aria-label="Yordam va aloqa">
+          <p>Muammo bo‘lsa yoki obuna 12 soat ichida yoqilmasa, bizga yozing:</p>
+          <a
+            href={SUPPORT_TELEGRAM_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-3d-cream btn-compact btn-with-icon tariffs-support-link"
+          >
+            <Send size={15} />
+            <span>{SUPPORT_TELEGRAM_HANDLE}</span>
+            <ExternalLink size={14} />
+          </a>
         </section>
 
         <footer className="legal-card-footer subscription-card-footer">
-          <button type="button" className="btn-3d-cream btn-compact" onClick={onBack}>
+          <button
+            type="button"
+            className="btn-3d-cream btn-compact"
+            onClick={() => {
+              playFeedbackChime('pop');
+              onBack();
+            }}
+          >
             {backLabel}
           </button>
           <span className="legal-links-inline">
@@ -380,10 +682,7 @@ export function SubscriptionScreen({
               Maxfiylik siyosati
             </a>
             <span aria-hidden="true">·</span>
-            <a
-              href={LEGAL_PATHS.terms}
-              onClick={createLegalLinkHandler('terms', onOpenLegal)}
-            >
+            <a href={LEGAL_PATHS.terms} onClick={createLegalLinkHandler('terms', onOpenLegal)}>
               Foydalanish shartlari
             </a>
           </span>

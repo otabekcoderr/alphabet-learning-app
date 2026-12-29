@@ -11049,158 +11049,259 @@ h4,
 }
 
 /* ==========================================================================
-   Subscription & Pricing Page (/obuna, /tariflar) — Parents Only
+   Subscription & Tariffs Page (/obuna, /tariflar) — 3-Step Warm Orange Flow
    ========================================================================== */
 .subscription-topbar,
 .subscription-flow-card {
-  max-width: 980px;
+  max-width: 960px;
 }
 
 .subscription-flow-card {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
   color: var(--text-teal);
   overflow-wrap: break-word;
+  background: #FFFBF2;
 }
 
-.subscription-promo-banner {
-  padding: 20px 22px;
-  border-radius: 22px;
-  background: linear-gradient(135deg, #FFF7ED 0%, #FEF3C7 100%);
-  border: 2px solid #F97316;
-  border-bottom-width: 5px;
-  text-align: center;
-}
-
-.subscription-promo-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.tariffs-header {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: #FFFFFF;
-  border: 1.5px solid #FDBA74;
-  color: #C2410C;
-  font-size: 12.5px;
-  font-weight: 800;
-  margin-bottom: 10px;
 }
 
-.subscription-title {
-  margin: 0 0 8px;
+.tariffs-title {
+  margin: 0;
   font-family: var(--font-display, 'Baloo 2', cursive);
-  font-size: clamp(24px, 4.5vw, 34px);
+  font-size: clamp(26px, 4.5vw, 34px);
   line-height: 1.15;
   font-weight: 800;
   color: #134E4A;
 }
 
-.subscription-subtitle {
-  margin: 0 auto;
-  max-width: 640px;
-  font-size: 15px;
+.tariffs-subtitle {
+  margin: 0;
+  font-size: 14.5px;
   line-height: 1.55;
+  font-weight: 700;
+  color: #425F5B;
+}
+
+.tariffs-status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 2px solid #059669;
+  background: #ECFDF5;
+}
+
+.tariffs-status-banner strong {
+  display: block;
+  font-size: 15px;
+  color: #065F46;
+  margin-bottom: 2px;
+}
+
+.tariffs-status-banner p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-weight: 700;
+  color: #1F4E45;
+}
+
+.tariffs-confirm-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 22px 18px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #ECFDF5 0%, #FFFBF2 100%);
+  border: 2px solid #059669;
+  border-bottom-width: 5px;
+}
+
+.tariffs-confirm-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: #059669;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tariffs-confirm-title {
+  margin: 0;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 21px;
+  line-height: 1.25;
+  font-weight: 800;
+  color: #065F46;
+}
+
+.tariffs-confirm-desc {
+  margin: 0;
+  max-width: 540px;
+  font-size: 14px;
+  line-height: 1.5;
   font-weight: 700;
   color: #2D4F4B;
 }
 
-.subscription-plans-grid {
+.tariffs-step-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tariffs-step-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tariffs-step-badge {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: #F97316;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 16px;
+  font-weight: 800;
+  box-shadow: 0 2px 0 #C2410C;
+}
+
+.tariffs-step-title {
+  margin: 0;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(18px, 3vw, 22px);
+  line-height: 1.25;
+  font-weight: 800;
+  color: #134E4A;
+}
+
+.tariffs-step-old-price {
+  color: #9CA3AF;
+  font-size: 0.82em;
+  margin-right: 4px;
+}
+
+.tariffs-step-amount {
+  color: #EA580C;
+}
+
+.tariffs-plans-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 14px;
   align-items: stretch;
 }
 
-@media (min-width: 860px) {
-  .subscription-plans-grid {
+@media (min-width: 820px) {
+  .tariffs-plans-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-.subscription-plan-card {
+.tariffs-plan-card {
+  appearance: none;
+  text-align: left;
+  font-family: inherit;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 16px;
-  padding: 20px 18px;
-  border-radius: 22px;
-  background: #FFFBF2;
+  gap: 14px;
+  padding: 18px 16px;
+  border-radius: 20px;
+  background: #FFFFFF;
   border: 2px solid #E5DCCB;
   border-bottom-width: 5px;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
   min-width: 0;
 }
 
-.subscription-plan-card-featured {
-  background: #FFFFFF;
-  border-color: #059669;
+.tariffs-plan-card:hover {
+  border-color: #FDBA74;
+  transform: translateY(-2px);
+}
+
+.tariffs-plan-card-selected {
+  background: #FFF7ED;
+  border-color: #F97316;
+  border-bottom-color: #EA580C;
   border-bottom-width: 6px;
-  box-shadow: 0 10px 24px rgba(5, 150, 105, 0.12);
+  box-shadow: 0 8px 20px rgba(249, 115, 22, 0.14);
 }
 
-.subscription-plan-card-muted {
-  background: #FAF6EE;
-  border-color: #DED5C4;
-}
-
-.subscription-plan-header {
+.tariffs-plan-top {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.subscription-plan-badge {
-  align-self: flex-start;
-  display: inline-flex;
   align-items: center;
-  padding: 4px 11px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 800;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.subscription-plan-badge-neutral {
-  background: #EFE6D5;
+.tariffs-plan-name {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 20px;
+  font-weight: 800;
   color: #134E4A;
 }
 
-.subscription-plan-badge-featured {
-  background: #059669;
+.tariffs-plan-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.tariffs-plan-pill-orange {
+  background: #F97316;
   color: #FFFFFF;
 }
 
-.subscription-plan-badge-soon {
-  background: #FEF3C7;
-  border: 1.5px solid #FBBF24;
-  color: #92400E;
+.tariffs-plan-pill-emerald {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
 }
 
-.subscription-plan-name {
-  margin: 4px 0 0;
-  font-family: var(--font-display, 'Baloo 2', cursive);
-  font-size: 22px;
-  line-height: 1.2;
-  font-weight: 800;
-  color: #134E4A;
+.tariffs-plan-pill-neutral {
+  background: #F3EDE0;
+  color: #4D6B67;
 }
 
-.subscription-price-row {
+.tariffs-plan-price-block {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px 8px;
-  margin-top: 2px;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.subscription-price-old {
-  font-size: 15px;
+.tariffs-plan-price-old {
+  font-size: 13.5px;
   font-weight: 700;
-  color: #8C7A6B;
-  text-decoration: line-through;
+  color: #9CA3AF;
 }
 
-.subscription-price-current {
+.tariffs-plan-price-main {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
   font-family: var(--font-display, 'Baloo 2', cursive);
   font-size: 28px;
   line-height: 1.1;
@@ -11208,231 +11309,416 @@ h4,
   color: #134E4A;
 }
 
-.subscription-price-featured {
-  color: #059669;
+.tariffs-plan-card-selected .tariffs-plan-price-main {
+  color: #EA580C;
 }
 
-.subscription-price-period {
-  font-size: 13.5px;
+.tariffs-plan-price-main small {
+  font-size: 15px;
   font-weight: 800;
   color: #4D6B67;
 }
 
-.subscription-price-soon-label {
-  font-family: var(--font-display, 'Baloo 2', cursive);
-  font-size: 21px;
-  font-weight: 800;
-  color: #92400E;
-}
-
-.subscription-plan-caption {
-  margin: 2px 0 0;
-  font-size: 13px;
-  line-height: 1.45;
+.tariffs-plan-duration {
+  font-size: 12.5px;
   font-weight: 700;
-  color: #4D6B67;
+  color: #5C7470;
 }
 
-.subscription-plan-promo-note {
-  color: #C2410C;
-}
-
-.subscription-feature-list {
+.tariffs-plan-features {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
   flex: 1;
 }
 
-.subscription-feature-list li {
+.tariffs-plan-features li {
   display: flex;
   align-items: flex-start;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: #2D4F4B;
+}
+
+.tariffs-check-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #F97316;
+}
+
+.tariffs-plan-select-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 38px;
+  border-radius: 12px;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 14px;
+  font-weight: 800;
+  background: #F5EFE3;
+  color: #4D6B67;
+}
+
+.tariffs-plan-card-selected .tariffs-plan-select-indicator {
+  background: #F97316;
+  color: #FFFFFF;
+}
+
+/* Promo Code Bar */
+.tariffs-promo-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tariffs-promo-form {
+  display: flex;
   gap: 8px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+
+.tariffs-promo-input {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 2px solid #E5DCCB;
+  background: #FFFFFF;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  color: #134E4A;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tariffs-promo-input:focus {
+  outline: none;
+  border-color: #F97316;
+}
+
+.tariffs-promo-apply-btn {
+  min-height: 44px;
+  flex-shrink: 0;
+}
+
+.tariffs-promo-applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #ECFDF5;
+  border: 1.5px solid #6EE7B7;
+}
+
+.tariffs-promo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #065F46;
+}
+
+.tariffs-promo-clear-btn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: #B91C1C;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.tariffs-promo-clear-btn:hover {
+  background: rgba(185, 28, 28, 0.08);
+}
+
+/* Step 2: UzCard Box */
+.tariffs-guest-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #FEF3C7;
+  border: 1.5px solid #FBBF24;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #92400E;
+}
+
+.tariffs-card-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 20px;
+  background: #FFFFFF;
+  border: 2px solid #FDBA74;
+  border-bottom-width: 5px;
+  box-shadow: 0 6px 16px rgba(249, 115, 22, 0.08);
+}
+
+.tariffs-card-box-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tariffs-card-network {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #FFF7ED;
+  border: 1.5px solid #FDBA74;
+  color: #C2410C;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.tariffs-card-plan-tag {
+  font-size: 13px;
+  font-weight: 800;
+  color: #4D6B67;
+}
+
+.tariffs-card-number {
+  font-family: 'Courier New', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: clamp(20px, 5vw, 28px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #134E4A;
+  word-break: break-word;
+}
+
+.tariffs-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tariffs-card-holder {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tariffs-card-holder-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6B7280;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tariffs-card-holder strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: #134E4A;
+}
+
+.tariffs-copy-btn {
+  min-height: 44px;
+}
+
+.tariffs-copy-btn-done {
+  border-color: #059669 !important;
+  color: #065F46 !important;
+  background: #ECFDF5 !important;
+}
+
+.tariffs-step-hint {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-weight: 700;
+  color: #5C7470;
+}
+
+/* Step 3: Upload Zone */
+.tariffs-auth-gate-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 18px;
+  background: #FFFFFF;
+  border: 2px dashed #FDBA74;
+}
+
+.tariffs-auth-gate-box p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 700;
+  color: #2D4F4B;
+}
+
+.tariffs-account-line {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #4D6B67;
+}
+
+.tariffs-upload-dropzone {
+  appearance: none;
+  width: 100%;
+  min-height: 120px;
+  padding: 20px 16px;
+  border-radius: 18px;
+  border: 2px dashed #F97316;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+  font-family: inherit;
+}
+
+.tariffs-upload-dropzone:hover {
+  background: #FFF7ED;
+  border-color: #EA580C;
+}
+
+.tariffs-upload-icon {
+  color: #F97316;
+}
+
+.tariffs-upload-label {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 17px;
+  font-weight: 800;
+  color: #EA580C;
+}
+
+.tariffs-upload-sub {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #6B7280;
+}
+
+.tariffs-upload-preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #FFFFFF;
+  border: 2px solid #FDBA74;
+  flex-wrap: wrap;
+}
+
+.tariffs-upload-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1.5px solid #E5DCCB;
+  flex-shrink: 0;
+}
+
+.tariffs-upload-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tariffs-upload-filename {
+  font-size: 14px;
+  font-weight: 800;
+  color: #134E4A;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tariffs-upload-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.tariffs-submit-btn {
+  width: 100%;
+  min-height: 54px;
+  font-size: 17px;
+}
+
+.tariffs-submit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.tariffs-inline-error {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #B91C1C;
+}
+
+/* Support Block */
+.tariffs-support-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #FFFFFF;
+  border: 1.5px solid #E5DCCB;
+}
+
+.tariffs-support-box-inline {
+  width: 100%;
+  margin-top: 6px;
+  justify-content: center;
+}
+
+.tariffs-support-box p {
+  margin: 0;
   font-size: 13.5px;
   line-height: 1.45;
   font-weight: 700;
   color: #2D4F4B;
 }
 
-.subscription-check-icon {
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: #059669;
-}
-
-.subscription-plan-footer {
-  margin-top: 4px;
-}
-
-.subscription-plan-btn {
-  width: 100%;
-  min-height: 48px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+.tariffs-support-link {
   text-decoration: none;
-  font-size: 15px;
-  font-weight: 800;
-  box-sizing: border-box;
-}
-
-.subscription-cta-link {
-  color: #FFFFFF;
-}
-
-.subscription-plan-btn-disabled {
-  border-radius: 16px;
-  border: 2px solid #D6CCB9;
-  background: #EFE9DD;
-  color: #6B7280;
-  cursor: not-allowed;
-  font-family: var(--font-display, 'Baloo 2', cursive);
-}
-
-.subscription-section-title {
-  margin: 0 0 12px;
-  font-family: var(--font-display, 'Baloo 2', cursive);
-  font-size: 20px;
-  font-weight: 800;
   color: #134E4A;
-}
-
-.subscription-steps-card {
-  padding: 20px 18px;
-  border-radius: 20px;
-  background: #ECFDF5;
-  border: 2px solid #059669;
-}
-
-.subscription-steps-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
-}
-
-@media (min-width: 760px) {
-  .subscription-steps-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.subscription-step-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 16px;
-  background: #FFFFFF;
-  border: 1.5px solid #A7F3D0;
-}
-
-.subscription-step-num {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: #059669;
-  color: #FFFFFF;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display, 'Baloo 2', cursive);
-  font-size: 15px;
-  font-weight: 800;
-}
-
-.subscription-step-title {
-  display: block;
-  font-size: 14.5px;
-  font-weight: 800;
-  color: #064E3B;
-  margin-bottom: 2px;
-}
-
-.subscription-step-desc {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  font-weight: 700;
-  color: #2D4F4B;
-}
-
-.subscription-steps-cta {
-  margin-top: 14px;
-  display: flex;
-  justify-content: flex-start;
-}
-
-.subscription-bot-inline-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 800;
-  color: #047857;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.subscription-trust-section {
-  padding: 18px;
-  border-radius: 20px;
-  background: #FFFBF2;
-  border: 2px solid #E5DCCB;
-}
-
-.subscription-trust-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.subscription-trust-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-
-@media (min-width: 520px) {
-  .subscription-trust-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.subscription-trust-item {
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: #FFFFFF;
-  border: 1.5px solid #EFE6D5;
-}
-
-.subscription-trust-item strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 800;
-  color: #134E4A;
-  margin-bottom: 2px;
-}
-
-.subscription-trust-item p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  font-weight: 700;
-  color: #4D6B67;
-}
-
-.subscription-faq-section {
-  display: flex;
-  flex-direction: column;
+  min-height: 42px;
 }
 
 .subscription-card-footer {
@@ -11451,4 +11737,124 @@ h4,
 .parent-subscription-card {
   border-color: #059669;
   background: linear-gradient(135deg, #ECFDF5 0%, #FFFBF2 100%);
+}
+
+/* ==========================================================================
+   Locked World Nodes on ChildHome & 1-Step ParentGateModal
+   ========================================================================== */
+.island-node-locked {
+  opacity: 0.88;
+}
+
+.island-node-locked .island-art-wrap {
+  filter: saturate(0.75);
+}
+
+.island-lock-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: #FFF7ED;
+  border: 2px solid #F97316;
+  color: #EA580C;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 #C2410C;
+  z-index: 3;
+}
+
+.parent-gate-modal {
+  max-width: 420px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 20px;
+  background: #FFFBF2;
+}
+
+.parent-gate-top-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.parent-gate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #FFF7ED;
+  border: 1.5px solid #FDBA74;
+  color: #C2410C;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.parent-gate-hero {
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.parent-gate-mascot {
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+}
+
+.parent-gate-title {
+  margin: 0;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 23px;
+  line-height: 1.2;
+  font-weight: 800;
+  color: #134E4A;
+}
+
+.parent-gate-desc {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  font-weight: 700;
+  color: #425F5B;
+}
+
+.parent-gate-note {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #ECFDF5;
+  border: 1.5px solid #A7F3D0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #065F46;
+}
+
+.parent-gate-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.parent-gate-primary-btn,
+.parent-gate-secondary-btn {
+  width: 100%;
+  min-height: 54px;
 }

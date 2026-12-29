@@ -104,6 +104,9 @@ export interface AlifboState {
   parentBonusMinutesToday?: number;
   softCapGraceUsedDate?: string;
   racedWordIdsToday?: string[];
+  // Subscription free-tier daily round counter (optional for backward compatibility)
+  dailyRoundsDate?: string;
+  dailyRoundsCompleted?: number;
 }
 
 export function createDefaultProfile(): ChildProfileData {
@@ -175,6 +178,8 @@ export function createInitialState(): AlifboState {
     parentBonusMinutesToday: 0,
     softCapGraceUsedDate: '',
     racedWordIdsToday: [],
+    dailyRoundsDate: '',
+    dailyRoundsCompleted: 0,
   };
 }
 
@@ -596,10 +601,24 @@ function normalizeLoadedState(rawObj: Record<string, unknown>, parsed: AlifboSta
         ISO_DATE_PATTERN.test(rawObj.softCapGraceUsedDate)
           ? rawObj.softCapGraceUsedDate
           : '';
+      const rawRoundsDate =
+        typeof rawObj.dailyRoundsDate === 'string' && ISO_DATE_PATTERN.test(rawObj.dailyRoundsDate)
+          ? rawObj.dailyRoundsDate
+          : '';
+      const isSameRoundsDay = rawRoundsDate !== '' && rawRoundsDate >= todayStr;
+      const dailyRoundsCompleted =
+        isSameRoundsDay &&
+        typeof rawObj.dailyRoundsCompleted === 'number' &&
+        Number.isFinite(rawObj.dailyRoundsCompleted) &&
+        rawObj.dailyRoundsCompleted >= 0
+          ? Math.min(200, Math.trunc(rawObj.dailyRoundsCompleted))
+          : 0;
       return {
         parentBonusMinutesToday,
         softCapGraceUsedDate,
         racedWordIdsToday,
+        dailyRoundsDate: isSameRoundsDay ? rawRoundsDate : '',
+        dailyRoundsCompleted,
       };
     })(),
   };
@@ -662,7 +681,12 @@ function isValidState(value: unknown): value is AlifboState {
     (obj.softCapGraceUsedDate !== undefined && typeof obj.softCapGraceUsedDate !== 'string') ||
     (obj.racedWordIdsToday !== undefined &&
       (!Array.isArray(obj.racedWordIdsToday) ||
-        !obj.racedWordIdsToday.every((id) => typeof id === 'string')))
+        !obj.racedWordIdsToday.every((id) => typeof id === 'string'))) ||
+    (obj.dailyRoundsDate !== undefined && typeof obj.dailyRoundsDate !== 'string') ||
+    (obj.dailyRoundsCompleted !== undefined &&
+      (typeof obj.dailyRoundsCompleted !== 'number' ||
+        !Number.isFinite(obj.dailyRoundsCompleted) ||
+        obj.dailyRoundsCompleted < 0))
   ) {
     return false;
   }

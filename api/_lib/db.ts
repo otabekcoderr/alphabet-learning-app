@@ -21,6 +21,9 @@ export interface UserRow {
   consecutive_missed_reminders: number;
   mastered_words_count: number;
   current_streak_days: number;
+  subscription_plan?: string | null;
+  subscription_expires_at?: string | Date | null;
+  subscription_updated_at?: string | Date | null;
   display_name: string | null;
   avatar_url: string | null;
   child_name: string;
@@ -61,10 +64,16 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
         to_regclass('public.telegram_login_sessions') AS tg_login_tbl,
         to_regclass('public.parent_notifications') AS notifs_tbl,
         to_regclass('public.api_rate_limits') AS limits_tbl,
+        to_regclass('public.subscription_requests') AS sub_req_tbl,
+        to_regclass('public.promo_codes') AS promo_tbl,
         EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'current_streak_days'
         ) AS has_users_v23,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'subscription_expires_at'
+        ) AS has_users_sub,
         EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'telegram_login_sessions' AND column_name = 'link_user_id'
@@ -76,7 +85,10 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       tg_login_tbl: string | null;
       notifs_tbl: string | null;
       limits_tbl: string | null;
+      sub_req_tbl: string | null;
+      promo_tbl: string | null;
       has_users_v23: boolean;
+      has_users_sub: boolean;
       has_tg_link_col: boolean;
     }>;
     const ready = probe[0];
@@ -87,7 +99,10 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       ready?.tg_login_tbl &&
       ready?.notifs_tbl &&
       ready?.limits_tbl &&
+      ready?.sub_req_tbl &&
+      ready?.promo_tbl &&
       ready?.has_users_v23 &&
+      ready?.has_users_sub &&
       ready?.has_tg_link_col
     ) {
       return;
@@ -145,6 +160,15 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
   `;
   await sql`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS current_streak_days INTEGER NOT NULL DEFAULT 0
+  `;
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_plan TEXT
+  `;
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_expires_at TIMESTAMPTZ
+  `;
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_updated_at TIMESTAMPTZ
   `;
   await sql`
     UPDATE users
@@ -234,6 +258,38 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
   await sql`
     CREATE INDEX IF NOT EXISTS idx_api_rate_limits_reset
     ON api_rate_limits (reset_at)
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS promo_codes (
+      code TEXT PRIMARY KEY,
+      discount_percent SMALLINT NOT NULL CHECK (discount_percent BETWEEN 1 AND 95),
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      uses_count INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS subscription_requests (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      plan_id TEXT NOT NULL,
+      amount_uzs INTEGER NOT NULL,
+      duration_days INTEGER NOT NULL,
+      promo_code TEXT,
+      discount_percent SMALLINT NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending',
+      telegram_file_id TEXT,
+      telegram_message_id BIGINT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ,
+      reviewed_by TEXT
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_subscription_requests_user
+    ON subscription_requests (user_id, created_at DESC)
   `;
 }
 

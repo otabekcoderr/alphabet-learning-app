@@ -1,4 +1,5 @@
 import { generateInstallSalt, sha256Hex } from './pin';
+import type { SubscriptionStatus } from './subscription';
 
 export type AuthProviderKind = 'password' | 'google' | 'telegram';
 
@@ -220,6 +221,7 @@ export type RemoteAuthResult =
       avatarId: string;
       isNewSignup: boolean;
       state: unknown | null;
+      subscription?: SubscriptionStatus;
     }
   | { ok: false; code?: string; errorUz: string };
 
@@ -231,6 +233,7 @@ export interface RemoteMeResult {
   childName?: string;
   avatarId?: string;
   state?: unknown | null;
+  subscription?: SubscriptionStatus;
 }
 
 const ACCOUNTS_STORAGE_KEY = 'alifbo_parent_accounts_v1';
@@ -513,6 +516,7 @@ export async function fetchCurrentSession(): Promise<RemoteMeResult> {
       childName: data.childName,
       avatarId: data.avatarId,
       state: data.state ?? null,
+      subscription: data.subscription,
     };
   } catch {
     return { ok: false, authenticated: false, dbConfigured: false };
@@ -582,6 +586,7 @@ export async function authenticateParentAccountRemote(params: {
       childName?: string;
       avatarId?: string;
       state?: unknown;
+      subscription?: SubscriptionStatus;
     };
     if (!res.ok || !data.ok || !data.session) {
       return {
@@ -597,6 +602,7 @@ export async function authenticateParentAccountRemote(params: {
       avatarId: data.avatarId || 'fox',
       isNewSignup: false,
       state: data.state ?? null,
+      subscription: data.subscription,
     };
   } catch {
     return {

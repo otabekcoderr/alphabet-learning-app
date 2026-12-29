@@ -16,6 +16,11 @@ import {
   SUBSCRIPTION_PRIMARY_PATH,
 } from './SubscriptionScreen';
 import {
+  EMPTY_SUBSCRIPTION_STATUS,
+  formatSubscriptionDateUz,
+  type SubscriptionStatus,
+} from '../logic/subscription';
+import {
   buildParentNotifications,
   fetchNotificationsData,
   saveReminderSettingsApi,
@@ -117,6 +122,7 @@ interface ParentCornerProps {
   state: AlifboState;
   aiOnline: boolean;
   screenTime: ScreenTimeStatus;
+  subscription?: SubscriptionStatus;
   onExitToChildHome?: () => void;
   onUpdateProfile: (profile: ChildProfileData) => void;
   onUpdateDailyLimit: (minutes: 10 | 15 | 20) => void;
@@ -160,6 +166,7 @@ export function ParentCorner({
   state,
   aiOnline,
   screenTime,
+  subscription = EMPTY_SUBSCRIPTION_STATUS,
   onExitToChildHome,
   onUpdateProfile,
   onUpdateDailyLimit,
@@ -1610,10 +1617,20 @@ export function ParentCorner({
               <section className="parent-card parent-subscription-card">
                 <div className="section-heading-row" style={{ marginBottom: 8 }}>
                   <h3 style={{ margin: 0 }}>Obuna / Tariflar</h3>
-                  <span className="section-meta-pill">Avto-yechilish YO‘Q</span>
+                  <span className="section-meta-pill">
+                    {subscription.isActive
+                      ? `Faol${subscription.expiresAt ? ` · ${formatSubscriptionDateUz(subscription.expiresAt)} gacha` : ''}`
+                      : subscription.pendingRequest
+                        ? 'Chek tasdiqlanmoqda'
+                        : 'Bepul rejim'}
+                  </span>
                 </div>
                 <p className="muted-text" style={{ marginTop: 0 }}>
-                  Barcha 5 ta olam va jonli ovozli (STT) mashqlar uchun tariflarni ko‘ring.
+                  {subscription.isActive
+                    ? 'Barcha 5 ta o‘qish olami, 4 ta mini-o‘yin va ovozli (STT) mashqlar ochiq.'
+                    : subscription.pendingRequest
+                      ? 'Yuborilgan chekingiz ko‘rib chiqilmoqda (12 soat ichida tasdiqlanadi).'
+                      : 'Hozir 1-olam va 29 harfli alifbo ochiq. Barcha 5 ta olam va cheksiz mashqlar uchun tarif tanlang.'}
                 </p>
                 <button
                   type="button"
@@ -1623,7 +1640,7 @@ export function ParentCorner({
                     onOpenSubscription();
                   }}
                 >
-                  Obuna / Tariflar sahifasi
+                  {subscription.isActive ? 'Obunani uzaytirish / Tariflar' : 'Obuna / Tariflar sahifasi'}
                 </button>
               </section>
             )}

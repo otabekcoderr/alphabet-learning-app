@@ -43,7 +43,7 @@ const WELCOME_FAQS = [
   },
   {
     q: 'O‘yin bepulmi va telefonga o‘rnatish mumkinmi?',
-    a: 'Ha, ZukkoKids mutlaqo bepul va ro‘yxatdan o‘tmasdan darhol sinab ko‘rish mumkin. Ilova PWA texnologiyasida ishlaydi — uni Android va iPhone telefonlarining bosh ekraniga ilova sifatida o‘rnatib ishlatish mumkin.',
+    a: '1-olam va 29 harfli alifbo mutlaqo bepul — ro‘yxatdan o‘tmasdan darhol sinab ko‘rish mumkin. Barcha 5 ta olam va cheksiz kunlik mashqlar uchun qulay tariflar mavjud. Ilova PWA texnologiyasida ishlaydi — uni Android va iPhone telefonlarining bosh ekraniga o‘rnatish mumkin.',
   },
   {
     q: 'Ota-ona bolaning natijalarini qayerdan ko‘radi?',

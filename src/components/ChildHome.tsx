@@ -8,6 +8,7 @@ import {
 } from '../data/curriculum';
 import type { ScreenTimeStatus } from '../logic/wordPoolEngine';
 import { ZUKKO_SLEEPY_ASSET } from '../logic/softCap';
+import { isWorldLockedForUser } from '../logic/subscription';
 import { resolveRaceWorldId } from '../logic/trainRaceEngine';
 import {
   playFeedbackChime,
@@ -24,6 +25,8 @@ interface ChildHomeProps {
   seenWordIds: string[];
   activeWorldId: number;
   screenTime: ScreenTimeStatus;
+  hasActiveSubscription?: boolean;
+  onLockedWorldTap?: (worldId: 1 | 2 | 3 | 4 | 5) => void;
   onStartWorldRound: (worldId: 1 | 2 | 3 | 4 | 5) => void;
   onStartTrainRace?: (worldId: 1 | 2 | 3 | 4) => void;
   onStartZukkoMistake?: (worldId: 1 | 2 | 3 | 4) => void;
@@ -59,6 +62,8 @@ export function ChildHome({
   seenWordIds,
   activeWorldId,
   screenTime,
+  hasActiveSubscription = false,
+  onLockedWorldTap,
   onStartWorldRound,
   onStartTrainRace,
   onStartZukkoMistake,
@@ -120,7 +125,8 @@ export function ChildHome({
   const renderIslandNode = (world: ReadingWorld, idx: number, placementClass: string) => {
     const itemsInWorld = DYNAMIC_WORD_POOL.filter((item) => item.worldId === world.worldId);
     const readCount = itemsInWorld.filter((item) => seenSet.has(item.id)).length;
-    const isSelected = world.worldId === activeWorld.worldId;
+    const isLocked = isWorldLockedForUser(world.worldId, hasActiveSubscription);
+    const isSelected = !isLocked && world.worldId === activeWorld.worldId;
     const pointerLabel = hasStartedBefore ? 'DAVOM ET' : 'BOSHLASH';
 
     return (
@@ -134,14 +140,24 @@ export function ChildHome({
         whileHover={{ y: -4, scale: isSelected ? 1.03 : 1.02 }}
         whileTap={{ scale: 0.96 }}
         className={`world-card island-node ${placementClass} ${
-          isSelected ? 'island-node-active' : 'island-node-inactive'
+          isLocked
+            ? 'island-node-locked'
+            : isSelected
+              ? 'island-node-active'
+              : 'island-node-inactive'
         }`}
         aria-current={isSelected ? 'step' : undefined}
         onClick={() => {
           playFeedbackChime('pop');
+          if (isLocked && onLockedWorldTap) {
+            onLockedWorldTap(world.worldId);
+            return;
+          }
           onStartWorldRound(world.worldId);
         }}
-        aria-label={`${world.worldId}-olam: ${SHORT_WORLD_TITLES[world.worldId]} (${readCount}/${itemsInWorld.length})`}
+        aria-label={`${world.worldId}-olam: ${SHORT_WORLD_TITLES[world.worldId]}${
+          isLocked ? ' (qulflangan)' : ` (${readCount}/${itemsInWorld.length})`
+        }`}
       >
         <div className="island-art-wrap">
           {isSelected && (
@@ -150,18 +166,24 @@ export function ChildHome({
             </span>
           )}
           <WorldIslandArt worldId={world.worldId} />
-          <span
-            className={`island-number-badge ${isSelected ? 'island-badge-active' : ''}`}
-            aria-hidden="true"
-          >
-            {world.worldId}
-          </span>
+          {isLocked ? (
+            <span className="island-lock-badge" aria-hidden="true">
+              <Lock size={14} strokeWidth={2.5} />
+            </span>
+          ) : (
+            <span
+              className={`island-number-badge ${isSelected ? 'island-badge-active' : ''}`}
+              aria-hidden="true"
+            >
+              {world.worldId}
+            </span>
+          )}
         </div>
 
         <span className="island-olam-heading">{world.worldId}-olam</span>
         <span className="island-olam-sub">{SHORT_WORLD_TITLES[world.worldId]}</span>
         <span className="island-progress-pill">
-          {readCount}/{itemsInWorld.length} so‘z
+          {isLocked ? 'Yopiq' : `${readCount}/${itemsInWorld.length} so‘z`}
         </span>
       </motion.button>
     );
