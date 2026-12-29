@@ -24,7 +24,7 @@ export const TRACE_CENTERLINE_HIT_RADIUS_NORM = 0.1;
 /** Each regular stroke completes when >= 85% of its centerline checkpoints are crossed. */
 export const TRACE_STROKE_COVERAGE_THRESHOLD = 0.85;
 /** Calm pause (ms) after the child lifts their finger before showing the completion celebration. */
-export const TRACE_COMPLETION_DELAY_MS = 1500;
+export const TRACE_COMPLETION_DELAY_MS = 500;
 /** Dot strokes (e.g. Ö umlaut dots) complete on a single tap/touch within radius. */
 export const TRACE_DOT_ARC_LENGTH_MAX = 0.08;
 

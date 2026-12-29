@@ -116,7 +116,7 @@ describe('letterIslandEngine — Mode 1: Duolingo-ABC Centerline Checkpoints & S
       );
     }
 
-    expect(TRACE_COMPLETION_DELAY_MS).toBe(1500);
+    expect(TRACE_COMPLETION_DELAY_MS).toBe(500);
     expect(state.allStrokesComplete).toBe(true);
     expect(state.isComplete).toBe(true);
     expect(findNextUncoveredCenterlineHint(state)).toBeNull();
@@ -179,7 +179,7 @@ describe('letterIslandEngine — Mode 1: Duolingo-ABC Centerline Checkpoints & S
       rightDot,
       TRACE_CENTERLINE_HIT_RADIUS_NORM,
     );
-    expect(TRACE_COMPLETION_DELAY_MS).toBe(1500);
+    expect(TRACE_COMPLETION_DELAY_MS).toBe(500);
     expect(state.allStrokesComplete).toBe(true);
     expect(state.isComplete).toBe(true);
     expect(findNextUncoveredCenterlineHint(state)).toBeNull();
