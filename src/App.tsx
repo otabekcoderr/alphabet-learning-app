@@ -76,6 +76,11 @@ import {
   resolveLegalKind,
   type LegalKind,
 } from './components/LegalScreen';
+import {
+  isSubscriptionPath,
+  SUBSCRIPTION_PRIMARY_PATH,
+  SubscriptionScreen,
+} from './components/SubscriptionScreen';
 import type { WordAttemptReport } from './components/LessonPlayer';
 import { StorybookBackdrop } from './components/StorybookBackdrop';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -206,6 +211,9 @@ export function App() {
   const [legalKind, setLegalKind] = useState<LegalKind | null>(() =>
     typeof window !== 'undefined' ? resolveLegalKind(window.location.pathname) : null,
   );
+  const [subscriptionOpen, setSubscriptionOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isSubscriptionPath(window.location.pathname) : false,
+  );
   const appOpenTrackedRef = useRef<boolean>(false);
   const latestAccountRef = useRef(state.account);
   latestAccountRef.current = state.account;
@@ -215,6 +223,7 @@ export function App() {
   useEffect(() => {
     const handlePopState = () => {
       setLegalKind(resolveLegalKind(window.location.pathname));
+      setSubscriptionOpen(isSubscriptionPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -228,6 +237,7 @@ export function App() {
       }
       window.scrollTo?.(0, 0);
     }
+    setSubscriptionOpen(false);
     setLegalKind(kind);
   }, []);
 
@@ -239,6 +249,27 @@ export function App() {
       window.scrollTo?.(0, 0);
     }
     setLegalKind(null);
+  }, []);
+
+  const openSubscriptionPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (!isSubscriptionPath(window.location.pathname)) {
+        window.history.pushState({}, '', SUBSCRIPTION_PRIMARY_PATH);
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setLegalKind(null);
+    setSubscriptionOpen(true);
+  }, []);
+
+  const closeSubscriptionPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (isSubscriptionPath(window.location.pathname)) {
+        window.history.pushState({}, '', '/');
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setSubscriptionOpen(false);
   }, []);
 
   useEffect(() => {
@@ -1043,6 +1074,21 @@ export function App() {
     );
   }
 
+  // Auth-free public subscription & pricing page (/obuna, /tariflar) — parents only
+  if (subscriptionOpen) {
+    return (
+      <SubscriptionScreen
+        onBack={closeSubscriptionPage}
+        onOpenLegal={openLegalPage}
+        backLabel={
+          tab === 'parent' && parentUnlocked
+            ? 'Ota-ona bo‘limiga qaytish'
+            : 'Bosh sahifaga qaytish'
+        }
+      />
+    );
+  }
+
   // Gate 1: Welcome / Auth Screen before onboarding or main app renders
   if (state.account === null) {
     if (gateView.screen === 'welcome') {
@@ -1055,6 +1101,7 @@ export function App() {
             onOpenParents={() => setGateView({ screen: 'auth', mode: 'login' })}
             onOpenFeedback={() => setShellFeedbackOpen(true)}
             onOpenLegal={openLegalPage}
+            onOpenSubscription={openSubscriptionPage}
           />
           {shellFeedbackOpen && (
             <Suspense fallback={null}>
@@ -1173,6 +1220,7 @@ export function App() {
           }}
           onOpenFeedback={() => setShellFeedbackOpen(true)}
           onOpenLegal={openLegalPage}
+          onOpenSubscription={openSubscriptionPage}
         />
         {shellFeedbackOpen && (
           <Suspense fallback={null}>
@@ -1634,6 +1682,7 @@ export function App() {
           onSignOut={handleSignOut}
           onOpenGuestUpgrade={() => setUpgradeAuthOpen(true)}
           onOpenLegal={openLegalPage}
+          onOpenSubscription={openSubscriptionPage}
           onOpenWelcome={() => {
             exitParentAreaToChildHome();
             setPreviewWelcome(true);

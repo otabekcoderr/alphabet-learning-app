@@ -4,6 +4,10 @@ import { DYNAMIC_WORD_POOL } from '../data/curriculum';
 import { BookOpen, Compass, Mic, Sparkles, Volume2 } from './Icons';
 import { CloseIcon } from './Icons';
 import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
+import {
+  createSubscriptionLinkHandler,
+  SUBSCRIPTION_PRIMARY_PATH,
+} from './SubscriptionScreen';
 import { StorybookBackdrop } from './StorybookBackdrop';
 import { playAudioClip, playFeedbackChime, stopActiveAudio } from '../utils/audioRecorder';
 
@@ -14,6 +18,7 @@ interface WelcomeScreenProps {
   onOpenParents: () => void;
   onOpenFeedback?: () => void;
   onOpenLegal?: (kind: LegalKind) => void;
+  onOpenSubscription?: () => void;
   hasActiveSession?: boolean;
   onReturnToMap?: () => void;
 }
@@ -57,6 +62,7 @@ export function WelcomeScreen({
   onOpenParents,
   onOpenFeedback,
   onOpenLegal,
+  onOpenSubscription,
   hasActiveSession = false,
   onReturnToMap,
 }: WelcomeScreenProps) {
@@ -108,6 +114,15 @@ export function WelcomeScreen({
           >
             Usulimiz
           </button>
+          <a
+            href={SUBSCRIPTION_PRIMARY_PATH}
+            className="welcome-nav-link welcome-nav-link-anchor"
+            onClick={createSubscriptionLinkHandler(onOpenSubscription, () =>
+              playFeedbackChime('pop'),
+            )}
+          >
+            Tariflar
+          </a>
         </nav>
 
         <div className="welcome-header-actions">
@@ -470,6 +485,15 @@ export function WelcomeScreen({
           </button>
         )}
         <span className="legal-links-inline">
+          <a
+            href={SUBSCRIPTION_PRIMARY_PATH}
+            onClick={createSubscriptionLinkHandler(onOpenSubscription, () =>
+              playFeedbackChime('pop'),
+            )}
+          >
+            Tariflar
+          </a>
+          <span aria-hidden="true">·</span>
           <a
             href={LEGAL_PATHS.privacy}
             onClick={createLegalLinkHandler('privacy', onOpenLegal, () => playFeedbackChime('pop'))}
