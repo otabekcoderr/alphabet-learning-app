@@ -9593,29 +9593,107 @@ h4,
   border-bottom-color: #0D9488;
 }
 
+.games-hub-card-island {
+  background: linear-gradient(135deg, #FEFCE8 0%, #ECFDF5 100%);
+  border-color: #F59E0B;
+  border-bottom-color: #D97706;
+}
+
 .games-hub-card-launch {
   width: 100%;
-  min-height: 214px;
-  padding: 58px 12px 14px;
+  min-height: 184px;
+  padding: 56px 12px 12px;
   border: none;
   background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   cursor: pointer;
   text-align: center;
+}
+
+.games-hub-card-island .games-hub-card-launch {
+  min-height: 100px;
+  padding: 12px 62px 12px 14px;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
 }
 
 .games-hub-card-visual {
   position: relative;
   width: 100%;
-  height: 112px;
+  height: 88px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.games-hub-card-island .games-hub-card-visual {
+  width: auto;
+  height: 76px;
+}
+
+.games-hub-island-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.games-hub-island-img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+.games-hub-island-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.games-hub-island-chip {
+  width: 32px;
+  height: 36px;
+  border-radius: 10px;
+  background: #FFFBF2;
+  border: 2px solid #F59E0B;
+  border-bottom: 4px solid #D97706;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-teal, #134E4A);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.games-hub-card-text-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.games-hub-card-island .games-hub-card-text-group {
+  align-items: flex-start;
+}
+
+.games-hub-card-subtitle {
+  font-family: var(--font-body, 'Nunito', sans-serif);
+  font-size: clamp(0.76rem, 2.2vw, 0.86rem);
+  font-weight: 800;
+  color: #0F766E;
+  line-height: 1.2;
 }
 
 .games-hub-card-img {
@@ -9834,18 +9912,37 @@ h4,
   }
 
   .games-hub-card-launch {
-    min-height: 204px;
-    padding: 52px 10px 12px;
+    min-height: 168px;
+    padding: 56px 10px 10px;
+  }
+
+  .games-hub-card-island .games-hub-card-launch {
+    min-height: 94px;
+    padding: 10px 62px 10px 12px;
+    gap: 10px;
   }
 
   .games-hub-card-visual {
-    height: 104px;
+    height: 80px;
+  }
+
+  .games-hub-card-island .games-hub-card-visual {
+    height: 60px;
+  }
+
+  .games-hub-island-img {
+    width: 54px;
+    height: 54px;
+  }
+
+  .games-hub-island-chips {
+    display: none;
   }
 
   .games-hub-cube {
-    width: 42px;
-    height: 48px;
-    font-size: 24px;
+    width: 40px;
+    height: 46px;
+    font-size: 22px;
   }
 }
 
@@ -10359,6 +10456,594 @@ h4,
   }
 
   .memory-card-btn.is-hint .memory-card-back {
+    animation: none;
+  }
+}
+
+/* ===== 2.5-B Game 5: LetterIslandGame (Harf orolchasi) ===== */
+.letter-island-page {
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.1dvh, 10px);
+  background: linear-gradient(180deg, var(--bg-cream, #fffbf2) 0%, #fef3c7 52%, #ecfdf5 100%);
+  padding: max(8px, var(--safe-top, 0px)) max(12px, var(--shell-pad-x, 12px))
+    max(10px, var(--safe-bottom, 0px));
+  box-sizing: border-box;
+  color: var(--text-teal, #134e4a);
+}
+
+.letter-island-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.3dvh, 12px);
+  overflow: hidden;
+}
+
+.letter-island-mode-bar {
+  width: 100%;
+  max-width: 520px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 2px solid #f59e0b;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.letter-island-mode-btn {
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 13px;
+  border: 2px solid transparent;
+  background: transparent;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(14px, 3.6vw, 16px);
+  font-weight: 800;
+  color: #475569;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.letter-island-mode-btn.is-active {
+  background: #f97316;
+  border-color: #ea580c;
+  color: #ffffff;
+}
+
+/* Mode 1 (Trace) & Mode 3 (Bridge) shared vertical fit */
+.letter-island-trace-layout,
+.letter-island-bridge-layout,
+.letter-island-twins-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(8px, 1.3dvh, 12px);
+  overflow: hidden;
+}
+
+.letter-island-prompt-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 2px solid #fde68a;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.letter-island-word-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 14px;
+  background: #fff7ed;
+  border: 2px solid #fdba74;
+  border-bottom: 3px solid #f97316;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.letter-island-word-chip-img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+.letter-island-word-chip-text {
+  display: inline-flex;
+  align-items: center;
+}
+
+.letter-island-letter-pair {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(15px, 4vw, 19px);
+  font-weight: 800;
+  color: #c2410c;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.letter-island-prompt-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-family: var(--font-body, 'Nunito', sans-serif);
+  font-size: clamp(13px, 3.3vw, 15px);
+  font-weight: 800;
+  color: var(--text-teal, #134e4a);
+}
+
+.letter-island-sound-btn {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.letter-island-canvas-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.trace-canvas-frame {
+  width: min(100%, 310px, 44dvh);
+  aspect-ratio: 1 / 1;
+  max-height: 100%;
+  border-radius: 26px;
+  background: #fffdf7;
+  border: 3px solid #fbbf24;
+  border-bottom: 6px solid #d97706;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.letter-island-canvas-wrap.is-bridge .trace-canvas-frame {
+  width: min(100%, 290px, 39dvh);
+}
+
+.trace-canvas-frame.is-completed {
+  background: #ecfdf5;
+  border-color: #10b981;
+  border-bottom-color: #059669;
+}
+
+.trace-canvas-el {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+
+.letter-island-controls-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.letter-island-ctrl-btn {
+  min-height: 56px;
+  padding: 8px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: clamp(14px, 3.6vw, 16px);
+  white-space: nowrap;
+}
+
+.letter-island-next-btn.is-locked {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+/* Mode 2: Egizak tovushlar */
+.letter-island-twins-hero {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 2px solid #a7f3d0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.letter-island-twins-mascot {
+  width: clamp(58px, 9.5dvh, 76px);
+  height: clamp(58px, 9.5dvh, 76px);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.letter-island-listen-big-btn {
+  flex: 1 1 auto;
+  max-width: 280px;
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: clamp(16px, 4.2vw, 19px);
+}
+
+.letter-island-twins-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 2vw, 14px);
+  padding-bottom: 4px;
+  box-sizing: border-box;
+}
+
+@keyframes letterIslandWobble {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px) rotate(-1.5deg);
+  }
+  75% {
+    transform: translateX(6px) rotate(1.5deg);
+  }
+}
+
+.letter-island-twin-card-shell {
+  position: relative;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 2px solid #fcd34d;
+  border-bottom: 5px solid #d97706;
+  overflow: hidden;
+  display: flex;
+  transition: transform 0.14s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.letter-island-twin-card-shell.is-wobble {
+  background: #fff7ed;
+  border-color: #fb923c;
+  border-bottom-color: #ea580c;
+  animation: letterIslandWobble 0.42s ease-in-out;
+}
+
+.letter-island-twin-card-shell.is-correct {
+  background: #ecfdf5;
+  border-color: #10b981;
+  border-bottom-color: #059669;
+}
+
+.letter-island-twin-card-shell.is-hint {
+  background: #fef3c7;
+  border-width: 3px;
+  border-color: #f59e0b;
+  border-bottom: 5px solid #b45309;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.28);
+}
+
+.letter-island-twin-select-btn {
+  width: 100%;
+  height: 100%;
+  min-height: 56px;
+  padding: 52px 12px 16px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.letter-island-twin-glyph {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(40px, 11vw, 58px);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-teal, #134e4a);
+}
+
+.letter-island-twin-audio-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 14px;
+  border: 2px solid #fed7aa;
+  border-bottom: 3px solid #fb923c;
+  background: #fff7ed;
+  color: #c2410c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+}
+
+/* Mode 3: Yangi harf ko‘prigi */
+.letter-island-bridge-header {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.letter-island-bridge-pair-card {
+  min-height: 62px;
+  padding: 8px 10px;
+  border-radius: 18px;
+  background: #fffbeb;
+  border: 2px solid #fbbf24;
+  border-bottom: 4px solid #d97706;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.letter-island-bridge-pair-card.is-done {
+  background: #ecfdf5;
+  border-color: #10b981;
+  border-bottom-color: #059669;
+}
+
+.bridge-glyph-legacy {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(22px, 5.6vw, 28px);
+  font-weight: 800;
+  color: #64748b;
+  line-height: 1;
+}
+
+.bridge-arrow {
+  color: #f97316;
+  flex-shrink: 0;
+}
+
+.bridge-glyph-new {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(26px, 6.4vw, 34px);
+  font-weight: 800;
+  color: #059669;
+  line-height: 1;
+}
+
+.letter-island-bridge-word-card {
+  min-height: 62px;
+  padding: 6px 10px;
+  border-radius: 18px;
+  background: #ffffff;
+  border: 2px solid #a7f3d0;
+  border-bottom: 4px solid #10b981;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.bridge-word-img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.bridge-word-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.bridge-word-legacy {
+  font-family: var(--font-body, 'Nunito', sans-serif);
+  font-size: 11px;
+  font-weight: 800;
+  color: #64748b;
+  line-height: 1.1;
+}
+
+.bridge-word-new {
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(14px, 3.8vw, 17px);
+  font-weight: 800;
+  color: var(--text-teal, #134e4a);
+  line-height: 1.15;
+}
+
+.bridge-word-speaker {
+  color: #0f766e;
+  flex-shrink: 0;
+}
+
+.letter-island-bridge-footer {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.letter-island-bridge-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bridge-step-chip {
+  min-width: 46px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 15px;
+  font-weight: 800;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.bridge-step-chip.is-active {
+  background: #fff7ed;
+  border-color: #f97316;
+  color: #c2410c;
+}
+
+.bridge-step-chip.is-done {
+  background: #ecfdf5;
+  border-color: #10b981;
+  color: #047857;
+}
+
+/* Victory overlay inside 100dvh */
+.letter-island-victory-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.letter-island-victory-card {
+  width: min(100%, 440px);
+  background: #ffffff;
+  border: 3px solid #6ee7b7;
+  border-bottom: 6px solid #059669;
+  border-radius: 26px;
+  padding: clamp(14px, 2.4dvh, 22px) clamp(16px, 4vw, 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.3dvh, 12px);
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.letter-island-victory-img {
+  width: clamp(96px, 17dvh, 140px);
+  height: clamp(96px, 17dvh, 140px);
+  object-fit: contain;
+}
+
+.letter-island-victory-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.letter-island-victory-title {
+  margin: 0;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: clamp(26px, 4.4dvh, 34px);
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text-teal, #134e4a);
+}
+
+.letter-island-victory-copy {
+  margin: 0;
+  font-family: var(--font-body, 'Nunito', sans-serif);
+  font-size: clamp(14px, 2.1dvh, 16px);
+  font-weight: 700;
+  color: #334155;
+}
+
+.letter-island-victory-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #fef3c7;
+  border: 2px solid #fbbf24;
+  font-family: var(--font-display, 'Baloo 2', cursive);
+  font-size: 16px;
+  font-weight: 800;
+  color: #92400e;
+}
+
+.letter-island-victory-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.letter-island-action-btn {
+  width: 100%;
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter-island-twin-card-shell.is-wobble {
     animation: none;
   }
 }

@@ -1802,7 +1802,12 @@ export type GameShellAudioSlot =
   | 'mistake_fixed'
   | 'mistake_victory'
   | 'memory_intro'
-  | 'memory_victory';
+  | 'memory_victory'
+  | 'island_intro'
+  | 'island_trace_prompt'
+  | 'island_twins_prompt'
+  | 'island_bridge_prompt'
+  | 'island_victory';
 
 export interface GameShellVoiceSlotEntry {
   futureStaticUrl: string;
@@ -1869,6 +1874,38 @@ export const GAME_SHELL_VOICE_SLOTS: Record<GameShellAudioSlot, GameShellVoiceSl
     recorded: false,
     fallbackStaticUrl: '/audio/praise_round_complete.mp3',
     scriptTextUz: 'Ofarin! Barcha so‘z va rasm juftliklarini a’lo darajada topding!',
+  },
+  island_intro: {
+    futureStaticUrl: '/audio/instr_island_intro.mp3',
+    recorded: false,
+    fallbackStaticUrl: null,
+    scriptTextUz:
+      'Harf orolchasiga xush kelibsan! Harflarni barmog‘ing bilan chiz, tovushlarni top va yangi harflar bilan tanish!',
+  },
+  island_trace_prompt: {
+    futureStaticUrl: '/audio/instr_island_trace.mp3',
+    recorded: false,
+    fallbackStaticUrl: null,
+    scriptTextUz: 'Barmog‘ing bilan katta harf ustidan chizib ko‘r!',
+  },
+  island_twins_prompt: {
+    futureStaticUrl: '/audio/instr_island_twins.mp3',
+    recorded: false,
+    fallbackStaticUrl: null,
+    scriptTextUz: 'Quloq sol! Eshitilgan tovushga mos harfni top!',
+  },
+  island_bridge_prompt: {
+    futureStaticUrl: '/audio/instr_island_bridge.mp3',
+    recorded: false,
+    fallbackStaticUrl: null,
+    scriptTextUz:
+      'Qara, eski va yangi harf bir xil tovush beradi! Endi yangi harfni chizib ko‘r!',
+  },
+  island_victory: {
+    futureStaticUrl: '/audio/instr_island_victory.mp3',
+    recorded: false,
+    fallbackStaticUrl: '/audio/praise_round_complete.mp3',
+    scriptTextUz: 'Ofarin! Harf orolchasida barcha harflarni a’lo darajada o‘rganding!',
   },
 };
 

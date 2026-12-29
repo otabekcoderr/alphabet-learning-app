@@ -63,6 +63,7 @@ describe('Child-First Home, GamesHubModal & ParentCorner Contracts', () => {
       'zukko-mistake',
       'memory-match',
       'alphabet',
+      'letter-island',
     ]);
 
     for (const item of GAMES_HUB_CATALOG) {
@@ -78,6 +79,15 @@ describe('Child-First Home, GamesHubModal & ParentCorner Contracts', () => {
           true,
         );
         expect(item.memoryPreview.wordLabel).toBe('OL-MA');
+      } else if (item.islandPreview) {
+        const islandDiskPath = path.join(
+          PUBLIC_DIR,
+          item.islandPreview.imageSrc.replace(/^\//, ''),
+        );
+        expect(fs.existsSync(islandDiskPath), `Missing GamesHub island art: ${islandDiskPath}`).toBe(
+          true,
+        );
+        expect(item.islandPreview.chips).toEqual(['Ö', 'Ğ', 'Ş']);
       } else {
         expect(item.badgeLetters).toEqual(['A', 'B', 'D']);
       }

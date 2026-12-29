@@ -37,7 +37,7 @@
 | 9 | `hub_game_mistake.mp3` | **Tayyor** | `GamesHubModal` (`Xatoni top!` `🔊`) | `GAMES_HUB_CATALOG` statik audio | VoiceLab `lison-v2` (Malika) |
 | 10 | `hub_game_alphabet.mp3` | **Tayyor** | `GamesHubModal` (`Harflar` `🔊`) | `GAMES_HUB_CATALOG` statik audio | VoiceLab `lison-v2` (Malika) |
 | 11 | `hub_game_memory.mp3` | **Tayyor** | `GamesHubModal` (`Xotira juftligi` `🔊`) | `GAMES_HUB_CATALOG` statik audio | VoiceLab `lison-v2` (Malika) |
-| 12 | `hub_game_island.mp3` | **Tayyor** | `GamesHubModal` (`Harf orolchasi` `🔊` — 2.5-B-2) | `/audio/hub_game_island.mp3` oldindan tayyor | VoiceLab `lison-v2` (Malika) |
+| 12 | `hub_game_island.mp3` | **Tayyor** | `GamesHubModal` (`Harf orolchasi` `🔊`) | `GAMES_HUB_CATALOG` statik audio | VoiceLab `lison-v2` (Malika) |
 | 13 | `instr_race_intro.mp3` | **Tayyor** | `TrainRaceGame` (poyga boshlanishi) | `GAME_SHELL_VOICE_SLOTS.race_intro.recorded = true` | VoiceLab `lison-v2` (Malika) |
 | 14 | `instr_race_victory.mp3` | **Tayyor** | `TrainRaceGame` (marra ekrani) | `GAME_SHELL_VOICE_SLOTS.race_victory.recorded = true` | VoiceLab `lison-v2` (Malika) |
 | 15 | `instr_softcap_sleepy.mp3` | **Tayyor** | `SoftCapModal` (10 daqiqalik dam olish) | `GAME_SHELL_VOICE_SLOTS.softcap_sleepy.recorded = true` | VoiceLab `lison-v2` (Malika) |
