@@ -117,6 +117,9 @@ const LazyZukkoMistakeGame = lazy(() =>
 const LazyMemoryMatchGame = lazy(() =>
   import('./components/games/MemoryMatchGame').then((m) => ({ default: m.MemoryMatchGame })),
 );
+const LazyLetterIslandGame = lazy(() =>
+  import('./components/games/LetterIslandGame').then((m) => ({ default: m.LetterIslandGame })),
+);
 const LazySoftCapModal = lazy(() =>
   import('./components/games/SoftCapModal').then((m) => ({ default: m.SoftCapModal })),
 );
@@ -132,7 +135,7 @@ function ScreenLoadingFallback() {
   );
 }
 
-type ViewTab = 'home' | 'alphabet' | 'lesson' | 'race' | 'mistake' | 'memory' | 'parent';
+type ViewTab = 'home' | 'alphabet' | 'lesson' | 'race' | 'mistake' | 'memory' | 'island' | 'parent';
 type GateView = { screen: 'welcome' } | { screen: 'auth'; mode: 'signup' | 'login' };
 
 function mapAuthErrorCodeToUz(code: string): string {
@@ -177,6 +180,7 @@ export function App() {
   const [mistakeSessionKey, setMistakeSessionKey] = useState(0);
   const [memoryDifficulty, setMemoryDifficulty] = useState<MemoryMatchDifficulty>('easy');
   const [memorySessionKey, setMemorySessionKey] = useState(0);
+  const [islandSessionKey, setIslandSessionKey] = useState(0);
   const [softCapModalMode, setSoftCapModalMode] = useState<'gentle_nudge' | 'sleep_cap' | null>(null);
   const [restChosenDate, setRestChosenDate] = useState<string | null>(null);
   const [pinIntent, setPinIntent] = useState<'parent_corner' | 'bonus_time'>('parent_corner');
@@ -417,7 +421,11 @@ export function App() {
   // and defer SW deploy reloads until the child exits the active session.
   useEffect(() => {
     setPwaReloadDeferral(
-      tab === 'lesson' || tab === 'race' || tab === 'mistake' || tab === 'memory',
+      tab === 'lesson' ||
+        tab === 'race' ||
+        tab === 'mistake' ||
+        tab === 'memory' ||
+        tab === 'island',
     );
   }, [tab]);
 
@@ -426,7 +434,8 @@ export function App() {
       (tab !== 'lesson' || bismillahPending) &&
       tab !== 'race' &&
       tab !== 'mistake' &&
-      tab !== 'memory'
+      tab !== 'memory' &&
+      tab !== 'island'
     ) {
       return;
     }
@@ -615,6 +624,16 @@ export function App() {
     },
     [attemptSoftCapGuardedAction, startMemoryMatchImmediate],
   );
+
+  const startLetterIslandImmediate = useCallback(() => {
+    setIslandSessionKey((prev) => prev + 1);
+    setBismillahPending(false);
+    setTab('island');
+  }, []);
+
+  const startLetterIsland = useCallback((): boolean => {
+    return attemptSoftCapGuardedAction(startLetterIslandImmediate);
+  }, [attemptSoftCapGuardedAction, startLetterIslandImmediate]);
 
   const handleRequestParentBonus = useCallback(() => {
     setSoftCapModalMode(null);
@@ -1405,6 +1424,25 @@ export function App() {
     );
   }
 
+  // Full-screen Game 5 — «Harf orolchasi» (`LetterIslandGame`: Chizish + Egizak tovushlar + Ö Ğ Ş Ç)
+  if (tab === 'island') {
+    return (
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <LazyLetterIslandGame
+          key={`island-${islandSessionKey}`}
+          seed={`${getLocalDateString()}-isl${islandSessionKey}`}
+          scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
+          onPlayAgain={() => {
+            if (!startLetterIsland()) {
+              setTab('home');
+            }
+          }}
+          onExit={goToChildHome}
+        />
+      </Suspense>
+    );
+  }
+
   // Full-screen Game 2 — «Poyezd poygasi» (`TrainRaceGame`)
   if (tab === 'race') {
     const raceWorldId = roundWorldId <= 4 ? (roundWorldId as 1 | 2 | 3 | 4) : 4;
@@ -1660,6 +1698,7 @@ export function App() {
           onStartTrainRace={(worldId) => startTrainRace(worldId)}
           onStartZukkoMistake={(worldId) => startZukkoMistake(worldId)}
           onStartMemoryMatch={(worldId) => startMemoryMatch(worldId)}
+          onStartLetterIsland={() => startLetterIsland()}
           onRequestParentBonus={handleRequestParentBonus}
           onOpenAlphabetRecall={() => setTab('alphabet')}
         />

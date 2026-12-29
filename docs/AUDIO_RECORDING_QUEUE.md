@@ -6,7 +6,7 @@
 
 ---
 
-## Yagona Audio Qarz Jadvali (Jami: 20 ta fayl)
+## Yagona Audio Qarz Jadvali (Jami: 26 ta fayl)
 
 | # | Fayl (`public/audio/`) | Holat | Qayerda ishlatiladi | Hozirgi fallback / routing | Malika uchun matn (skript) | Sabab / QA izohi | Ustuvorlik |
 | :-: | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
@@ -30,6 +30,12 @@
 | 18 | `instr_memory_intro.mp3` | Yo‘q — yangi | `MemoryMatchGame` (o‘yin boshlanishi) | `null` (jim qoladi, noto‘g‘ri yo‘riqnoma chalinmaydi) | `Keling, xotira juftligini o‘ynaymiz! Kartalarni ochib, har bir so‘zga mos rasmni top!` | 2.5-B-1 4-o‘yin kirish yo‘riqnomasi | **P2** |
 | 19 | `instr_memory_victory.mp3` | Yo‘q — yangi | `MemoryMatchGame` (g‘alaba ekrani) | `praise_round_complete.mp3` (`recorded: false`) | `Ofarin! Barcha so‘z va rasm juftliklarini a’lo darajada topding!` | 2.5-B-1 4-o‘yin yakuniy tabrik | **P2** |
 | 20 | `hub_game_memory.mp3` | Yo‘q — yangi | `GamesHubModal` (`Xotira juftligi` `🔊` tugmasi) | Keshli `/api/tts` (`speakUzbekText`, oflaynda `pop`) | `Xotira juftligi!` | Child-First O‘yinlar oynasi 4-karta qisqa ovozli nomi | **P2** |
+| 21 | `instr_island_intro.mp3` | Yo‘q — yangi | `LetterIslandGame` (o‘yin boshlanishi) | `null` (`recorded: false`) | `Harf orolchasiga xush kelibsan! Harflarni barmog‘ing bilan chiz, tovushlarni top va yangi harflar bilan tanish!` | 2.5-B-2 Harf orolchasi kirish yo‘riqnomasi | **P2** |
+| 22 | `instr_island_trace.mp3` | Yo‘q — yangi | `LetterIslandGame` («Harfni chiz» rejimi) | `null` (`recorded: false`) | `Barmog‘ing bilan katta harf ustidan chizib ko‘r!` | 2.5-B-2 TraceCanvas yo‘riqnomasi | **P2** |
+| 23 | `instr_island_twins.mp3` | Yo‘q — yangi | `LetterIslandGame` («Egizak tovushlar» rejimi) | `null` (`recorded: false`) | `Quloq sol! Eshitilgan tovushga mos harfni top!` | 2.5-B-2 Egizak tovushlar yo‘riqnomasi | **P2** |
+| 24 | `instr_island_bridge.mp3` | Yo‘q — yangi | `LetterIslandGame` («Yangi harf ko‘prigi» rejimi) | `null` (`recorded: false`) | `Qara, eski va yangi harf bir xil tovush beradi! Endi yangi harfni chizib ko‘r!` | 2.5-B-2 Oʻ↔Ö, Gʻ↔Ğ, Sh↔Ş, Ch↔Ç ko‘prigi yo‘riqnomasi | **P2** |
+| 25 | `instr_island_victory.mp3` | Yo‘q — yangi | `LetterIslandGame` (g‘alaba ekrani) | `praise_round_complete.mp3` (`recorded: false`) | `Ofarin! Harf orolchasida barcha harflarni a’lo darajada o‘rganding!` | 2.5-B-2 Harf orolchasi yakuniy tabrik | **P2** |
+| 26 | `hub_game_island.mp3` | Yo‘q — yangi | `GamesHubModal` (`Harf orolchasi` `🔊` tugmasi) | Keshli `/api/tts` (`speakUzbekText`, oflaynda `pop`) | `Harf orolchasi!` | Child-First O‘yinlar oynasi 5-karta qisqa ovozli nomi | **P2** |
 
 ---
 
