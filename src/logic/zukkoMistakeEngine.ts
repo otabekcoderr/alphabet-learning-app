@@ -68,6 +68,15 @@ export const ZUKKO_MISTAKE_ASSETS = {
 export const ZUKKO_MISTAKE_SPRINT_ROUNDS = 5;
 
 /**
+ * Unfamiliar curriculum words excluded from «Xatoni top!» selection
+ * (both standalone sprints and in-lesson Stage-1 routing) without modifying
+ * protected `src/data/curriculum.ts`.
+ */
+export const MISTAKE_EXCLUDED_WORD_IDS: ReadonlySet<string> = new Set([
+  'maral',
+]);
+
+/**
  * Syllables flagged in `docs/AUDIO_RECORDING_QUEUE.md` for VoiceLab re-recording.
  * Deprioritized as distractors until re-recorded.
  */
@@ -777,7 +786,10 @@ export function buildZukkoMistakeSprintWords(params: {
 }): WordPoolItem[] {
   const targetCount = Math.max(1, params.count ?? ZUKKO_MISTAKE_SPRINT_ROUNDS);
   const eligible = params.pool.filter(
-    (item) => canRenderInZukkoMistake(item) && item.worldId <= params.worldId,
+    (item) =>
+      canRenderInZukkoMistake(item) &&
+      !MISTAKE_EXCLUDED_WORD_IDS.has(item.id) &&
+      item.worldId <= params.worldId,
   );
   if (eligible.length === 0) return [];
 

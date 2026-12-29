@@ -292,6 +292,28 @@ describe('zukkoMistakeEngine (138 DYNAMIC_WORD_POOL items)', () => {
     expect(firstTwoIds.has('uzum')).toBe(true);
   });
 
+  it('never selects unfamiliar excluded words (maral) in World 1–4 sprints even when seen', () => {
+    const progressWithMaral = {
+      maral: {
+        wordId: 'maral',
+        status: 'assisted' as const,
+        reviewIntervalDays: 1,
+        nextReviewDate: '2026-12-29',
+        attemptCount: 5,
+        assistedCount: 2,
+      },
+    };
+    const world1Full = buildZukkoMistakeSprintWords({
+      worldId: 1,
+      pool: DYNAMIC_WORD_POOL,
+      wordProgressMap: progressWithMaral,
+      seed: 'exclude-maral-test',
+      count: 30,
+    });
+    expect(world1Full.length).toBeGreaterThanOrEqual(20);
+    expect(world1Full.some((w) => w.id === 'maral')).toBe(false);
+  });
+
   it('produces a deterministic native-speaker review snapshot of generated mistakes across all 112 words', () => {
     const reviewTable = ALL_WORDS.map((word, idx) => {
       const round = buildZukkoMistakeRound(word, { roundIndex: idx % 2, seed: 'review-v1' });
