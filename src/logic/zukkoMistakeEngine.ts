@@ -73,10 +73,6 @@ export const ZUKKO_MISTAKE_SPRINT_ROUNDS = 5;
  */
 export const PENDING_RERECORD_SYLLABLE_SLUGS: ReadonlySet<string> = new Set([
   'mon',
-  'qo',
-  'qo_ap',
-  'r',
-  'l',
 ]);
 
 /**

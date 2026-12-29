@@ -570,7 +570,7 @@ describe('TrainRaceGame — source-level invariants', () => {
     expect(src).not.toContain('Marraga birga yetdik');
   });
 
-  it('defines VoiceLab audio slots with valid existing static Malika MP3 fallbacks and no temp files', () => {
+  it('defines VoiceLab audio slots with valid existing static Malika MP3 fallbacks and accurate recorded state', () => {
     for (const slot of ['race_intro', 'race_victory', 'softcap_sleepy'] as const) {
       const entry = resolveGameShellVoiceSlot(slot);
       expect(entry).toEqual(GAME_SHELL_VOICE_SLOTS[slot]);
@@ -583,9 +583,11 @@ describe('TrainRaceGame — source-level invariants', () => {
         (entry.fallbackStaticUrl ?? '').replace(/^\//, ''),
       );
       expect(fs.existsSync(fallbackDiskPath), `Missing fallback MP3: ${fallbackDiskPath}`).toBe(true);
-      // Future VoiceLab clips must NOT be faked with temporary files
       const futureDiskPath = path.join(ROOT, 'public', entry.futureStaticUrl.replace(/^\//, ''));
-      expect(fs.existsSync(futureDiskPath), `Unexpected temp audio: ${futureDiskPath}`).toBe(false);
+      expect(
+        fs.existsSync(futureDiskPath),
+        `Recorded flag mismatch for ${futureDiskPath}`,
+      ).toBe(entry.recorded);
     }
   });
 
