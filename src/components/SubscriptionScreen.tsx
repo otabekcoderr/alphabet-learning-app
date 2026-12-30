@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react';
 import {
+  ACTIVATED_SUBSCRIPTION_PERKS_UZ,
   computeDiscountedPriceUzs,
   DEFAULT_SELECTED_PLAN_ID,
   EMPTY_SUBSCRIPTION_STATUS,
@@ -117,6 +118,13 @@ export function SubscriptionScreen({
     };
   }, [receiptPreviewUrl]);
 
+  // If subscription became active and no new pending request exists, clear local submitted state
+  useEffect(() => {
+    if (subscription.isActive && !subscription.pendingRequest) {
+      setSubmittedSuccess(false);
+    }
+  }, [subscription.isActive, subscription.pendingRequest]);
+
   const handleSelectPlan = (planId: SubscriptionPlanId) => {
     playFeedbackChime('pop');
     setSelectedPlanId(planId);
@@ -225,11 +233,25 @@ export function SubscriptionScreen({
 
     playFeedbackChime('chime');
     setSubmittedSuccess(true);
+    setReceiptFile(null);
+    if (receiptPreviewUrl) {
+      URL.revokeObjectURL(receiptPreviewUrl);
+      setReceiptPreviewUrl(null);
+    }
     onSubscriptionUpdated?.(res.subscription);
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const formattedExpiry = formatSubscriptionDateUz(subscription.expiresAt);
-  const showConfirmationCard = submittedSuccess || Boolean(subscription.pendingRequest);
+  const activePlanTitle = subscription.planId
+    ? `${getSubscriptionPlan(subscription.planId).titleUz} obuna`
+    : 'Faol obuna';
+  const hasPendingRequest = Boolean(subscription.pendingRequest);
+  const showConfirmationCard =
+    hasPendingRequest || (submittedSuccess && !subscription.isActive);
+  const showActiveCard = subscription.isActive && !hasPendingRequest;
 
   return (
     <div className="fullscreen-flow-shell subscription-page-shell">
@@ -279,22 +301,38 @@ export function SubscriptionScreen({
           </p>
         </header>
 
-        {/* Active Subscription Banner */}
-        {subscription.isActive && (
-          <section className="tariffs-status-banner tariffs-status-active" role="status">
-            <ShieldCheck size={22} color="#059669" aria-hidden="true" />
-            <div>
-              <strong>Obunangiz faol!</strong>
-              <p>
-                Barcha 5 ta olam va o‘yinlar ochiq.
-                {formattedExpiry ? ` Amal qilish muddati: ${formattedExpiry} gacha.` : ''} Quyidan
-                obunani oldindan uzaytirishingiz ham mumkin.
-              </p>
+        {/* Active Subscription Card (shown when active and no new pending request) */}
+        {showActiveCard && (
+          <section className="tariffs-active-card" role="status">
+            <div className="tariffs-active-card-head">
+              <div className="tariffs-active-icon" aria-hidden="true">
+                <ShieldCheck size={26} color="#FFFFFF" />
+              </div>
+              <div>
+                <h2 className="tariffs-active-title">Obunangiz faol! ✅</h2>
+                <p className="tariffs-active-meta">
+                  <strong>{activePlanTitle}</strong>
+                  {formattedExpiry ? ` · ${formattedExpiry} gacha` : ''}
+                </p>
+              </div>
             </div>
+
+            <ul className="tariffs-active-perks" aria-label="Ochilgan imkoniyatlar">
+              {ACTIVATED_SUBSCRIPTION_PERKS_UZ.map((perk) => (
+                <li key={perk}>
+                  <Check size={15} className="tariffs-active-check" aria-hidden="true" />
+                  <span>{perk}</span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="tariffs-active-extend-note">
+              Istasangiz quyidan obunangizni oldindan uzaytirishingiz ham mumkin.
+            </p>
           </section>
         )}
 
-        {/* Confirmation State (after submit or while pending) */}
+        {/* Confirmation State (only when pending or just submitted while not yet active) */}
         {showConfirmationCard && (
           <section className="tariffs-confirm-card" role="status" aria-live="polite">
             <div className="tariffs-confirm-icon" aria-hidden="true">
@@ -579,7 +617,8 @@ export function SubscriptionScreen({
                 ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/*"
-                className="sr-only"
+                className="tariffs-file-input-hidden"
+                style={{ display: 'none' }}
                 onChange={handleFileChange}
                 aria-label="Chek skrinshotini tanlash"
               />
@@ -636,14 +675,21 @@ export function SubscriptionScreen({
                 </p>
               )}
 
-              <button
-                type="button"
-                className="btn-3d-orange tariffs-submit-btn"
-                disabled={!receiptFile || submitBusy}
-                onClick={() => void handleSubmitReceipt()}
-              >
-                {submitBusy ? 'Yuborilmoqda...' : 'Tasdiqlashga yuborish'}
-              </button>
+              {showConfirmationCard ? (
+                <div className="tariffs-inline-success-pill" role="status" aria-live="polite">
+                  <Check size={18} strokeWidth={3} aria-hidden="true" />
+                  <span>So‘rovingiz qabul qilindi ✅</span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-3d-orange tariffs-submit-btn"
+                  disabled={!receiptFile || submitBusy}
+                  onClick={() => void handleSubmitReceipt()}
+                >
+                  {submitBusy ? 'Yuborilmoqda...' : 'Tasdiqlashga yuborish'}
+                </button>
+              )}
             </>
           )}
         </section>

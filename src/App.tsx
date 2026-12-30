@@ -39,7 +39,9 @@ import {
   fetchSubscriptionStatusApi,
   isFreeDailyLimitReached,
   isWorldLockedForUser,
+  markSubscriptionActivatedModalSeen,
   normalizeSubscriptionStatus,
+  shouldShowSubscriptionActivatedModal,
   type SubscriptionPlanId,
   type SubscriptionStatus,
 } from './logic/subscription';
@@ -92,6 +94,7 @@ import {
   SubscriptionScreen,
 } from './components/SubscriptionScreen';
 import { ParentGateModal, type ParentGateReason } from './components/ParentGateModal';
+import { SubscriptionActivatedModal } from './components/SubscriptionActivatedModal';
 import type { WordAttemptReport } from './components/LessonPlayer';
 import { StorybookBackdrop } from './components/StorybookBackdrop';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -236,6 +239,7 @@ export function App() {
     reason: ParentGateReason;
     worldTitle?: string;
   } | null>(null);
+  const [activatedModalOpen, setActivatedModalOpen] = useState<boolean>(false);
   const appOpenTrackedRef = useRef<boolean>(false);
   const latestAccountRef = useRef(state.account);
   latestAccountRef.current = state.account;
@@ -303,6 +307,22 @@ export function App() {
   useEffect(() => {
     saveAlifboState(state);
   }, [state]);
+
+  // Show one-time celebratory modal when user returns and their subscription is active
+  useEffect(() => {
+    if (shouldShowSubscriptionActivatedModal(subscriptionStatus)) {
+      setActivatedModalOpen(true);
+    }
+  }, [subscriptionStatus]);
+
+  const handleDismissActivatedModal = useCallback(() => {
+    markSubscriptionActivatedModalSeen(subscriptionStatus.expiresAt);
+    setActivatedModalOpen(false);
+    if (subscriptionOpen) {
+      closeSubscriptionPage();
+    }
+    setTab('home');
+  }, [subscriptionStatus.expiresAt, subscriptionOpen, closeSubscriptionPage]);
 
   // Restore remote session from HttpOnly cookie, auto-login via Telegram WebApp initData, & handle Guest migration
   useEffect(() => {
@@ -1185,31 +1205,39 @@ export function App() {
   // Auth-free public subscription & pricing page (/obuna, /tariflar) — parents only
   if (subscriptionOpen) {
     return (
-      <SubscriptionScreen
-        onBack={closeSubscriptionPage}
-        onOpenLegal={openLegalPage}
-        backLabel={
-          tab === 'parent' && parentUnlocked
-            ? 'Ota-ona bo‘limiga qaytish'
-            : 'Orqaga'
-        }
-        isAuthenticated={state.account !== null && !isGuest}
-        isGuest={isGuest}
-        publicId={displayPublicId}
-        subscription={subscriptionStatus}
-        initialPlanId={selectedTariffPlanId}
-        onSelectPlanChange={setSelectedTariffPlanId}
-        onSubscriptionUpdated={setSubscriptionStatus}
-        onRequestAuth={() => {
-          setReturnToSubscriptionAfterAuth(true);
-          closeSubscriptionPage();
-          if (state.account === null) {
-            setGateView({ screen: 'auth', mode: 'signup' });
-          } else if (isGuest) {
-            setUpgradeAuthOpen(true);
+      <>
+        <SubscriptionScreen
+          onBack={closeSubscriptionPage}
+          onOpenLegal={openLegalPage}
+          backLabel={
+            tab === 'parent' && parentUnlocked
+              ? 'Ota-ona bo‘limiga qaytish'
+              : 'Orqaga'
           }
-        }}
-      />
+          isAuthenticated={state.account !== null && !isGuest}
+          isGuest={isGuest}
+          publicId={displayPublicId}
+          subscription={subscriptionStatus}
+          initialPlanId={selectedTariffPlanId}
+          onSelectPlanChange={setSelectedTariffPlanId}
+          onSubscriptionUpdated={setSubscriptionStatus}
+          onRequestAuth={() => {
+            setReturnToSubscriptionAfterAuth(true);
+            closeSubscriptionPage();
+            if (state.account === null) {
+              setGateView({ screen: 'auth', mode: 'signup' });
+            } else if (isGuest) {
+              setUpgradeAuthOpen(true);
+            }
+          }}
+        />
+        {activatedModalOpen && subscriptionStatus.isActive && (
+          <SubscriptionActivatedModal
+            subscription={subscriptionStatus}
+            onStartLearning={handleDismissActivatedModal}
+          />
+        )}
+      </>
     );
   }
 
@@ -1954,6 +1982,13 @@ export function App() {
             setParentGateState(null);
             startWorldRound(1);
           }}
+        />
+      )}
+
+      {activatedModalOpen && subscriptionStatus.isActive && (
+        <SubscriptionActivatedModal
+          subscription={subscriptionStatus}
+          onStartLearning={handleDismissActivatedModal}
         />
       )}
 
