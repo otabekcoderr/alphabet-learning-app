@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ensureSchema, getSql, isDbConfigured } from './db.js';
+import { cleanupOrphanMediaByUrl, isValidArticleCoverUrl } from './media.js';
 
 export type ArticleCategoryId = 'reading_method' | 'screen_time' | 'parent_tips' | 'science';
 
@@ -41,6 +42,7 @@ export interface ArticleRow {
   body: string;
   category: string;
   cover_key: string;
+  cover_url?: string | null;
   read_minutes: number;
   is_published: boolean;
   is_deleted: boolean;
@@ -58,6 +60,7 @@ export interface ArticleDto {
   body: string;
   category: ArticleCategoryId;
   coverKey: ArticleCoverKey;
+  coverUrl: string | null;
   readMinutes: number;
   isPublished: boolean;
   publishedAt: string | null;
@@ -110,6 +113,10 @@ export function articleRowToDto(row: ArticleRow): ArticleDto {
     body: row.body,
     category: isArticleCategoryId(row.category) ? row.category : 'reading_method',
     coverKey: isArticleCoverKey(row.cover_key) ? row.cover_key : 'zukko_reading',
+    coverUrl:
+      typeof row.cover_url === 'string' && isValidArticleCoverUrl(row.cover_url) && row.cover_url.trim()
+        ? row.cover_url.trim()
+        : null,
     readMinutes:
       typeof row.read_minutes === 'number' && Number.isFinite(row.read_minutes)
         ? Math.min(30, Math.max(1, Math.round(row.read_minutes)))
@@ -128,6 +135,7 @@ export interface ValidatedArticleInput {
   body: string;
   category: ArticleCategoryId;
   coverKey: ArticleCoverKey;
+  coverUrl: string | null;
   readMinutes: number;
   isPublished: boolean;
 }
@@ -172,6 +180,15 @@ export function validateArticlePayload(
     ? raw.coverKey
     : 'zukko_reading';
 
+  if (raw.coverUrl !== undefined && !isValidArticleCoverUrl(raw.coverUrl)) {
+    return {
+      ok: false,
+      errorUz: 'Muqova rasm manzili noto‘g‘ri (faqat yuklangan lokal media ruxsat etiladi).',
+    };
+  }
+  const coverUrl =
+    typeof raw.coverUrl === 'string' && raw.coverUrl.trim() ? raw.coverUrl.trim() : null;
+
   const rawMinutes = typeof raw.readMinutes === 'number' ? raw.readMinutes : Number(raw.readMinutes);
   const readMinutes =
     Number.isFinite(rawMinutes) && rawMinutes >= 1 && rawMinutes <= 30
@@ -189,6 +206,7 @@ export function validateArticlePayload(
       body,
       category,
       coverKey,
+      coverUrl,
       readMinutes,
       isPublished,
     },
@@ -302,9 +320,14 @@ export async function upsertArticleForAdmin(params: {
   const { input, authorId } = params;
   const newId = `art_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
+  const prevRows = (await sql`
+    SELECT cover_url FROM articles WHERE slug = ${input.slug} LIMIT 1
+  `) as Array<{ cover_url: string | null }>;
+  const previousCoverUrl = prevRows[0]?.cover_url ?? null;
+
   const rows = (await sql`
     INSERT INTO articles (
-      id, slug, title, excerpt, body, category, cover_key, read_minutes,
+      id, slug, title, excerpt, body, category, cover_key, cover_url, read_minutes,
       is_published, is_deleted, author_id, published_at, created_at, updated_at
     )
     VALUES (
@@ -315,6 +338,7 @@ export async function upsertArticleForAdmin(params: {
       ${input.body},
       ${input.category},
       ${input.coverKey},
+      ${input.coverUrl},
       ${input.readMinutes},
       ${input.isPublished},
       FALSE,
@@ -330,6 +354,7 @@ export async function upsertArticleForAdmin(params: {
       body = EXCLUDED.body,
       category = EXCLUDED.category,
       cover_key = EXCLUDED.cover_key,
+      cover_url = EXCLUDED.cover_url,
       read_minutes = EXCLUDED.read_minutes,
       is_published = EXCLUDED.is_published,
       is_deleted = FALSE,
@@ -341,6 +366,10 @@ export async function upsertArticleForAdmin(params: {
       updated_at = NOW()
     RETURNING *
   `) as ArticleRow[];
+
+  if (previousCoverUrl && previousCoverUrl !== input.coverUrl) {
+    void cleanupOrphanMediaByUrl(previousCoverUrl);
+  }
 
   return articleRowToDto(rows[0]!);
 }
@@ -356,10 +385,15 @@ export async function softDeleteArticleBySlugForAdmin(params: {
   await ensureSchema();
   const sql = getSql();
 
+  const prevRows = (await sql`
+    SELECT cover_url FROM articles WHERE slug = ${slug} LIMIT 1
+  `) as Array<{ cover_url: string | null }>;
+  const previousCoverUrl = prevRows[0]?.cover_url ?? null;
+
   const tombstoneId = `art_del_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
   await sql`
     INSERT INTO articles (
-      id, slug, title, excerpt, body, category, cover_key, read_minutes,
+      id, slug, title, excerpt, body, category, cover_key, cover_url, read_minutes,
       is_published, is_deleted, author_id, created_at, updated_at
     )
     VALUES (
@@ -370,6 +404,7 @@ export async function softDeleteArticleBySlugForAdmin(params: {
       'O‘chirilgan maqola',
       'reading_method',
       'zukko_reading',
+      NULL,
       1,
       FALSE,
       TRUE,
@@ -379,10 +414,15 @@ export async function softDeleteArticleBySlugForAdmin(params: {
     )
     ON CONFLICT (slug)
     DO UPDATE SET
+      cover_url = NULL,
       is_published = FALSE,
       is_deleted = TRUE,
       updated_at = NOW()
   `;
+
+  if (previousCoverUrl) {
+    void cleanupOrphanMediaByUrl(previousCoverUrl);
+  }
 
   return { ok: true, slug };
 }

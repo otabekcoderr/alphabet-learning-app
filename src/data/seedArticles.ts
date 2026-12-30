@@ -105,6 +105,7 @@ export interface ArticleRecord {
   body: string;
   category: ArticleCategoryId;
   coverKey: ArticleCoverKey;
+  coverUrl?: string | null;
   readMinutes: number;
   isPublished: boolean;
   publishedAt: string | null;

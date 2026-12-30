@@ -331,6 +331,142 @@
   background: #fffbf2;
 }
 
+/* Cover Picker & Image Uploader */
+.admin-cover-picker {
+  border: 2px solid var(--border-warm);
+  border-radius: 16px;
+  padding: 14px;
+  background: #fffbf2;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-cover-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-cover-picker-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-teal);
+}
+
+.admin-cover-mode-tabs {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.admin-cover-mode-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--border-warm);
+  background: var(--surface);
+  color: var(--text-teal);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.admin-cover-mode-btn-active {
+  background: var(--text-teal);
+  border-color: var(--text-teal);
+  color: #ffffff;
+}
+
+.admin-cover-preset-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-cover-thumb {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  border: 2px solid var(--border-warm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  flex-shrink: 0;
+}
+
+.admin-cover-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.admin-hidden-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.admin-cover-upload-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-cover-dropzone {
+  border: 2px dashed #cbd5e1;
+  border-radius: 14px;
+  padding: 16px;
+  background: var(--surface);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.admin-cover-dropzone-active {
+  border-color: var(--emerald);
+  background: #ecfdf5;
+}
+
+.admin-cover-dropzone-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.admin-cover-dropzone-empty p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #475569;
+  font-weight: 600;
+  max-width: 420px;
+}
+
+.admin-cover-uploaded-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-cover-uploaded-img {
+  width: 100%;
+  max-height: 210px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1.5px solid var(--border-warm);
+}
+
+.admin-cover-uploaded-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Promos */
 .admin-promo-create-row {
   display: grid;

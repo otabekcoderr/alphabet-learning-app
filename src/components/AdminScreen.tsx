@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import {
   ARTICLE_CATEGORIES,
   ARTICLE_COVER_CATALOG,
@@ -19,9 +19,14 @@ import {
   type AdminPromoDto,
   type AdminStatsDto,
 } from '../logic/admin';
+import {
+  compressArticleCoverImage,
+  formatBytesCompact,
+  uploadAdminArticleCoverApi,
+} from '../logic/articleImageUpload';
 import { playFeedbackChime } from '../utils/audioRecorder';
 import { ArticleMarkdownBody } from './ArticlesScreen';
-import { ArrowLeft, BookOpen, Lock, ShieldCheck, Trash2 } from './Icons';
+import { ArrowLeft, BookOpen, Lock, ShieldCheck, Trash2, Upload } from './Icons';
 import { StorybookBackdrop } from './StorybookBackdrop';
 import '../styles/admin.css';
 import '../styles/articles.css';
@@ -43,6 +48,7 @@ interface EditorDraft {
   body: string;
   category: ArticleCategoryId;
   coverKey: ArticleCoverKey;
+  coverUrl: string | null;
   readMinutes: number;
   isPublished: boolean;
 }
@@ -57,6 +63,7 @@ function createEmptyDraft(): EditorDraft {
     body: '',
     category: 'reading_method',
     coverKey: 'zukko_reading',
+    coverUrl: null,
     readMinutes: 4,
     isPublished: true,
   };
@@ -85,6 +92,11 @@ export function AdminScreen({
 
   // Article editor state
   const [draft, setDraft] = useState<EditorDraft>(() => createEmptyDraft());
+  const [coverMode, setCoverMode] = useState<'preset' | 'upload'>('preset');
+  const [coverUploadBusy, setCoverUploadBusy] = useState(false);
+  const [coverDragOver, setCoverDragOver] = useState(false);
+  const [coverUploadNote, setCoverUploadNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [articleMsg, setArticleMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -140,7 +152,9 @@ export function AdminScreen({
   const handleEditArticle = (art: ArticleRecord) => {
     playFeedbackChime('pop');
     setArticleMsg(null);
+    setCoverUploadNote(null);
     setPreviewMode(false);
+    setCoverMode(art.coverUrl ? 'upload' : 'preset');
     setDraft({
       isExisting: true,
       slug: art.slug,
@@ -150,9 +164,50 @@ export function AdminScreen({
       body: art.body,
       category: art.category,
       coverKey: art.coverKey,
+      coverUrl: art.coverUrl ?? null,
       readMinutes: art.readMinutes,
       isPublished: art.isPublished,
     });
+  };
+
+  const handleCoverFileSelected = async (file: File | undefined) => {
+    if (!file) return;
+    setCoverUploadBusy(true);
+    setCoverUploadNote(null);
+    const compressed = await compressArticleCoverImage(file);
+    if (!compressed.ok) {
+      setCoverUploadBusy(false);
+      setCoverUploadNote({ ok: false, text: compressed.errorUz });
+      return;
+    }
+
+    const uploaded = await uploadAdminArticleCoverApi(compressed.blob, compressed.filename);
+    setCoverUploadBusy(false);
+    if (!uploaded.ok) {
+      setCoverUploadNote({ ok: false, text: uploaded.errorUz });
+      return;
+    }
+
+    playFeedbackChime('chime');
+    setCoverMode('upload');
+    setDraft((prev) => ({ ...prev, coverUrl: uploaded.url }));
+    setCoverUploadNote({
+      ok: true,
+      text: `Yuklandi: ${formatBytesCompact(compressed.originalBytes)} → ${formatBytesCompact(uploaded.sizeBytes)} (${uploaded.mimeType.replace('image/', '').toUpperCase()})`,
+    });
+  };
+
+  const handleCoverInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    void handleCoverFileSelected(file);
+  };
+
+  const handleCoverDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setCoverDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    void handleCoverFileSelected(file);
   };
 
   const handleSaveArticle = async (publishOverride?: boolean) => {
@@ -167,6 +222,7 @@ export function AdminScreen({
         body: draft.body.trim(),
         category: draft.category,
         coverKey: draft.coverKey,
+        coverUrl: coverMode === 'upload' ? draft.coverUrl : null,
         readMinutes: draft.readMinutes || estimateMinutesFromText(draft.body),
         isPublished: nextPublished,
       },
@@ -415,6 +471,8 @@ export function AdminScreen({
                       onClick={() => {
                         playFeedbackChime('pop');
                         setArticleMsg(null);
+                        setCoverUploadNote(null);
+                        setCoverMode('preset');
                         setPreviewMode(false);
                         setDraft(createEmptyDraft());
                       }}
@@ -506,16 +564,32 @@ export function AdminScreen({
                       </h1>
                       <p className="article-detail-lead">{draft.excerpt}</p>
                       <div
-                        className="article-detail-cover"
+                        className={`article-detail-cover ${
+                          coverMode === 'upload' && draft.coverUrl
+                            ? 'article-detail-cover-photo'
+                            : ''
+                        }`}
                         style={{
                           backgroundColor: getCoverMeta(draft.coverKey).accentBg,
                           margin: '12px 0',
                         }}
                       >
                         <img
-                          src={getCoverMeta(draft.coverKey).imageSrc}
-                          alt={getCoverMeta(draft.coverKey).altUz}
-                          className="article-detail-cover-img"
+                          src={
+                            coverMode === 'upload' && draft.coverUrl
+                              ? draft.coverUrl
+                              : getCoverMeta(draft.coverKey).imageSrc
+                          }
+                          alt={
+                            coverMode === 'upload' && draft.coverUrl
+                              ? draft.title || 'Yuklangan maqola muqovasi'
+                              : getCoverMeta(draft.coverKey).altUz
+                          }
+                          className={
+                            coverMode === 'upload' && draft.coverUrl
+                              ? 'article-detail-cover-photo-img'
+                              : 'article-detail-cover-img'
+                          }
                           draggable={false}
                         />
                       </div>
@@ -580,42 +654,173 @@ export function AdminScreen({
                         </label>
                       </div>
 
-                      <div className="admin-field-row-2">
-                        <label className="admin-field">
-                          <span>Muqova rasmi (lokal .webp)</span>
-                          <select
-                            value={draft.coverKey}
-                            onChange={(e) =>
-                              setDraft((prev) => ({
-                                ...prev,
-                                coverKey: e.target.value as ArticleCoverKey,
-                              }))
-                            }
-                          >
-                            {Object.values(ARTICLE_COVER_CATALOG).map((cov) => (
-                              <option key={cov.key} value={cov.key}>
-                                {cov.labelUz}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                      <div className="admin-cover-picker">
+                        <div className="admin-cover-picker-head">
+                          <span className="admin-cover-picker-label">Maqola muqovasi</span>
+                          <div className="admin-cover-mode-tabs" role="tablist" aria-label="Muqova turi">
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={coverMode === 'preset'}
+                              className={`admin-cover-mode-btn ${
+                                coverMode === 'preset' ? 'admin-cover-mode-btn-active' : ''
+                              }`}
+                              onClick={() => {
+                                playFeedbackChime('pop');
+                                setCoverMode('preset');
+                              }}
+                            >
+                              Tayyor illustratsiya
+                            </button>
+                            <button
+                              type="button"
+                              role="tab"
+                              aria-selected={coverMode === 'upload'}
+                              className={`admin-cover-mode-btn ${
+                                coverMode === 'upload' ? 'admin-cover-mode-btn-active' : ''
+                              }`}
+                              onClick={() => {
+                                playFeedbackChime('pop');
+                                setCoverMode('upload');
+                              }}
+                            >
+                              Rasm yuklash
+                            </button>
+                          </div>
+                        </div>
 
-                        <label className="admin-field">
-                          <span>O‘qish vaqti (daqiqa)</span>
-                          <input
-                            type="number"
-                            min={1}
-                            max={30}
-                            value={draft.readMinutes}
-                            onChange={(e) =>
-                              setDraft((prev) => ({
-                                ...prev,
-                                readMinutes: Math.min(30, Math.max(1, Number(e.target.value) || 1)),
-                              }))
-                            }
-                          />
-                        </label>
+                        {coverMode === 'preset' ? (
+                          <div className="admin-cover-preset-row">
+                            <div
+                              className="admin-cover-thumb"
+                              style={{ backgroundColor: getCoverMeta(draft.coverKey).accentBg }}
+                            >
+                              <img
+                                src={getCoverMeta(draft.coverKey).imageSrc}
+                                alt={getCoverMeta(draft.coverKey).altUz}
+                                draggable={false}
+                              />
+                            </div>
+                            <label className="admin-field" style={{ flex: 1 }}>
+                              <span>Tayyor lokal .webp muqova</span>
+                              <select
+                                value={draft.coverKey}
+                                onChange={(e) =>
+                                  setDraft((prev) => ({
+                                    ...prev,
+                                    coverKey: e.target.value as ArticleCoverKey,
+                                  }))
+                                }
+                              >
+                                {Object.values(ARTICLE_COVER_CATALOG).map((cov) => (
+                                  <option key={cov.key} value={cov.key}>
+                                    {cov.labelUz}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                        ) : (
+                          <div className="admin-cover-upload-box">
+                            <input
+                              ref={coverFileInputRef}
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/avif"
+                              className="admin-hidden-file-input"
+                              onChange={handleCoverInputChange}
+                            />
+                            <div
+                              className={`admin-cover-dropzone ${
+                                coverDragOver ? 'admin-cover-dropzone-active' : ''
+                              }`}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setCoverDragOver(true);
+                              }}
+                              onDragLeave={() => setCoverDragOver(false)}
+                              onDrop={handleCoverDrop}
+                            >
+                              {draft.coverUrl ? (
+                                <div className="admin-cover-uploaded-preview">
+                                  <img
+                                    src={draft.coverUrl}
+                                    alt={draft.title || 'Yuklangan muqova'}
+                                    className="admin-cover-uploaded-img"
+                                    draggable={false}
+                                  />
+                                  <div className="admin-cover-uploaded-actions">
+                                    <button
+                                      type="button"
+                                      className="btn-3d-cream btn-compact btn-with-icon"
+                                      disabled={coverUploadBusy}
+                                      onClick={() => coverFileInputRef.current?.click()}
+                                    >
+                                      <Upload size={15} />
+                                      <span>{coverUploadBusy ? 'Yuklanmoqda...' : 'Almashtirish'}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-3d-cream btn-compact"
+                                      disabled={coverUploadBusy}
+                                      onClick={() => {
+                                        playFeedbackChime('pop');
+                                        setDraft((prev) => ({ ...prev, coverUrl: null }));
+                                        setCoverMode('preset');
+                                        setCoverUploadNote(null);
+                                      }}
+                                    >
+                                      Olib tashlash
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="admin-cover-dropzone-empty">
+                                  <Upload size={22} color="#059669" />
+                                  <p>
+                                    Rasmni shu yerga tashlang yoki tanlang (JPG, PNG, WebP, AVIF ·
+                                    5 MB gacha, avtomatik WebP siqiladi)
+                                  </p>
+                                  <button
+                                    type="button"
+                                    className="btn-3d-emerald btn-compact btn-with-icon"
+                                    disabled={coverUploadBusy}
+                                    onClick={() => coverFileInputRef.current?.click()}
+                                  >
+                                    <Upload size={15} />
+                                    <span>{coverUploadBusy ? 'Siqilib yuklanmoqda...' : 'Rasm tanlash'}</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            {coverUploadNote && (
+                              <div
+                                className={`feedback-banner ${
+                                  coverUploadNote.ok ? 'feedback-success' : 'feedback-gentle'
+                                }`}
+                              >
+                                {coverUploadNote.text}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
+
+                      <label className="admin-field">
+                        <span>O‘qish vaqti (daqiqa)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={30}
+                          value={draft.readMinutes}
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              readMinutes: Math.min(30, Math.max(1, Number(e.target.value) || 1)),
+                            }))
+                          }
+                        />
+                      </label>
 
                       <label className="admin-field">
                         <span>Qisqa tavsif (SEO description, 10–320 belgi)</span>

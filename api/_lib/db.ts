@@ -67,6 +67,7 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
         to_regclass('public.subscription_requests') AS sub_req_tbl,
         to_regclass('public.promo_codes') AS promo_tbl,
         to_regclass('public.articles') AS articles_tbl,
+        to_regclass('public.article_media') AS media_tbl,
         EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'current_streak_days'
@@ -82,7 +83,11 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
         EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'articles' AND column_name = 'is_deleted'
-        ) AS has_articles_deleted
+        ) AS has_articles_deleted,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'articles' AND column_name = 'cover_url'
+        ) AS has_articles_cover_url
     `) as Array<{
       users_tbl: string | null;
       states_tbl: string | null;
@@ -93,10 +98,12 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       sub_req_tbl: string | null;
       promo_tbl: string | null;
       articles_tbl: string | null;
+      media_tbl: string | null;
       has_users_v23: boolean;
       has_users_sub: boolean;
       has_tg_link_col: boolean;
       has_articles_deleted: boolean;
+      has_articles_cover_url: boolean;
     }>;
     const ready = probe[0];
     if (
@@ -109,10 +116,12 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       ready?.sub_req_tbl &&
       ready?.promo_tbl &&
       ready?.articles_tbl &&
+      ready?.media_tbl &&
       ready?.has_users_v23 &&
       ready?.has_users_sub &&
       ready?.has_tg_link_col &&
-      ready?.has_articles_deleted
+      ready?.has_articles_deleted &&
+      ready?.has_articles_cover_url
     ) {
       return;
     }
@@ -309,6 +318,7 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       body TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'reading_method',
       cover_key TEXT NOT NULL DEFAULT 'zukko_reading',
+      cover_url TEXT,
       read_minutes SMALLINT NOT NULL DEFAULT 4 CHECK (read_minutes BETWEEN 1 AND 30),
       is_published BOOLEAN NOT NULL DEFAULT FALSE,
       is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
@@ -322,8 +332,26 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
     ALTER TABLE articles ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE
   `;
   await sql`
+    ALTER TABLE articles ADD COLUMN IF NOT EXISTS cover_url TEXT
+  `;
+  await sql`
     CREATE INDEX IF NOT EXISTS idx_articles_published
     ON articles (is_published, is_deleted, published_at DESC, created_at DESC)
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS article_media (
+      id TEXT PRIMARY KEY,
+      sha256 TEXT UNIQUE NOT NULL,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 524288),
+      data_base64 TEXT NOT NULL,
+      uploaded_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_article_media_created
+    ON article_media (created_at)
   `;
 }
 

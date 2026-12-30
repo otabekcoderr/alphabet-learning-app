@@ -174,11 +174,13 @@ const DEFAULT_TITLE = 'ZukkoKids — Bolalar uchun o‘zbek alifbosi va o‘qish
 const DEFAULT_DESCRIPTION =
   'ZukkoKids — 5–7 yoshli bolalar uchun o‘zbek alifbosi va bo‘g‘inlab o‘qishni o‘rgatuvchi bepul o‘yin. Zukko tulki bilan harflar, bo‘g‘inlar va ovozli AI mashqlar.';
 const DEFAULT_CANONICAL = 'https://www.zukkokids.uz/';
+const DEFAULT_OG_IMAGE = 'https://www.zukkokids.uz/icons/icon-512.png';
 
 export function useDocumentMeta(meta: {
   title: string;
   description: string;
   canonicalPath: string;
+  imagePath?: string;
 }) {
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -200,6 +202,18 @@ export function useDocumentMeta(meta: {
     const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
     if (ogUrl) ogUrl.content = fullCanonical;
 
+    const fullImageUrl = meta.imagePath
+      ? meta.imagePath.startsWith('http')
+        ? meta.imagePath
+        : `https://www.zukkokids.uz${meta.imagePath.startsWith('/') ? meta.imagePath : `/${meta.imagePath}`}`
+      : DEFAULT_OG_IMAGE;
+
+    const ogImage = document.querySelector<HTMLMetaElement>('meta[property="og:image"]');
+    if (ogImage) ogImage.content = fullImageUrl;
+
+    const twImage = document.querySelector<HTMLMetaElement>('meta[name="twitter:image"]');
+    if (twImage) twImage.content = fullImageUrl;
+
     return () => {
       document.title = DEFAULT_TITLE;
       if (descEl) descEl.content = DEFAULT_DESCRIPTION;
@@ -207,6 +221,8 @@ export function useDocumentMeta(meta: {
       if (ogDesc) ogDesc.content = DEFAULT_DESCRIPTION;
       if (canonicalEl) canonicalEl.href = DEFAULT_CANONICAL;
       if (ogUrl) ogUrl.content = DEFAULT_CANONICAL;
+      if (ogImage) ogImage.content = DEFAULT_OG_IMAGE;
+      if (twImage) twImage.content = DEFAULT_OG_IMAGE;
     };
-  }, [meta.title, meta.description, meta.canonicalPath]);
+  }, [meta.title, meta.description, meta.canonicalPath, meta.imagePath]);
 }

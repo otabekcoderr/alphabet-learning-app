@@ -178,6 +178,8 @@ export function ArticlesScreen({
           title: `${currentArticle.title} — ZukkoKids Maqolalar`,
           description: currentArticle.excerpt,
           canonicalPath: buildArticlePath(currentArticle.slug),
+          imagePath:
+            currentArticle.coverUrl || getCoverMeta(currentArticle.coverKey).imageSrc,
         }
       : {
           title: 'Ota-onalar uchun maqolalar va ilmiy asoslar — ZukkoKids',
@@ -291,13 +293,23 @@ export function ArticlesScreen({
               <p className="article-detail-lead">{currentArticle.excerpt}</p>
 
               <div
-                className="article-detail-cover"
+                className={`article-detail-cover ${
+                  currentArticle.coverUrl ? 'article-detail-cover-photo' : ''
+                }`}
                 style={{ backgroundColor: getCoverMeta(currentArticle.coverKey).accentBg }}
               >
                 <img
-                  src={getCoverMeta(currentArticle.coverKey).imageSrc}
-                  alt={getCoverMeta(currentArticle.coverKey).altUz}
-                  className="article-detail-cover-img"
+                  src={currentArticle.coverUrl || getCoverMeta(currentArticle.coverKey).imageSrc}
+                  alt={
+                    currentArticle.coverUrl
+                      ? currentArticle.title
+                      : getCoverMeta(currentArticle.coverKey).altUz
+                  }
+                  className={
+                    currentArticle.coverUrl
+                      ? 'article-detail-cover-photo-img'
+                      : 'article-detail-cover-img'
+                  }
                   draggable={false}
                 />
               </div>
@@ -347,13 +359,17 @@ export function ArticlesScreen({
                           )}
                         >
                           <div
-                            className="article-card-media"
+                            className={`article-card-media ${
+                              item.coverUrl ? 'article-card-media-photo' : ''
+                            }`}
                             style={{ backgroundColor: cover.accentBg }}
                           >
                             <img
-                              src={cover.imageSrc}
-                              alt={cover.altUz}
-                              className="article-card-img"
+                              src={item.coverUrl || cover.imageSrc}
+                              alt={item.coverUrl ? item.title : cover.altUz}
+                              className={
+                                item.coverUrl ? 'article-card-img-photo' : 'article-card-img'
+                              }
                               draggable={false}
                             />
                           </div>
@@ -480,13 +496,17 @@ export function ArticlesScreen({
                         )}
                       >
                         <div
-                          className="article-card-media"
+                          className={`article-card-media ${
+                            item.coverUrl ? 'article-card-media-photo' : ''
+                          }`}
                           style={{ backgroundColor: cover.accentBg }}
                         >
                           <img
-                            src={cover.imageSrc}
-                            alt={cover.altUz}
-                            className="article-card-img"
+                            src={item.coverUrl || cover.imageSrc}
+                            alt={item.coverUrl ? item.title : cover.altUz}
+                            className={
+                              item.coverUrl ? 'article-card-img-photo' : 'article-card-img'
+                            }
                             draggable={false}
                           />
                         </div>

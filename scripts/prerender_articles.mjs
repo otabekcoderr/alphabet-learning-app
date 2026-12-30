@@ -25,29 +25,43 @@ function escapeHtmlText(raw) {
     .replace(/>/g, '&gt;');
 }
 
-/** Extract static seed articles metadata (slug, title, excerpt, publishedAt, updatedAt) from seedArticles.ts. */
+const COVER_IMAGE_MAP = {
+  zukko_reading: '/images/zukko.webp',
+  world_forest: '/images/worlds/world-1-forest.webp',
+  world_valley: '/images/worlds/world-2-valley.webp',
+  world_digraphs: '/images/worlds/world-3-digraphs.webp',
+  world_castle: '/images/worlds/world-4-castle.webp',
+  world_space: '/images/worlds/world-5-space.webp',
+  book_kitob: '/images/words/kitob.webp',
+  clock_soat: '/images/words/soat.webp',
+  pencil_qalam: '/images/words/qalam.webp',
+};
+
+/** Extract static seed articles metadata (slug, title, excerpt, coverKey, publishedAt, updatedAt) from seedArticles.ts. */
 function extractSeedArticlesMeta(tsSource) {
   const articles = [];
   const startIdx = tsSource.indexOf('export const SEED_ARTICLES');
   if (startIdx === -1) return articles;
   const slice = tsSource.slice(startIdx);
   const blockRegex =
-    /slug:\s*'([^']+)'[\s\S]*?title:\s*'([^']+)'[\s\S]*?excerpt:\s*(?:'([^']+)'|\n\s*'([^']+)')[\s\S]*?publishedAt:\s*'([^']+)'[\s\S]*?updatedAt:\s*'([^']+)'/g;
+    /slug:\s*'([^']+)'[\s\S]*?title:\s*'([^']+)'[\s\S]*?excerpt:\s*(?:'([^']+)'|\n\s*'([^']+)')[\s\S]*?coverKey:\s*'([^']+)'[\s\S]*?publishedAt:\s*'([^']+)'[\s\S]*?updatedAt:\s*'([^']+)'/g;
 
   let m;
   while ((m = blockRegex.exec(slice)) !== null) {
+    const coverKey = m[5] || 'zukko_reading';
     articles.push({
       slug: m[1],
       title: m[2],
       excerpt: m[3] || m[4] || '',
-      publishedAt: m[5],
-      updatedAt: m[6],
+      coverImagePath: COVER_IMAGE_MAP[coverKey] || '/icons/icon-512.png',
+      publishedAt: m[6],
+      updatedAt: m[7],
     });
   }
   return articles;
 }
 
-function applySeoHead(baseHtml, { title, description, canonicalUrl, ogType, jsonLd, noscriptHtml }) {
+function applySeoHead(baseHtml, { title, description, canonicalUrl, ogType, imageUrl, jsonLd, noscriptHtml }) {
   let html = baseHtml;
 
   html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlText(title)}</title>`);
@@ -87,6 +101,17 @@ function applySeoHead(baseHtml, { title, description, canonicalUrl, ogType, json
     /<meta\s+name="twitter:description"\s+content="[\s\S]*?"\s*\/>/i,
     `<meta name="twitter:description" content="${escapeHtmlAttr(description)}" />`,
   );
+
+  if (imageUrl) {
+    html = html.replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/>/i,
+      `<meta property="og:image" content="${escapeHtmlAttr(imageUrl)}" />`,
+    );
+    html = html.replace(
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/>/i,
+      `<meta name="twitter:image" content="${escapeHtmlAttr(imageUrl)}" />`,
+    );
+  }
 
   if (jsonLd) {
     const ldScript = `    <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>\n  </head>`;
@@ -145,16 +170,19 @@ for (const art of articles) {
   const artDir = path.join(indexOutDir, art.slug);
   fs.mkdirSync(artDir, { recursive: true });
   const canonicalUrl = `${SITE_ORIGIN}/maqolalar/${art.slug}`;
+  const imageUrl = `${SITE_ORIGIN}${art.coverImagePath}`;
   const artHtml = applySeoHead(baseHtml, {
     title: `${art.title} — ZukkoKids Maqolalar`,
     description: art.excerpt,
     canonicalUrl,
     ogType: 'article',
+    imageUrl,
     jsonLd: {
       '@context': 'https://schema.org',
       '@type': 'Article',
       headline: art.title,
       description: art.excerpt,
+      image: imageUrl,
       inLanguage: 'uz',
       datePublished: art.publishedAt,
       dateModified: art.updatedAt,

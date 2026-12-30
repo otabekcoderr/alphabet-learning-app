@@ -120,6 +120,7 @@ export interface SaveAdminArticlePayload {
   body: string;
   category: ArticleCategoryId;
   coverKey: ArticleCoverKey;
+  coverUrl?: string | null;
   readMinutes: number;
   isPublished: boolean;
 }
