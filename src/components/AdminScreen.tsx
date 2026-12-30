@@ -26,7 +26,7 @@ import {
 } from '../logic/articleImageUpload';
 import { playFeedbackChime } from '../utils/audioRecorder';
 import { ArticleMarkdownBody } from './ArticlesScreen';
-import { ArrowLeft, BookOpen, Lock, ShieldCheck, Trash2, Upload } from './Icons';
+import { BookOpen, Lock, RotateCcw, ShieldCheck, Trash2, Upload } from './Icons';
 import { StorybookBackdrop } from './StorybookBackdrop';
 import '../styles/admin.css';
 import '../styles/articles.css';
@@ -314,48 +314,42 @@ export function AdminScreen({
       <StorybookBackdrop variant="parent" />
 
       <header className="fullscreen-flow-topbar admin-topbar">
-        <a
-          href="/"
-          className="fullscreen-flow-brand"
-          aria-label="ZukkoKids — Bosh sahifa"
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-            e.preventDefault();
-            onBack();
-          }}
-        >
+        <div className="fullscreen-flow-brand admin-brand-static" aria-label="ZukkoKids Admin">
           <img
             src="/images/logo.webp"
             alt="ZukkoKids"
             className="brand-logo-img"
             draggable={false}
           />
-        </a>
-
-        <div className="admin-topbar-actions">
-          <button
-            type="button"
-            className="btn-3d-cream btn-compact btn-with-icon"
-            onClick={() => {
-              playFeedbackChime('pop');
-              onOpenArticles(undefined);
-            }}
-          >
-            <BookOpen size={15} />
-            <span>Maqolalar</span>
-          </button>
-          <button
-            type="button"
-            className="btn-3d-cream btn-compact btn-with-icon"
-            onClick={() => {
-              playFeedbackChime('pop');
-              onBack();
-            }}
-          >
-            <ArrowLeft size={16} />
-            <span>Bosh sahifa</span>
-          </button>
+          <span className="admin-brand-pill">Admin</span>
         </div>
+
+        {!loading && !authError && (
+          <div className="admin-topbar-actions">
+            <button
+              type="button"
+              className="btn-3d-cream btn-compact btn-with-icon"
+              onClick={() => {
+                playFeedbackChime('pop');
+                void loadOverview();
+              }}
+            >
+              <RotateCcw size={15} />
+              <span>Yangilash</span>
+            </button>
+            <button
+              type="button"
+              className="btn-3d-cream btn-compact btn-with-icon"
+              onClick={() => {
+                playFeedbackChime('pop');
+                onOpenArticles(undefined);
+              }}
+            >
+              <BookOpen size={15} />
+              <span>Saytdagi maqolalar</span>
+            </button>
+          </div>
+        )}
       </header>
 
       <main className="admin-main-wrap">

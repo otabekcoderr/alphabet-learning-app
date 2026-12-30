@@ -17,6 +17,22 @@
   flex-wrap: wrap;
 }
 
+.admin-brand-static {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-brand-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--text-teal);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
 .admin-main-wrap {
   position: relative;
   z-index: 2;

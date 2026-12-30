@@ -247,6 +247,7 @@ export function App() {
     typeof window !== 'undefined' ? isAdminPath(window.location.pathname) : false,
   );
   const [returnToAdminAfterAuth, setReturnToAdminAfterAuth] = useState<boolean>(false);
+  const [returnToAdminFromArticles, setReturnToAdminFromArticles] = useState<boolean>(false);
   const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>(
     EMPTY_SUBSCRIPTION_STATUS,
   );
@@ -353,6 +354,21 @@ export function App() {
       window.scrollTo?.(0, 0);
     }
     setArticlesRoute(null);
+  }, []);
+
+  const openAdminPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (!isAdminPath(window.location.pathname)) {
+        window.history.pushState({}, '', ADMIN_PATH);
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setParentGateState(null);
+    setLegalKind(null);
+    setSubscriptionOpen(false);
+    setArticlesRoute(null);
+    setReturnToAdminFromArticles(false);
+    setAdminOpen(true);
   }, []);
 
   const closeAdminPage = useCallback(() => {
@@ -1266,7 +1282,10 @@ export function App() {
       <Suspense fallback={<ScreenLoadingFallback />}>
         <LazyAdminScreen
           onBack={closeAdminPage}
-          onOpenArticles={openArticlesPage}
+          onOpenArticles={(slug) => {
+            setReturnToAdminFromArticles(true);
+            openArticlesPage(slug);
+          }}
           onRequestTelegramLogin={() => {
             setReturnToAdminAfterAuth(true);
             closeAdminPage();
@@ -1288,13 +1307,22 @@ export function App() {
         <LazyArticlesScreen
           activeSlug={articlesRoute.view === 'detail' ? articlesRoute.slug : null}
           backLabel={
-            tab === 'parent' && parentUnlocked
-              ? 'Ota-ona bo‘limiga qaytish'
-              : 'Bosh sahifaga qaytish'
+            returnToAdminFromArticles
+              ? 'Admin panelga qaytish'
+              : tab === 'parent' && parentUnlocked
+                ? 'Ota-ona bo‘limiga qaytish'
+                : 'Bosh sahifaga qaytish'
           }
-          onBack={closeArticlesPage}
+          onBack={() => {
+            if (returnToAdminFromArticles) {
+              openAdminPage();
+              return;
+            }
+            closeArticlesPage();
+          }}
           onNavigateArticle={openArticlesPage}
           onTryFreeWorld={() => {
+            setReturnToAdminFromArticles(false);
             closeArticlesPage();
             if (state.account === null) {
               handleStartGuestTrial();
