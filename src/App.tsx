@@ -34,6 +34,16 @@ import {
   grantParentBonusMinutes,
 } from './logic/softCap';
 import {
+  DEFAULT_SELECTED_PLAN_ID,
+  EMPTY_SUBSCRIPTION_STATUS,
+  fetchSubscriptionStatusApi,
+  isFreeDailyLimitReached,
+  isWorldLockedForUser,
+  normalizeSubscriptionStatus,
+  type SubscriptionPlanId,
+  type SubscriptionStatus,
+} from './logic/subscription';
+import {
   buildRaceSprintWords,
   guardRaceWordCompletion,
 } from './logic/trainRaceEngine';
@@ -76,6 +86,12 @@ import {
   resolveLegalKind,
   type LegalKind,
 } from './components/LegalScreen';
+import {
+  isSubscriptionPath,
+  SUBSCRIPTION_PRIMARY_PATH,
+  SubscriptionScreen,
+} from './components/SubscriptionScreen';
+import { ParentGateModal, type ParentGateReason } from './components/ParentGateModal';
 import type { WordAttemptReport } from './components/LessonPlayer';
 import { StorybookBackdrop } from './components/StorybookBackdrop';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -206,6 +222,20 @@ export function App() {
   const [legalKind, setLegalKind] = useState<LegalKind | null>(() =>
     typeof window !== 'undefined' ? resolveLegalKind(window.location.pathname) : null,
   );
+  const [subscriptionOpen, setSubscriptionOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isSubscriptionPath(window.location.pathname) : false,
+  );
+  const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>(
+    EMPTY_SUBSCRIPTION_STATUS,
+  );
+  const [selectedTariffPlanId, setSelectedTariffPlanId] =
+    useState<SubscriptionPlanId>(DEFAULT_SELECTED_PLAN_ID);
+  const [returnToSubscriptionAfterAuth, setReturnToSubscriptionAfterAuth] =
+    useState<boolean>(false);
+  const [parentGateState, setParentGateState] = useState<{
+    reason: ParentGateReason;
+    worldTitle?: string;
+  } | null>(null);
   const appOpenTrackedRef = useRef<boolean>(false);
   const latestAccountRef = useRef(state.account);
   latestAccountRef.current = state.account;
@@ -215,6 +245,7 @@ export function App() {
   useEffect(() => {
     const handlePopState = () => {
       setLegalKind(resolveLegalKind(window.location.pathname));
+      setSubscriptionOpen(isSubscriptionPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -228,6 +259,7 @@ export function App() {
       }
       window.scrollTo?.(0, 0);
     }
+    setSubscriptionOpen(false);
     setLegalKind(kind);
   }, []);
 
@@ -239,6 +271,33 @@ export function App() {
       window.scrollTo?.(0, 0);
     }
     setLegalKind(null);
+  }, []);
+
+  const openSubscriptionPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (!isSubscriptionPath(window.location.pathname)) {
+        window.history.pushState({}, '', SUBSCRIPTION_PRIMARY_PATH);
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setParentGateState(null);
+    setLegalKind(null);
+    setSubscriptionOpen(true);
+    if (remoteSessionActive && !isGuestAccount(latestAccountRef.current)) {
+      void fetchSubscriptionStatusApi().then((fresh) => {
+        if (fresh) setSubscriptionStatus(fresh);
+      });
+    }
+  }, [remoteSessionActive]);
+
+  const closeSubscriptionPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (isSubscriptionPath(window.location.pathname)) {
+        window.history.pushState({}, '', '/');
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setSubscriptionOpen(false);
   }, []);
 
   useEffect(() => {
@@ -272,6 +331,7 @@ export function App() {
       avatarId?: string;
       state?: unknown | null;
       dbSynced?: boolean;
+      subscription?: unknown;
     }) => {
       const remoteSession = {
         ...payload.session,
@@ -283,6 +343,13 @@ export function App() {
       const stagedGuest = consumeGuestMigrationSnapshot();
       const shouldResetPin = consumePendingPinReset(remoteSession.id);
       setRemoteSessionActive(payload.dbSynced !== false);
+      if (payload.subscription !== undefined) {
+        setSubscriptionStatus(normalizeSubscriptionStatus(payload.subscription));
+      } else if (payload.dbSynced !== false) {
+        void fetchSubscriptionStatusApi().then((fresh) => {
+          if (fresh) setSubscriptionStatus(fresh);
+        });
+      }
       setAuthUrlError(null);
       setUpgradeAuthOpen(false);
       setPinResetAuthOpen(false);
@@ -339,6 +406,7 @@ export function App() {
             avatarId: res.avatarId,
             state: res.state,
             dbSynced: true,
+            subscription: res.subscription,
           });
           return;
         }
@@ -542,11 +610,55 @@ export function App() {
     [state.wordProgress, state.letterHintCounts, state.bismillahAlhamdulillahEnabled],
   );
 
+  const checkFreeDailyLimitAndGate = useCallback((): boolean => {
+    const today = getLocalDateString();
+    const limitReached = isFreeDailyLimitReached({
+      hasActiveSubscription: subscriptionStatus.isActive,
+      dailyPracticeDate: state.dailyPracticeDate,
+      todayDateStr: today,
+      todayPracticedSeconds: state.todayPracticedSeconds,
+      dailyRoundsDate: state.dailyRoundsDate,
+      dailyRoundsCompleted: state.dailyRoundsCompleted,
+    });
+    if (limitReached) {
+      setParentGateState({ reason: 'daily_limit' });
+      return true;
+    }
+    return false;
+  }, [
+    subscriptionStatus.isActive,
+    state.dailyPracticeDate,
+    state.todayPracticedSeconds,
+    state.dailyRoundsDate,
+    state.dailyRoundsCompleted,
+  ]);
+
+  const handleLockedWorldTap = useCallback((worldId: 1 | 2 | 3 | 4 | 5) => {
+    const world = READING_WORLDS.find((w) => w.worldId === worldId);
+    setParentGateState({
+      reason: 'locked_world',
+      worldTitle: world ? world.titleUz : `${worldId}-olam`,
+    });
+  }, []);
+
   const startWorldRound = useCallback(
     (worldId: 1 | 2 | 3 | 4 | 5, recentSessionWordIds?: readonly string[]) => {
+      if (isWorldLockedForUser(worldId, subscriptionStatus.isActive)) {
+        handleLockedWorldTap(worldId);
+        return;
+      }
+      if (checkFreeDailyLimitAndGate()) {
+        return;
+      }
       attemptSoftCapGuardedAction(() => startWorldRoundImmediate(worldId, recentSessionWordIds));
     },
-    [attemptSoftCapGuardedAction, startWorldRoundImmediate],
+    [
+      subscriptionStatus.isActive,
+      handleLockedWorldTap,
+      checkFreeDailyLimitAndGate,
+      attemptSoftCapGuardedAction,
+      startWorldRoundImmediate,
+    ],
   );
 
   const startTrainRaceImmediate = useCallback(
@@ -572,9 +684,10 @@ export function App() {
 
   const startTrainRace = useCallback(
     (worldId: 1 | 2 | 3 | 4, seedItems?: readonly WordPoolItem[]) => {
+      if (checkFreeDailyLimitAndGate()) return;
       attemptSoftCapGuardedAction(() => startTrainRaceImmediate(worldId, seedItems));
     },
-    [attemptSoftCapGuardedAction, startTrainRaceImmediate],
+    [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startTrainRaceImmediate],
   );
 
   const startZukkoMistakeImmediate = useCallback(
@@ -599,9 +712,10 @@ export function App() {
 
   const startZukkoMistake = useCallback(
     (worldId: 1 | 2 | 3 | 4): boolean => {
+      if (checkFreeDailyLimitAndGate()) return false;
       return attemptSoftCapGuardedAction(() => startZukkoMistakeImmediate(worldId));
     },
-    [attemptSoftCapGuardedAction, startZukkoMistakeImmediate],
+    [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startZukkoMistakeImmediate],
   );
 
   const startMemoryMatchImmediate = useCallback(
@@ -618,11 +732,12 @@ export function App() {
 
   const startMemoryMatch = useCallback(
     (worldId: 1 | 2 | 3 | 4, difficultyOverride?: MemoryMatchDifficulty): boolean => {
+      if (checkFreeDailyLimitAndGate()) return false;
       return attemptSoftCapGuardedAction(() =>
         startMemoryMatchImmediate(worldId, difficultyOverride),
       );
     },
-    [attemptSoftCapGuardedAction, startMemoryMatchImmediate],
+    [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startMemoryMatchImmediate],
   );
 
   const startLetterIslandImmediate = useCallback(() => {
@@ -632,20 +747,31 @@ export function App() {
   }, []);
 
   const startLetterIsland = useCallback((): boolean => {
+    if (checkFreeDailyLimitAndGate()) return false;
     return attemptSoftCapGuardedAction(startLetterIslandImmediate);
-  }, [attemptSoftCapGuardedAction, startLetterIslandImmediate]);
+  }, [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startLetterIslandImmediate]);
 
   const handleRequestParentBonus = useCallback(() => {
     setSoftCapModalMode(null);
+    if (!subscriptionStatus.isActive) {
+      setParentGateState({ reason: 'daily_limit' });
+      return;
+    }
     setPinIntent('bonus_time');
     setPinModalOpen(true);
-  }, []);
+  }, [subscriptionStatus.isActive]);
 
   const handleRoundFinished = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      completedSessionsCount: prev.completedSessionsCount + 1,
-    }));
+    const today = getLocalDateString();
+    setState((prev) => {
+      const sameDay = Boolean(prev.dailyRoundsDate) && (prev.dailyRoundsDate ?? '') >= today;
+      return {
+        ...prev,
+        completedSessionsCount: prev.completedSessionsCount + 1,
+        dailyRoundsDate: today,
+        dailyRoundsCompleted: (sameDay ? (prev.dailyRoundsCompleted ?? 0) : 0) + 1,
+      };
+    });
   }, []);
 
   const handleLetterHintTap = useCallback((letter: string) => {
@@ -864,6 +990,9 @@ export function App() {
     setPinResetAuthOpen(false);
     registerGuestAppVisit({ isGuest: false, hasCompletedOnboarding: false });
     setRemoteSessionActive(false);
+    setSubscriptionStatus(EMPTY_SUBSCRIPTION_STATUS);
+    setReturnToSubscriptionAfterAuth(false);
+    setParentGateState(null);
     setAuthUrlError(null);
     setBismillahPending(false);
     setPreviewWelcome(false);
@@ -948,6 +1077,9 @@ export function App() {
       const hydrated = isRemote ? hydrateAlifboState(remoteState) : null;
       if (isRemote) {
         setRemoteSessionActive(true);
+        void fetchSubscriptionStatusApi().then((fresh) => {
+          if (fresh) setSubscriptionStatus(fresh);
+        });
       } else {
         setRemoteSessionActive(false);
       }
@@ -993,8 +1125,15 @@ export function App() {
       });
       setTab('home');
       setPreviewWelcome(false);
+      if (returnToSubscriptionAfterAuth) {
+        setReturnToSubscriptionAfterAuth(false);
+        setSubscriptionOpen(true);
+        if (typeof window !== 'undefined' && !isSubscriptionPath(window.location.pathname)) {
+          window.history.pushState({}, '', SUBSCRIPTION_PRIMARY_PATH);
+        }
+      }
     },
-    [],
+    [returnToSubscriptionAfterAuth],
   );
 
   const isGuest = isGuestAccount(state.account);
@@ -1043,6 +1182,37 @@ export function App() {
     );
   }
 
+  // Auth-free public subscription & pricing page (/obuna, /tariflar) — parents only
+  if (subscriptionOpen) {
+    return (
+      <SubscriptionScreen
+        onBack={closeSubscriptionPage}
+        onOpenLegal={openLegalPage}
+        backLabel={
+          tab === 'parent' && parentUnlocked
+            ? 'Ota-ona bo‘limiga qaytish'
+            : 'Orqaga'
+        }
+        isAuthenticated={state.account !== null && !isGuest}
+        isGuest={isGuest}
+        publicId={displayPublicId}
+        subscription={subscriptionStatus}
+        initialPlanId={selectedTariffPlanId}
+        onSelectPlanChange={setSelectedTariffPlanId}
+        onSubscriptionUpdated={setSubscriptionStatus}
+        onRequestAuth={() => {
+          setReturnToSubscriptionAfterAuth(true);
+          closeSubscriptionPage();
+          if (state.account === null) {
+            setGateView({ screen: 'auth', mode: 'signup' });
+          } else if (isGuest) {
+            setUpgradeAuthOpen(true);
+          }
+        }}
+      />
+    );
+  }
+
   // Gate 1: Welcome / Auth Screen before onboarding or main app renders
   if (state.account === null) {
     if (gateView.screen === 'welcome') {
@@ -1055,6 +1225,7 @@ export function App() {
             onOpenParents={() => setGateView({ screen: 'auth', mode: 'login' })}
             onOpenFeedback={() => setShellFeedbackOpen(true)}
             onOpenLegal={openLegalPage}
+            onOpenSubscription={openSubscriptionPage}
           />
           {shellFeedbackOpen && (
             <Suspense fallback={null}>
@@ -1173,6 +1344,7 @@ export function App() {
           }}
           onOpenFeedback={() => setShellFeedbackOpen(true)}
           onOpenLegal={openLegalPage}
+          onOpenSubscription={openSubscriptionPage}
         />
         {shellFeedbackOpen && (
           <Suspense fallback={null}>
@@ -1364,6 +1536,18 @@ export function App() {
             onClose={() => {
               setPinIntent('parent_corner');
               setPinModalOpen(false);
+            }}
+          />
+        )}
+        {parentGateState && (
+          <ParentGateModal
+            reason={parentGateState.reason}
+            worldTitle={parentGateState.worldTitle}
+            onProceedToTariffs={openSubscriptionPage}
+            onClose={() => setParentGateState(null)}
+            onPlayFreeWorld={() => {
+              setParentGateState(null);
+              startWorldRound(1);
             }}
           />
         )}
@@ -1586,6 +1770,7 @@ export function App() {
           state={state}
           aiOnline={aiOnline}
           screenTime={screenTime}
+          subscription={subscriptionStatus}
           onExitToChildHome={exitParentAreaToChildHome}
           onUpdateProfile={handleUpdateProfile}
           onUpdateDailyLimit={(minutes) =>
@@ -1634,6 +1819,7 @@ export function App() {
           onSignOut={handleSignOut}
           onOpenGuestUpgrade={() => setUpgradeAuthOpen(true)}
           onOpenLegal={openLegalPage}
+          onOpenSubscription={openSubscriptionPage}
           onOpenWelcome={() => {
             exitParentAreaToChildHome();
             setPreviewWelcome(true);
@@ -1694,6 +1880,8 @@ export function App() {
           seenWordIds={state.seenWordIds}
           activeWorldId={state.activeWorldId}
           screenTime={screenTime}
+          hasActiveSubscription={subscriptionStatus.isActive}
+          onLockedWorldTap={handleLockedWorldTap}
           onStartWorldRound={startWorldRound}
           onStartTrainRace={(worldId) => startTrainRace(worldId)}
           onStartZukkoMistake={(worldId) => startZukkoMistake(worldId)}
@@ -1754,6 +1942,19 @@ export function App() {
             onRequestParentBonus={handleRequestParentBonus}
           />
         </Suspense>
+      )}
+
+      {parentGateState && (
+        <ParentGateModal
+          reason={parentGateState.reason}
+          worldTitle={parentGateState.worldTitle}
+          onProceedToTariffs={openSubscriptionPage}
+          onClose={() => setParentGateState(null)}
+          onPlayFreeWorld={() => {
+            setParentGateState(null);
+            startWorldRound(1);
+          }}
+        />
       )}
 
       {pinModalOpen && (

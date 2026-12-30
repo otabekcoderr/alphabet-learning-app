@@ -148,6 +148,18 @@
       "destination": "/api/notifications?action=admin-alert"
     },
     {
+      "source": "/api/subscription/status",
+      "destination": "/api/notifications?action=subscription-status"
+    },
+    {
+      "source": "/api/subscription/promo",
+      "destination": "/api/notifications?action=subscription-promo"
+    },
+    {
+      "source": "/api/subscription/receipt",
+      "destination": "/api/notifications?action=subscription-receipt"
+    },
+    {
       "source": "/api/cron/daily-reminder",
       "destination": "/api/notifications?action=cron-daily-reminder"
     },

@@ -10,6 +10,16 @@ import {
 } from './db.js';
 import { jsonResponse } from './session.js';
 import {
+  clearTelegramInlineKeyboard,
+  deactivatePromoCode,
+  formatUzsAmount,
+  grantSubscriptionByPublicId,
+  isAuthorizedTelegramAdmin,
+  listActivePromoCodes,
+  reviewSubscriptionRequest,
+  upsertPromoCode,
+} from './subscription.js';
+import {
   approveTelegramLoginSession,
   consumeTelegramLinkSessionOnWebhook,
   isTelegramAuthStoreConfigured,
@@ -592,6 +602,200 @@ async function handlePlainStartCommand(
   await issueCodeForUser(botToken, chatId, tgUser, appOrigin);
 }
 
+async function handleAdminSubscriptionCallback(
+  botToken: string,
+  cb: TelegramCallbackQuery,
+  decision: 'approved' | 'rejected',
+  requestId: string,
+): Promise<void> {
+  const cbChatId = cb.message?.chat?.id;
+  if (!isAuthorizedTelegramAdmin(cb.from.id, cbChatId)) {
+    await answerTelegramCallbackQuery(botToken, cb.id, 'Ruxsat yo‘q.');
+    return;
+  }
+
+  const res = await reviewSubscriptionRequest({
+    requestId,
+    decision,
+    reviewerId: String(cb.from.id),
+  });
+
+  if (!res.ok) {
+    const msg =
+      res.reason === 'db_unconfigured'
+        ? "Ma’lumotlar bazasi ulanmagan."
+        : 'Bu so‘rov allaqachon ko‘rib chiqilgan yoki topilmadi.';
+    await answerTelegramCallbackQuery(botToken, cb.id, msg);
+    if (cbChatId !== undefined && cb.message?.message_id) {
+      await clearTelegramInlineKeyboard(botToken, cbChatId, cb.message.message_id);
+    }
+    return;
+  }
+
+  if (cbChatId !== undefined && cb.message?.message_id) {
+    await clearTelegramInlineKeyboard(botToken, cbChatId, cb.message.message_id);
+  }
+
+  const formattedId = res.user?.public_id
+    ? formatAccountPublicId(res.user.public_id)
+    : res.request.user_id;
+
+  if (decision === 'approved') {
+    await answerTelegramCallbackQuery(botToken, cb.id, '✅ Obuna tasdiqlandi!');
+    if (cbChatId !== undefined) {
+      const expStr = res.user?.subscription_expires_at
+        ? new Date(String(res.user.subscription_expires_at)).toISOString().slice(0, 10)
+        : '';
+      await sendTelegramMessage(
+        botToken,
+        cbChatId,
+        `✅ <b>Tasdiqlandi!</b>\n🆔 ID: <code>${escapeHtml(formattedId)}</code>\n📦 +${res.request.duration_days} kun (${formatUzsAmount(res.request.amount_uzs)} so‘m)${expStr ? `\n📅 Amal qilish muddati: <b>${escapeHtml(expStr)}</b>` : ''}`,
+      );
+    }
+    if (res.user?.telegram_chat_id) {
+      await sendTelegramMessage(
+        botToken,
+        res.user.telegram_chat_id,
+        `🎉 <b>Tabriklaymiz! ZukkoKids obunangiz faollashtirildi!</b>\n\n📦 Muddat: <b>${res.request.duration_days} kun</b>\n🦊 Barcha 5 ta o‘qish olami va o‘yinlar endi to‘liq ochiq! Saytni yangilab mashqni davom ettirishingiz mumkin.`,
+      );
+    }
+  } else {
+    await answerTelegramCallbackQuery(botToken, cb.id, '❌ So‘rov rad etildi.');
+    if (cbChatId !== undefined) {
+      await sendTelegramMessage(
+        botToken,
+        cbChatId,
+        `❌ <b>Rad etildi</b>\n🆔 ID: <code>${escapeHtml(formattedId)}</code>\n🔖 So‘rov: <code>${escapeHtml(requestId)}</code>`,
+      );
+    }
+    if (res.user?.telegram_chat_id) {
+      await sendTelegramMessage(
+        botToken,
+        res.user.telegram_chat_id,
+        '⚠️ Yuborilgan to‘lov cheki tasdiqlanmadi. Iltimos, summa va sana aniq ko‘ringan chekni qayta yuklang yoki @dasturchiotabek ga yozing.',
+      );
+    }
+  }
+}
+
+async function handleAdminPromoCommand(
+  botToken: string,
+  chatId: number,
+  tgUser: TelegramUser,
+  command: string,
+  arg: string,
+): Promise<void> {
+  if (!isAuthorizedTelegramAdmin(tgUser.id, chatId)) {
+    await sendTelegramMessage(botToken, chatId, 'Bu buyruq faqat administrator uchun.');
+    return;
+  }
+
+  if (command === '/promo_list') {
+    const promos = await listActivePromoCodes();
+    if (promos.length === 0) {
+      await sendTelegramMessage(botToken, chatId, 'Hozircha faol promokodlar yo‘q.');
+      return;
+    }
+    const lines = promos.map(
+      (p) => `• <code>${escapeHtml(p.code)}</code> — <b>-${p.discount_percent}%</b> (${p.uses_count} marta ishlatilgan)`,
+    );
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      `🏷 <b>Faol promokodlar:</b>\n\n${lines.join('\n')}`,
+    );
+    return;
+  }
+
+  if (command === '/promo_off') {
+    const codeArg = arg.split(/\s+/)[0] || '';
+    if (!codeArg) {
+      await sendTelegramMessage(botToken, chatId, 'Foydalanish: <code>/promo_off KOD</code>');
+      return;
+    }
+    const res = await deactivatePromoCode(codeArg);
+    if (!res.ok) {
+      await sendTelegramMessage(botToken, chatId, `⚠️ ${escapeHtml(res.errorUz)}`);
+      return;
+    }
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      res.found
+        ? `🔕 Promokod o‘chirildi: <code>${escapeHtml(res.code)}</code>`
+        : `ℹ️ <code>${escapeHtml(res.code)}</code> nomli promokod topilmadi.`,
+    );
+    return;
+  }
+
+  if (command === '/promo') {
+    const parts = arg.split(/\s+/).filter(Boolean);
+    const codeArg = parts[0] || '';
+    const pctArg = Number((parts[1] ?? '').replace(/%+$/, ''));
+    if (!codeArg || !Number.isFinite(pctArg)) {
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        'Foydalanish: <code>/promo KOD FOIZ</code>\nMasalan: <code>/promo ZUKKO20 20</code>',
+      );
+      return;
+    }
+    const res = await upsertPromoCode({
+      rawCode: codeArg,
+      discountPercent: pctArg,
+      createdBy: String(tgUser.id),
+    });
+    if (!res.ok) {
+      await sendTelegramMessage(botToken, chatId, `⚠️ ${escapeHtml(res.errorUz)}`);
+      return;
+    }
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      `✅ Promokod saqlandi va yoqildi:\n🏷 Kod: <code>${escapeHtml(res.code)}</code>\n💸 Chegirma: <b>-${res.discountPercent}%</b>\n\nO‘chirish: <code>/promo_off ${escapeHtml(res.code)}</code>`,
+    );
+    return;
+  }
+
+  if (command === '/obuna') {
+    const parts = arg.split(/\s+/).filter(Boolean);
+    const publicIdArg = parts[0] || '';
+    const daysArg = Number(parts[1] ?? '30');
+    if (!publicIdArg || !Number.isFinite(daysArg)) {
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        'Foydalanish: <code>/obuna 8_XONALI_ID KUN</code>\nMasalan: <code>/obuna 48291034 30</code>',
+      );
+      return;
+    }
+    const res = await grantSubscriptionByPublicId({
+      publicIdRaw: publicIdArg,
+      durationDays: daysArg,
+      reviewerId: String(tgUser.id),
+    });
+    if (!res.ok) {
+      await sendTelegramMessage(botToken, chatId, `⚠️ ${escapeHtml(res.errorUz)}`);
+      return;
+    }
+    const expStr = res.user.subscription_expires_at
+      ? new Date(String(res.user.subscription_expires_at)).toISOString().slice(0, 10)
+      : '';
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      `✅ Obuna faollashtirildi!\n🆔 ID: <code>${escapeHtml(res.formattedPublicId)}</code>\n🦊 Bola: <b>${escapeHtml(res.user.child_name)}</b>\n📅 Muddat: <b>+${Math.round(daysArg)} kun</b> (${escapeHtml(expStr)})`,
+    );
+    if (res.user.telegram_chat_id) {
+      await sendTelegramMessage(
+        botToken,
+        res.user.telegram_chat_id,
+        `🎉 <b>ZukkoKids obunangiz faollashtirildi (+${Math.round(daysArg)} kun)!</b>\nBarcha 5 ta o‘qish olami endi ochiq!`,
+      );
+    }
+  }
+}
+
 export async function handleTelegramWebhook(request: Request): Promise<Response> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
   if (!botToken) {
@@ -621,6 +825,16 @@ export async function handleTelegramWebhook(request: Request): Promise<Response>
   try {
     if (update.callback_query) {
       const cb = update.callback_query;
+      if (cb.data?.startsWith('sub_ok:')) {
+        const requestId = cb.data.slice(7).trim();
+        await handleAdminSubscriptionCallback(botToken, cb, 'approved', requestId);
+        return jsonResponse({ ok: true });
+      }
+      if (cb.data?.startsWith('sub_no:')) {
+        const requestId = cb.data.slice(7).trim();
+        await handleAdminSubscriptionCallback(botToken, cb, 'rejected', requestId);
+        return jsonResponse({ ok: true });
+      }
       await answerTelegramCallbackQuery(botToken, cb.id);
       const cbChatId = cb.message?.chat?.id;
       if (cbChatId !== undefined) {
@@ -666,6 +880,13 @@ export async function handleTelegramWebhook(request: Request): Promise<Response>
         await handleReminderCommandOrAction(botToken, msg.chat.id, msg.from, 'on');
       } else if (command === '/eslatma_off') {
         await handleReminderCommandOrAction(botToken, msg.chat.id, msg.from, 'off');
+      } else if (
+        command === '/promo' ||
+        command === '/promo_off' ||
+        command === '/promo_list' ||
+        command === '/obuna'
+      ) {
+        await handleAdminPromoCommand(botToken, msg.chat.id, msg.from, command, arg);
       } else {
         await sendTelegramMessage(
           botToken,

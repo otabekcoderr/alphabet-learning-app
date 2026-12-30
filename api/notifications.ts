@@ -1,5 +1,20 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
-import { ensureSchema, getSql, isDbConfigured, type UserRow } from './_lib/db.js';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { formatAccountPublicId } from './_lib/crypto.js';
+import { ensureSchema, ensureUserPublicId, getSql, isDbConfigured, type UserRow } from './_lib/db.js';
+import {
+  calculateDiscountedAmountUzs,
+  detectReceiptImageFormat,
+  fetchUserSubscriptionSummary,
+  formatUzsAmount,
+  getPrimaryAdminChatId,
+  isSubscriptionPlanId,
+  isValidPromoCodeFormat,
+  lookupActivePromoCode,
+  MAX_RECEIPT_BYTES,
+  normalizePromoCode,
+  sendTelegramPhotoToAdmin,
+  SUBSCRIPTION_PLANS,
+} from './_lib/subscription.js';
 import {
   consumeRateLimit,
   getClientIp,
@@ -85,6 +100,9 @@ function resolveAction(request: Request): string {
   if (url.pathname.endsWith('/telegram-link')) return 'telegram-link';
   if (url.pathname.endsWith('/telegram-unlink')) return 'telegram-unlink';
   if (url.pathname.endsWith('/admin-alert')) return 'admin-alert';
+  if (url.pathname.endsWith('/subscription/status')) return 'subscription-status';
+  if (url.pathname.endsWith('/subscription/promo')) return 'subscription-promo';
+  if (url.pathname.endsWith('/subscription/receipt')) return 'subscription-receipt';
   return 'list';
 }
 
@@ -895,10 +913,321 @@ async function handleErrorReport(request: Request): Promise<Response> {
   }
 }
 
+async function handleSubscriptionStatus(request: Request): Promise<Response> {
+  if (!isDbConfigured()) {
+    return jsonResponse({
+      ok: true,
+      dbConfigured: false,
+      subscription: {
+        isActive: false,
+        planId: null,
+        expiresAt: null,
+        pendingRequest: null,
+      },
+    });
+  }
+
+  const userId = getSessionUserId(request);
+  if (!userId) {
+    return jsonResponse({ ok: false, errorUz: 'Avval tizimga kiring.' }, 401);
+  }
+
+  try {
+    const subscription = await fetchUserSubscriptionSummary(userId);
+    if (!subscription) {
+      return jsonResponse({ ok: false, errorUz: 'Foydalanuvchi topilmadi.' }, 404);
+    }
+    return jsonResponse({
+      ok: true,
+      dbConfigured: true,
+      subscription,
+    });
+  } catch (err) {
+    console.error('Subscription status error:', err instanceof Error ? err.message : 'err');
+    return jsonResponse({ ok: false, errorUz: 'Obuna holatini o‘qishda xatolik.' }, 500);
+  }
+}
+
+async function handleSubscriptionPromo(request: Request): Promise<Response> {
+  if (!isAllowedAppOrigin(request)) {
+    return jsonResponse(
+      { ok: false, code: 'forbidden_origin', errorUz: 'Ruxsat etilmagan manba.' },
+      403,
+    );
+  }
+
+  const rl = await consumeRateLimit({
+    scope: 'sub_promo_ip',
+    key: getClientIp(request),
+    limit: 20,
+    windowSec: 600,
+  });
+  if (!rl.allowed) {
+    return jsonResponse(
+      { ok: false, code: 'rate_limited', errorUz: "Juda ko‘p urinish. Biroz kuting." },
+      429,
+      { 'Retry-After': String(rl.retryAfterSec) },
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri JSON formati." }, 400);
+  }
+
+  const rawCode = typeof body.code === 'string' ? body.code : '';
+  const code = normalizePromoCode(rawCode);
+  if (!isValidPromoCodeFormat(code)) {
+    return jsonResponse(
+      { ok: false, errorUz: 'Promokod noto‘g‘ri formatda kiritildi.' },
+      400,
+    );
+  }
+
+  if (!isDbConfigured()) {
+    return dbUnavailableResponse();
+  }
+
+  try {
+    const promo = await lookupActivePromoCode(code);
+    if (!promo) {
+      return jsonResponse(
+        { ok: false, errorUz: 'Bunday faol promokod topilmadi yoki muddati tugagan.' },
+        404,
+      );
+    }
+    return jsonResponse({
+      ok: true,
+      code: promo.code,
+      discountPercent: promo.discountPercent,
+    });
+  } catch (err) {
+    console.error('Subscription promo lookup error:', err instanceof Error ? err.message : 'err');
+    return jsonResponse(
+      { ok: false, errorUz: 'Promokodni tekshirishda xatolik yuz berdi.' },
+      500,
+    );
+  }
+}
+
+async function handleSubscriptionReceipt(request: Request): Promise<Response> {
+  if (!isAllowedAppOrigin(request)) {
+    return jsonResponse(
+      { ok: false, code: 'forbidden_origin', errorUz: 'Ruxsat etilmagan manba.' },
+      403,
+    );
+  }
+  if (!isDbConfigured()) {
+    return dbUnavailableResponse();
+  }
+
+  const userId = getSessionUserId(request);
+  if (!userId) {
+    return jsonResponse(
+      { ok: false, code: 'auth_required', errorUz: 'Chek yuborish uchun avval hisobingizga kiring.' },
+      401,
+    );
+  }
+
+  const userRl = await consumeRateLimit({
+    scope: 'sub_receipt_user',
+    key: userId,
+    limit: 3,
+    windowSec: 3600,
+  });
+  const ipRl = userRl.allowed
+    ? await consumeRateLimit({
+        scope: 'sub_receipt_ip',
+        key: getClientIp(request),
+        limit: 6,
+        windowSec: 3600,
+      })
+    : userRl;
+  if (!userRl.allowed || !ipRl.allowed) {
+    const retryAfterSec = !userRl.allowed ? userRl.retryAfterSec : ipRl.retryAfterSec;
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'rate_limited',
+        errorUz: 'Juda ko‘p chek yuborildi. Iltimos, biroz kutib qaytadan urinib ko‘ring.',
+      },
+      429,
+      { 'Retry-After': String(retryAfterSec) },
+    );
+  }
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
+  const adminChatId = getPrimaryAdminChatId();
+  if (!botToken || !adminChatId) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'admin_tg_not_configured',
+        errorUz: 'Admin Telegram kanali hali sozlanmagan. Iltimos, @dasturchiotabek ga yozing.',
+      },
+      503,
+    );
+  }
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri chek so‘rovi formati." }, 400);
+  }
+
+  const rawPlanId = form.get('planId');
+  if (!isSubscriptionPlanId(rawPlanId)) {
+    return jsonResponse({ ok: false, errorUz: 'Tanlangan tarif noto‘g‘ri.' }, 400);
+  }
+  const plan = SUBSCRIPTION_PLANS[rawPlanId];
+
+  const filePart = form.get('receipt') ?? form.get('file');
+  if (!(filePart instanceof Blob)) {
+    return jsonResponse({ ok: false, errorUz: 'Chek rasmini yuklang.' }, 400);
+  }
+  if (filePart.size <= 0 || filePart.size > MAX_RECEIPT_BYTES) {
+    return jsonResponse(
+      { ok: false, errorUz: 'Rasm hajmi 2 MB dan oshmasligi kerak.' },
+      413,
+    );
+  }
+
+  const photoBuf = Buffer.from(await filePart.arrayBuffer());
+  const detected = detectReceiptImageFormat(photoBuf);
+  if (!detected) {
+    return jsonResponse(
+      { ok: false, errorUz: 'Faqat JPG, PNG yoki WebP rasm fayllari qabul qilinadi.' },
+      400,
+    );
+  }
+
+  const rawPromo = typeof form.get('promoCode') === 'string' ? String(form.get('promoCode')) : '';
+  const normalizedPromo = normalizePromoCode(rawPromo);
+  let appliedPromoCode: string | null = null;
+  let discountPercent = 0;
+
+  try {
+    await ensureSchema();
+    const sql = getSql();
+
+    if (normalizedPromo) {
+      const promo = await lookupActivePromoCode(normalizedPromo);
+      if (!promo) {
+        return jsonResponse(
+          { ok: false, errorUz: 'Kiritilgan promokod faol emas. Promokodni tekshiring yoki o‘chiring.' },
+          400,
+        );
+      }
+      appliedPromoCode = promo.code;
+      discountPercent = promo.discountPercent;
+    }
+
+    const userRows = (await sql`
+      SELECT * FROM users WHERE id = ${userId} LIMIT 1
+    `) as UserRow[];
+    const userRow = userRows[0];
+    if (!userRow) {
+      return jsonResponse({ ok: false, errorUz: 'Foydalanuvchi topilmadi.' }, 404);
+    }
+    const user = await ensureUserPublicId(userRow);
+
+    const finalAmountUzs = calculateDiscountedAmountUzs(plan.amountUzs, discountPercent);
+    const requestId = `sub_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const formattedPublicId = formatAccountPublicId(user.public_id);
+
+    const promoLine = appliedPromoCode
+      ? `\n🏷 Promokod: <code>${escapeHtml(appliedPromoCode)}</code> (-${discountPercent}%)`
+      : '';
+
+    const captionHtml = [
+      '💳 <b>YANGI OBUNA CHEKI — ZukkoKids</b>',
+      '',
+      `🆔 Hisob ID: <code>${escapeHtml(formattedPublicId || user.id)}</code>`,
+      `🦊 Bola: <b>${escapeHtml((user.child_name || 'Bolajon').trim())}</b>`,
+      `👤 Kontakt: ${escapeHtml(user.contact_display || '-')}`,
+      `📦 Tarif: <b>${escapeHtml(plan.titleUz)}</b> (${plan.durationDays} kun)`,
+      `💰 Summa: <b>${formatUzsAmount(finalAmountUzs)} so‘m</b>${promoLine}`,
+      `🔖 So‘rov: <code>${escapeHtml(requestId)}</code>`,
+    ].join('\n');
+
+    const inlineKeyboard: TelegramInlineButton[][] = [
+      [
+        {
+          text: `✅ Tasdiqlash (+${plan.durationDays} kun)`,
+          callback_data: `sub_ok:${requestId}`,
+        },
+        {
+          text: '❌ Rad etish',
+          callback_data: `sub_no:${requestId}`,
+        },
+      ],
+    ];
+
+    const tgSend = await sendTelegramPhotoToAdmin({
+      botToken,
+      chatId: adminChatId,
+      photoBuf,
+      filename: `chek_${requestId}.${detected.ext}`,
+      mime: detected.mime,
+      captionHtml,
+      inlineKeyboard,
+    });
+
+    if (!tgSend.ok) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'upstream_error',
+          errorUz: 'Chekni yuborishda vaqtinchalik xatolik yuz berdi. Qaytadan urinib ko‘ring.',
+        },
+        502,
+      );
+    }
+
+    await sql`
+      INSERT INTO subscription_requests (
+        id, user_id, plan_id, amount_uzs, duration_days, promo_code, discount_percent, status, telegram_file_id, telegram_message_id
+      )
+      VALUES (
+        ${requestId},
+        ${user.id},
+        ${plan.id},
+        ${finalAmountUzs},
+        ${plan.durationDays},
+        ${appliedPromoCode},
+        ${discountPercent},
+        'pending',
+        ${tgSend.fileId},
+        ${tgSend.messageId}
+      )
+    `;
+
+    const summary = await fetchUserSubscriptionSummary(user.id);
+    return jsonResponse({
+      ok: true,
+      requestId,
+      amountUzs: finalAmountUzs,
+      subscription: summary,
+    });
+  } catch (err) {
+    console.error('Subscription receipt submit error:', err instanceof Error ? err.message : 'err');
+    return jsonResponse(
+      { ok: false, errorUz: 'Chekni saqlashda xatolik yuz berdi.' },
+      500,
+    );
+  }
+}
+
 export async function GET(request: Request): Promise<Response> {
   const action = resolveAction(request);
   if (action === 'list') {
     return handleList(request);
+  }
+  if (action === 'subscription-status') {
+    return handleSubscriptionStatus(request);
   }
   if (action === 'cron-daily-reminder') {
     return handleCronDailyReminder(request);
@@ -922,6 +1251,12 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (action === 'error') {
     return handleErrorReport(request);
+  }
+  if (action === 'subscription-promo') {
+    return handleSubscriptionPromo(request);
+  }
+  if (action === 'subscription-receipt') {
+    return handleSubscriptionReceipt(request);
   }
   if (action === 'cron-daily-reminder') {
     return handleCronDailyReminder(request);

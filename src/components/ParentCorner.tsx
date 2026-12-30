@@ -12,6 +12,15 @@ import { getDisplayablePublicId, isGuestAccount } from '../logic/auth';
 import { getOnboardingOptionLabels } from '../logic/onboarding';
 import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import {
+  createSubscriptionLinkHandler,
+  SUBSCRIPTION_PRIMARY_PATH,
+} from './SubscriptionScreen';
+import {
+  EMPTY_SUBSCRIPTION_STATUS,
+  formatSubscriptionDateUz,
+  type SubscriptionStatus,
+} from '../logic/subscription';
+import {
   buildParentNotifications,
   fetchNotificationsData,
   saveReminderSettingsApi,
@@ -113,6 +122,7 @@ interface ParentCornerProps {
   state: AlifboState;
   aiOnline: boolean;
   screenTime: ScreenTimeStatus;
+  subscription?: SubscriptionStatus;
   onExitToChildHome?: () => void;
   onUpdateProfile: (profile: ChildProfileData) => void;
   onUpdateDailyLimit: (minutes: 10 | 15 | 20) => void;
@@ -130,6 +140,7 @@ interface ParentCornerProps {
   onSignOut: () => void;
   onOpenGuestUpgrade: () => void;
   onOpenLegal?: (kind: LegalKind) => void;
+  onOpenSubscription?: () => void;
   onOpenWelcome?: () => void;
   onMarkNotificationsRead: (ids: string[]) => void;
 }
@@ -155,6 +166,7 @@ export function ParentCorner({
   state,
   aiOnline,
   screenTime,
+  subscription = EMPTY_SUBSCRIPTION_STATUS,
   onExitToChildHome,
   onUpdateProfile,
   onUpdateDailyLimit,
@@ -172,6 +184,7 @@ export function ParentCorner({
   onSignOut,
   onOpenGuestUpgrade,
   onOpenLegal,
+  onOpenSubscription,
   onOpenWelcome,
   onMarkNotificationsRead,
 }: ParentCornerProps) {
@@ -555,6 +568,18 @@ export function ParentCorner({
               <div className="parent-profile-strip-right">
                 {!isGuest && displayPublicId && (
                   <AccountIdBadge publicId={displayPublicId} label="Foydalanuvchi ID:" />
+                )}
+                {onOpenSubscription && (
+                  <button
+                    type="button"
+                    className="btn-3d-emerald btn-compact"
+                    onClick={() => {
+                      playFeedbackChime('pop');
+                      onOpenSubscription();
+                    }}
+                  >
+                    Obuna / Tariflar
+                  </button>
                 )}
                 <button
                   type="button"
@@ -1588,6 +1613,38 @@ export function ParentCorner({
               </button>
             </section>
 
+            {onOpenSubscription && (
+              <section className="parent-card parent-subscription-card">
+                <div className="section-heading-row" style={{ marginBottom: 8 }}>
+                  <h3 style={{ margin: 0 }}>Obuna / Tariflar</h3>
+                  <span className="section-meta-pill">
+                    {subscription.isActive
+                      ? `Faol${subscription.expiresAt ? ` · ${formatSubscriptionDateUz(subscription.expiresAt)} gacha` : ''}`
+                      : subscription.pendingRequest
+                        ? 'Chek tasdiqlanmoqda'
+                        : 'Bepul rejim'}
+                  </span>
+                </div>
+                <p className="muted-text" style={{ marginTop: 0 }}>
+                  {subscription.isActive
+                    ? 'Barcha 5 ta o‘qish olami, 4 ta mini-o‘yin va ovozli (STT) mashqlar ochiq.'
+                    : subscription.pendingRequest
+                      ? 'Yuborilgan chekingiz ko‘rib chiqilmoqda (12 soat ichida tasdiqlanadi).'
+                      : 'Hozir 1-olam va 29 harfli alifbo ochiq. Barcha 5 ta olam va cheksiz mashqlar uchun tarif tanlang.'}
+                </p>
+                <button
+                  type="button"
+                  className="btn-3d-emerald btn-compact"
+                  onClick={() => {
+                    playFeedbackChime('pop');
+                    onOpenSubscription();
+                  }}
+                >
+                  {subscription.isActive ? 'Obunani uzaytirish / Tariflar' : 'Obuna / Tariflar sahifasi'}
+                </button>
+              </section>
+            )}
+
             <section className="parent-card">
               <h3>Hisob</h3>
               {isGuest ? (
@@ -1757,6 +1814,15 @@ export function ParentCorner({
               <span aria-hidden="true">·</span>
             </>
           )}
+          <a
+            href={SUBSCRIPTION_PRIMARY_PATH}
+            onClick={createSubscriptionLinkHandler(onOpenSubscription, () =>
+              playFeedbackChime('pop'),
+            )}
+          >
+            Obuna / Tariflar
+          </a>
+          <span aria-hidden="true">·</span>
           <a
             href={LEGAL_PATHS.privacy}
             onClick={createLegalLinkHandler('privacy', onOpenLegal, () => playFeedbackChime('pop'))}

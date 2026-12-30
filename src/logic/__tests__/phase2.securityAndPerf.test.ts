@@ -621,7 +621,10 @@ describe('Alifbo 2.3 Phase 2 — Security Shield, Cost Guardrails, 8/12 Consolid
         tg_login_tbl: 'telegram_login_sessions',
         notifs_tbl: 'parent_notifications',
         limits_tbl: 'api_rate_limits',
+        sub_req_tbl: 'subscription_requests',
+        promo_tbl: 'promo_codes',
         has_users_v23: true,
+        has_users_sub: true,
         has_tg_link_col: true,
       },
     ]);

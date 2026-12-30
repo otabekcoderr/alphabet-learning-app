@@ -21,6 +21,7 @@ import {
   getSessionUserId,
   jsonResponse,
 } from '../_lib/session.js';
+import { fetchUserSubscriptionSummary } from '../_lib/subscription.js';
 import { consumeRateLimit, getClientIp } from '../_lib/rateLimit.js';
 import { isTelegramAuthStoreConfigured } from '../_lib/telegramAuthStore.js';
 import {
@@ -61,6 +62,7 @@ async function handleMe(request: Request): Promise<Response> {
     const stateRows = (await sql`
       SELECT state_json FROM user_states WHERE user_id = ${userWithPublicId.id} LIMIT 1
     `) as Array<{ state_json: unknown }>;
+    const subscription = await fetchUserSubscriptionSummary(userWithPublicId.id);
 
     return jsonResponse({
       ok: true,
@@ -70,6 +72,7 @@ async function handleMe(request: Request): Promise<Response> {
       childName: userWithPublicId.child_name,
       avatarId: userWithPublicId.avatar_id,
       state: stateRows[0]?.state_json ?? null,
+      subscription,
     });
   } catch (err) {
     console.error('Me endpoint error:', err);
@@ -205,6 +208,7 @@ async function handleLogin(request: Request): Promise<Response> {
     const stateRows = (await sql`
       SELECT state_json FROM user_states WHERE user_id = ${userWithPublicId.id} LIMIT 1
     `) as Array<{ state_json: unknown }>;
+    const subscription = await fetchUserSubscriptionSummary(userWithPublicId.id);
 
     return jsonResponse(
       {
@@ -213,6 +217,7 @@ async function handleLogin(request: Request): Promise<Response> {
         childName: userWithPublicId.child_name,
         avatarId: userWithPublicId.avatar_id,
         state: stateRows[0]?.state_json ?? null,
+        subscription,
       },
       200,
       { 'Set-Cookie': createSessionCookie(userWithPublicId.id, request) },
