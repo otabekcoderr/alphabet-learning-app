@@ -1013,6 +1013,19 @@ async function handleSubscriptionPromo(request: Request): Promise<Response> {
 }
 
 async function handleSubscriptionReceipt(request: Request): Promise<Response> {
+  const MAX_MULTIPART_BODY_BYTES = 4 * 1024 * 1024; // 4 MB Vercel-safe cap
+  const contentLen = Number(request.headers.get('content-length') || '0');
+  if (Number.isFinite(contentLen) && contentLen > MAX_MULTIPART_BODY_BYTES) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'payload_too_large',
+        errorUz: 'Rasm hajmi juda katta (4 MB dan oshmasligi kerak). Iltimos, skrinshot yuklang.',
+      },
+      413,
+    );
+  }
+
   if (!isAllowedAppOrigin(request)) {
     return jsonResponse(
       { ok: false, code: 'forbidden_origin', errorUz: 'Ruxsat etilmagan manba.' },
@@ -1074,8 +1087,16 @@ async function handleSubscriptionReceipt(request: Request): Promise<Response> {
   let form: FormData;
   try {
     form = await request.formData();
-  } catch {
-    return jsonResponse({ ok: false, errorUz: "Noto‘g‘ri chek so‘rovi formati." }, 400);
+  } catch (err) {
+    console.error('Subscription receipt formData parse error:', err instanceof Error ? err.message : 'err');
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'invalid_multipart',
+        errorUz: 'Chek faylini o‘qib bo‘lmadi. Iltimos, boshqa rasm tanlab qayta urinib ko‘ring.',
+      },
+      400,
+    );
   }
 
   const rawPlanId = form.get('planId');
@@ -1177,11 +1198,17 @@ async function handleSubscriptionReceipt(request: Request): Promise<Response> {
     });
 
     if (!tgSend.ok) {
+      console.error(
+        'Subscription receipt Telegram delivery failed:',
+        tgSend.status ?? 0,
+        tgSend.errorDescription ?? 'unknown',
+      );
       return jsonResponse(
         {
           ok: false,
           code: 'upstream_error',
-          errorUz: 'Chekni yuborishda vaqtinchalik xatolik yuz berdi. Qaytadan urinib ko‘ring.',
+          errorUz:
+            'Chekni adminga yuborishda vaqtinchalik xatolik yuz berdi. Bir necha soniyadan so‘ng qayta urinib ko‘ring yoki @dasturchiotabek ga yozing.',
         },
         502,
       );

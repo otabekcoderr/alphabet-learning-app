@@ -1,0 +1,530 @@
+/* Dedicated styles for ParentCorner (lazy-loaded with ParentCorner.tsx) */
+
+/* ==========================================================================
+   1. Single-Row Top Header (360px mobile through 1366px+ desktop)
+   ========================================================================== */
+.parent-topbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 18px;
+}
+
+.parent-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.parent-topbar .brand-logo-img {
+  height: 32px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.parent-topbar-title {
+  margin: 0;
+  font-size: clamp(1.02rem, 1.4vw, 1.3rem);
+  font-weight: 800;
+  color: var(--text-teal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.parent-topbar-title-short {
+  display: none;
+}
+
+.parent-inline-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.parent-inline-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-teal);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.parent-inline-tab-articles {
+  margin-left: 4px;
+  background: #FFF7ED;
+  border: 1.5px solid #FED7AA;
+  color: #C2410C;
+}
+
+.parent-inline-tab-articles:hover {
+  background: #FFEDD5;
+  border-color: #FDBA74;
+}
+
+.parent-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.parent-topbar-bell-btn {
+  position: relative;
+  min-width: 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.parent-topbar-exit-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.parent-topbar-exit-short {
+  display: none;
+}
+
+/* Tablet range: keep header single-row by letting inline tabs hide into bottom nav below 960px */
+@media (max-width: 959px) {
+  .parent-inline-tabs {
+    display: none;
+  }
+
+  .parent-page-shell {
+    padding: 12px 14px calc(82px + var(--safe-bottom));
+  }
+
+  .parent-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: #FFFFFF;
+    border-top: 2px solid #EDE6D9;
+    padding: 6px 6px max(8px, var(--safe-bottom));
+  }
+
+  .parent-bottom-tab {
+    border: none;
+    background: transparent;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 800;
+  }
+
+  .parent-bottom-tab-active {
+    color: var(--emerald);
+  }
+
+  .parent-bottom-icon {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .parent-bottom-dot {
+    position: absolute;
+    top: -6px;
+    right: -10px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--orange);
+    color: #FFFFFF;
+    font-size: 10px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+/* Mobile <= 540px (including 360x740): guaranteed 1-row crisp header */
+@media (max-width: 540px) {
+  .parent-topbar {
+    gap: 8px;
+    padding-bottom: 14px;
+  }
+
+  .parent-topbar .brand-logo-img {
+    height: 26px;
+  }
+
+  .parent-topbar-title-full {
+    display: none;
+  }
+
+  .parent-topbar-title-short {
+    display: inline;
+  }
+
+  .parent-topbar-title {
+    font-size: 0.98rem;
+  }
+
+  .parent-topbar-exit-full {
+    display: none;
+  }
+
+  .parent-topbar-exit-short {
+    display: inline;
+  }
+
+  .parent-topbar-exit-btn {
+    padding: 0 11px;
+    font-size: 13.5px;
+    gap: 5px;
+  }
+
+  .parent-topbar-actions {
+    gap: 6px;
+  }
+}
+
+/* ==========================================================================
+   2. Today Tab: Calm 4-Block Hierarchy
+   ========================================================================== */
+.parent-offline-slim {
+  padding: 12px 16px;
+  border-radius: 18px;
+  margin-bottom: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-brown);
+}
+
+.parent-profile-strip {
+  margin-bottom: 0;
+}
+
+.parent-sub-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  border: 1.5px solid #D1FAE5;
+  background: #ECFDF5;
+  color: #065F46;
+  white-space: nowrap;
+}
+
+.parent-sub-chip-free {
+  background: #FFF7ED;
+  border-color: #FED7AA;
+  color: #C2410C;
+}
+
+.parent-verify-all-clear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: #ECFDF5;
+  border: 1.5px solid #A7F3D0;
+  color: #065F46;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+/* Paired Screen Time + Active World Card */
+.parent-daily-pair-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.parent-daily-pair-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.parent-daily-pair-divider {
+  border-left: 1.5px solid #EFE6D5;
+  padding-left: 16px;
+}
+
+@media (max-width: 720px) {
+  .parent-daily-pair-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .parent-daily-pair-divider {
+    border-left: none;
+    border-top: 1.5px solid #EFE6D5;
+    padding-left: 0;
+    padding-top: 14px;
+  }
+}
+
+/* Prominent, Calm Articles Highlight Card in Bugun Tab */
+.parent-articles-feature-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: linear-gradient(135deg, #FFFBF2 0%, #ECFDF5 100%);
+  border: 2px solid #A7F3D0;
+  border-bottom: 5px solid #6EE7B7;
+  border-radius: 24px;
+  padding: 20px 22px;
+}
+
+.parent-articles-feature-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.parent-articles-feature-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: #059669;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.parent-articles-feature-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.parent-articles-eyebrow {
+  font-size: 12px;
+  font-weight: 800;
+  color: #059669;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.parent-articles-feature-copy h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--text-teal);
+}
+
+.parent-articles-feature-copy p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #334155;
+  font-weight: 600;
+}
+
+.parent-articles-feature-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .parent-articles-feature-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .parent-articles-feature-cta {
+    width: 100%;
+    min-height: 46px;
+  }
+}
+
+/* ==========================================================================
+   3. Settings Tab: 3 Clean Groups + Collapsible Accordions
+   ========================================================================== */
+.parent-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.parent-settings-group-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 4px;
+}
+
+.parent-settings-group-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text-teal);
+}
+
+.parent-settings-group-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.parent-settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.parent-settings-row {
+  padding: 18px 20px;
+}
+
+.parent-settings-row + .parent-settings-row {
+  border-top: 1.5px solid #EFE6D5;
+}
+
+.parent-settings-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Collapsible <details> inside Settings */
+.parent-accordion-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.parent-accordion-card {
+  background: #FFFFFF;
+  border: 2px solid #EDE6D9;
+  border-radius: 20px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.parent-accordion-card-danger {
+  border-color: #FECACA;
+}
+
+.parent-accordion-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+  min-height: 52px;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--text-teal);
+  user-select: none;
+}
+
+.parent-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.parent-accordion-summary::after {
+  content: '+';
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--muted);
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.parent-accordion-card[open] > .parent-accordion-summary::after {
+  content: '−';
+  color: var(--emerald);
+}
+
+.parent-accordion-card-danger > .parent-accordion-summary {
+  color: #B91C1C;
+}
+
+.parent-accordion-body {
+  padding: 0 18px 18px;
+  border-top: 1.5px solid #F3ECE0;
+  padding-top: 14px;
+}
+
+@media (max-width: 480px) {
+  .parent-settings-row {
+    padding: 15px 14px;
+  }
+
+  .parent-accordion-summary {
+    padding: 14px;
+    font-size: 15px;
+  }
+
+  .parent-accordion-body {
+    padding: 12px 14px 16px;
+  }
+
+  .parent-settings-quick-links {
+    flex-direction: column;
+  }
+
+  .parent-settings-quick-links > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ==========================================================================
+   4. Clean Legal Footer (Privacy & Terms only)
+   ========================================================================== */
+.parent-legal-footer {
+  justify-content: center;
+}

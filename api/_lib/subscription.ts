@@ -152,6 +152,17 @@ export function isAuthorizedTelegramAdmin(
   return false;
 }
 
+/** Strict positive Telegram user ID check for Web Admin & Mini App auth. */
+export function isAuthorizedAdminTelegramUserId(
+  telegramUserId: number | string | null | undefined,
+): boolean {
+  if (telegramUserId === null || telegramUserId === undefined) return false;
+  const clean = String(telegramUserId).trim();
+  if (!/^\d+$/.test(clean)) return false;
+  const allowed = getAuthorizedAdminIds();
+  return allowed.has(clean);
+}
+
 export function detectReceiptImageFormat(
   buf: Buffer,
 ): { ext: 'jpg' | 'png' | 'webp'; mime: 'image/jpeg' | 'image/png' | 'image/webp' } | null {
@@ -343,6 +354,76 @@ export async function listActivePromoCodes(): Promise<PromoCodeRow[]> {
   `) as PromoCodeRow[];
 }
 
+export async function listAllPromoCodes(): Promise<PromoCodeRow[]> {
+  if (!isDbConfigured()) return [];
+  await ensureSchema();
+  const sql = getSql();
+  return (await sql`
+    SELECT *
+    FROM promo_codes
+    ORDER BY active DESC, created_at DESC
+    LIMIT 50
+  `) as PromoCodeRow[];
+}
+
+export async function setPromoCodeActive(
+  rawCode: string,
+  active: boolean,
+): Promise<{ ok: true; code: string; active: boolean; found: boolean } | { ok: false; errorUz: string }> {
+  const code = normalizePromoCode(rawCode);
+  if (!isValidPromoCodeFormat(code)) {
+    return { ok: false, errorUz: 'Promokod formati noto‘g‘ri.' };
+  }
+  if (!isDbConfigured()) {
+    return { ok: false, errorUz: "Ma’lumotlar bazasi ulanmagan." };
+  }
+  await ensureSchema();
+  const sql = getSql();
+  const rows = (await sql`
+    UPDATE promo_codes
+    SET active = ${active}, updated_at = NOW()
+    WHERE code = ${code}
+    RETURNING code, active
+  `) as Array<{ code: string; active: boolean }>;
+  return { ok: true, code, active, found: rows.length > 0 };
+}
+
+export interface PendingSubscriptionSummaryRow {
+  id: string;
+  plan_id: string;
+  amount_uzs: number;
+  duration_days: number;
+  promo_code: string | null;
+  created_at: string | Date;
+  public_id: string | null;
+  child_name: string | null;
+}
+
+export async function listPendingSubscriptionRequests(
+  limit = 8,
+): Promise<PendingSubscriptionSummaryRow[]> {
+  if (!isDbConfigured()) return [];
+  await ensureSchema();
+  const sql = getSql();
+  const safeLimit = Math.min(20, Math.max(1, Math.round(limit)));
+  return (await sql`
+    SELECT
+      sr.id,
+      sr.plan_id,
+      sr.amount_uzs,
+      sr.duration_days,
+      sr.promo_code,
+      sr.created_at,
+      u.public_id,
+      u.child_name
+    FROM subscription_requests sr
+    LEFT JOIN users u ON u.id = sr.user_id
+    WHERE sr.status = 'pending'
+    ORDER BY sr.created_at DESC
+    LIMIT ${safeLimit}
+  `) as PendingSubscriptionSummaryRow[];
+}
+
 export async function sendTelegramPhotoToAdmin(params: {
   botToken: string;
   chatId: string;
@@ -351,7 +432,13 @@ export async function sendTelegramPhotoToAdmin(params: {
   mime: string;
   captionHtml: string;
   inlineKeyboard: TelegramInlineButton[][];
-}): Promise<{ ok: boolean; fileId: string | null; messageId: number | null }> {
+}): Promise<{
+  ok: boolean;
+  fileId: string | null;
+  messageId: number | null;
+  status?: number;
+  errorDescription?: string;
+}> {
   try {
     const safeTokenPath = params.botToken.split(':').map(encodeURIComponent).join(':');
     const form = new FormData();
@@ -365,20 +452,26 @@ export async function sendTelegramPhotoToAdmin(params: {
     const resp = await fetch(`https://api.telegram.org/bot${safeTokenPath}/sendPhoto`, {
       method: 'POST',
       body: form,
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(15_000),
     });
-    if (!resp.ok) {
-      return { ok: false, fileId: null, messageId: null };
-    }
     const json = (await resp.json().catch(() => null)) as {
       ok?: boolean;
+      description?: string;
       result?: {
         message_id?: number;
         photo?: Array<{ file_id?: string }>;
       };
     } | null;
-    if (!json?.ok) {
-      return { ok: false, fileId: null, messageId: null };
+    if (!resp.ok || !json?.ok) {
+      const desc = json?.description || `HTTP ${resp.status}`;
+      console.error('Telegram sendPhoto failed:', resp.status, desc);
+      return {
+        ok: false,
+        fileId: null,
+        messageId: null,
+        status: resp.status,
+        errorDescription: desc,
+      };
     }
     const photos = json.result?.photo ?? [];
     const largest = photos.length > 0 ? photos[photos.length - 1] : undefined;
@@ -386,9 +479,12 @@ export async function sendTelegramPhotoToAdmin(params: {
       ok: true,
       fileId: largest?.file_id ?? null,
       messageId: typeof json.result?.message_id === 'number' ? json.result.message_id : null,
+      status: resp.status,
     };
-  } catch {
-    return { ok: false, fileId: null, messageId: null };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'network_error';
+    console.error('Telegram sendPhoto exception:', msg);
+    return { ok: false, fileId: null, messageId: null, errorDescription: msg };
   }
 }
 

@@ -6190,6 +6190,7 @@ h4,
   .bismillah-skip-btn {
     width: 100%;
   }
+}
 
 .parent-topbar-tools {
   display: inline-flex;
@@ -6203,60 +6204,7 @@ h4,
 }
 
 @media (max-width: 767px) {
-  .parent-topbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px 8px;
-    padding-bottom: 16px;
-  }
-
-  .parent-topbar-left {
-    grid-column: 1;
-    grid-row: 1;
-    min-width: 0;
-    gap: 8px;
-  }
-
-  .parent-topbar .brand-logo-img {
-    height: 28px;
-  }
-
-  .parent-topbar-title {
-    font-size: 1rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .parent-topbar-actions {
-    display: contents;
-  }
-
-  .parent-topbar-tools {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-    gap: 6px;
-  }
-
-  .parent-topbar-icon-btn {
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
-    padding: 0 10px;
-    justify-content: center;
-  }
-
-  .parent-topbar-exit-btn {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    width: 100%;
-    min-height: 46px;
-    justify-content: center;
-  }
-}
-
-.parent-toggle-row {
+  .parent-toggle-row {
     flex-direction: column;
     align-items: flex-start;
   }

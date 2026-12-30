@@ -38,7 +38,7 @@
       ]
     },
     {
-      "source": "/((?!api/|assets/|audio/|images/|icons/).*)",
+      "source": "/((?!api/|assets/|audio/|images/|icons/|sitemap\\.xml$).*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -162,6 +162,30 @@
     {
       "source": "/api/cron/daily-reminder",
       "destination": "/api/notifications?action=cron-daily-reminder"
+    },
+    {
+      "source": "/api/articles",
+      "destination": "/api/state?action=articles"
+    },
+    {
+      "source": "/api/articles/:slug",
+      "destination": "/api/state?action=article&slug=:slug"
+    },
+    {
+      "source": "/api/admin/overview",
+      "destination": "/api/state?action=admin-overview"
+    },
+    {
+      "source": "/api/admin/articles",
+      "destination": "/api/state?action=admin-articles"
+    },
+    {
+      "source": "/api/admin/promos",
+      "destination": "/api/state?action=admin-promos"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/state?action=sitemap"
     },
     {
       "source": "/((?!api/|assets/|audio/|images/|icons/|favicon\\.ico$|robots\\.txt$|sitemap\\.xml$|sw\\.js$|manifest\\.webmanifest$|google8f1cf543b71377ac\\.html$).*)",

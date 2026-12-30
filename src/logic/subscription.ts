@@ -48,7 +48,9 @@ export const SUPPORT_TELEGRAM_HANDLE = '@dasturchiotabek';
 
 export const FREE_DAILY_ROUNDS_LIMIT = 2;
 export const FREE_DAILY_SECONDS_LIMIT = 10 * 60; // 10 minutes
-export const MAX_RECEIPT_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB
+export const TARGET_RECEIPT_BYTES = 500 * 1024; // 500 KB target after compression
+export const MAX_RECEIPT_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB hard upload cap
+export const MAX_RAW_RECEIPT_INPUT_BYTES = 15 * 1024 * 1024; // 15 MB phone photo input cap
 export const SUBSCRIPTION_ACTIVATED_SEEN_KEY = 'alifbo_sub_activated_seen_expires_v1';
 
 export const ACTIVATED_SUBSCRIPTION_PERKS_UZ: readonly string[] = [
@@ -253,62 +255,157 @@ export function normalizeSubscriptionStatus(raw: unknown): SubscriptionStatus {
   };
 }
 
-/**
- * Downscale large phone screenshots client-side (max 1280px, JPEG 0.82)
- * so uploads stay fast and well under Vercel's payload limits.
- */
-export async function compressReceiptImage(file: File): Promise<Blob> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return file;
+function encodeCanvasAsJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function drawScaledToCanvas(
+  source: CanvasImageSource,
+  srcW: number,
+  srcH: number,
+  maxDim: number,
+): HTMLCanvasElement | null {
+  let w = Math.max(1, srcW);
+  let h = Math.max(1, srcH);
+  if (w > maxDim || h > maxDim) {
+    const scale = Math.min(maxDim / w, maxDim / h);
+    w = Math.max(1, Math.round(w * scale));
+    h = Math.max(1, Math.round(h * scale));
   }
-  if (file.size <= 350 * 1024 && (file.type === 'image/jpeg' || file.type === 'image/webp')) {
-    return file;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(source, 0, 0, w, h);
+  return canvas;
+}
+
+async function decodeImageSource(
+  file: Blob,
+): Promise<{ source: CanvasImageSource; width: number; height: number; cleanup: () => void } | null> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close?.(),
+      };
+    } catch {
+      // Fall back to HTMLImageElement
+    }
   }
 
-  return new Promise<Blob>((resolve) => {
+  return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
+    const timer = window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    }, 10_000);
     img.onload = () => {
-      try {
-        const maxDim = 1280;
-        let w = img.naturalWidth || img.width;
-        let h = img.naturalHeight || img.height;
-        if (w > maxDim || h > maxDim) {
-          const scale = Math.min(maxDim / w, maxDim / h);
-          w = Math.max(1, Math.round(w * scale));
-          h = Math.max(1, Math.round(h * scale));
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          URL.revokeObjectURL(url);
-          resolve(file);
-          return;
-        }
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        canvas.toBlob(
-          (blob) => {
-            URL.revokeObjectURL(url);
-            resolve(blob && blob.size < file.size ? blob : file);
-          },
-          'image/jpeg',
-          0.82,
-        );
-      } catch {
-        URL.revokeObjectURL(url);
-        resolve(file);
-      }
+      window.clearTimeout(timer);
+      resolve({
+        source: img,
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        cleanup: () => URL.revokeObjectURL(url),
+      });
     };
     img.onerror = () => {
+      window.clearTimeout(timer);
       URL.revokeObjectURL(url);
-      resolve(file);
+      resolve(null);
     };
     img.src = url;
   });
+}
+
+/**
+ * Aggressively downscale and compress phone receipt photos (2–15 MB) client-side:
+ * - Pass 1: max 1280px, JPEG quality 0.72
+ * - Pass 2 (if > 500 KB): max 1280px, JPEG quality 0.55
+ * - Pass 3 (if still > 500 KB): max 960px, JPEG quality 0.55
+ * Guarantees fast mobile uploads well under Vercel's payload limits.
+ */
+export async function compressReceiptImage(file: Blob): Promise<Blob> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return file;
+  }
+  if (file.size <= TARGET_RECEIPT_BYTES && (file.type === 'image/jpeg' || file.type === 'image/webp')) {
+    return file;
+  }
+
+  const decoded = await decodeImageSource(file);
+  if (!decoded) {
+    return file;
+  }
+
+  try {
+    const passes: Array<{ maxDim: number; quality: number }> = [
+      { maxDim: 1280, quality: 0.72 },
+      { maxDim: 1280, quality: 0.55 },
+      { maxDim: 960, quality: 0.55 },
+    ];
+    let bestBlob: Blob | null = null;
+    for (const pass of passes) {
+      const canvas = drawScaledToCanvas(decoded.source, decoded.width, decoded.height, pass.maxDim);
+      if (!canvas) break;
+      const encoded = await encodeCanvasAsJpeg(canvas, pass.quality);
+      if (encoded && (!bestBlob || encoded.size < bestBlob.size)) {
+        bestBlob = encoded;
+      }
+      if (bestBlob && bestBlob.size <= TARGET_RECEIPT_BYTES) {
+        break;
+      }
+    }
+    if (bestBlob && (bestBlob.size < file.size || file.size > TARGET_RECEIPT_BYTES)) {
+      return bestBlob;
+    }
+    return file;
+  } finally {
+    decoded.cleanup();
+  }
+}
+
+/** Map HTTP status codes (including non-JSON platform errors like Vercel 413) to clear Uzbek messages. */
+export function mapReceiptHttpErrorToUz(status: number, serverErrorUz?: string | null): string {
+  const cleanServerMsg = typeof serverErrorUz === 'string' ? serverErrorUz.trim() : '';
+  if (cleanServerMsg) {
+    return cleanServerMsg;
+  }
+  if (status === 413) {
+    return 'Rasm hajmi juda katta (413). Iltimos, kichikroq skrinshot yuklang.';
+  }
+  if (status === 401) {
+    return 'Sessiya muddati tugagan (401). Qaytadan hisobingizga kiring.';
+  }
+  if (status === 403) {
+    return 'So‘rov rad etildi (403). Sahifani yangilab qayta urinib ko‘ring.';
+  }
+  if (status === 400) {
+    return 'Chek rasmi yoki ma’lumoti noto‘g‘ri formatda (400). Boshqa rasm tanlab ko‘ring.';
+  }
+  if (status === 429) {
+    return 'Juda ko‘p chek yuborildi (429). Biroz kutib qaytadan urinib ko‘ring.';
+  }
+  if (status === 502 || status === 503 || status === 504) {
+    return `Server yoki Telegram vaqtincha band (${status}). Birozdan so‘ng qayta urinib ko‘ring yoki @dasturchiotabek ga yozing.`;
+  }
+  if (status >= 500) {
+    return `Serverda ichki xatolik yuz berdi (${status}). Qayta urinib ko‘ring yoki @dasturchiotabek ga yozing.`;
+  }
+  return `Chekni yuborishda xatolik yuz berdi (${status}). Qaytadan urinib ko‘ring.`;
 }
 
 export async function fetchSubscriptionStatusApi(): Promise<SubscriptionStatus | null> {
@@ -369,16 +466,24 @@ export async function validatePromoCodeApi(
 
 export async function submitSubscriptionReceiptApi(params: {
   planId: SubscriptionPlanId;
-  file: File;
+  file: Blob;
   promoCode?: string | null;
 }): Promise<
   | { ok: true; requestId: string; amountUzs: number; subscription: SubscriptionStatus }
   | { ok: false; code?: string; errorUz: string }
 > {
   try {
-    const preparedBlob = await compressReceiptImage(params.file);
+    const preparedBlob =
+      params.file.size <= TARGET_RECEIPT_BYTES &&
+      (params.file.type === 'image/jpeg' || params.file.type === 'image/webp')
+        ? params.file
+        : await compressReceiptImage(params.file);
     if (preparedBlob.size > MAX_RECEIPT_UPLOAD_BYTES) {
-      return { ok: false, errorUz: 'Rasm hajmi 2 MB dan oshmasligi kerak.' };
+      return {
+        ok: false,
+        code: 'file_too_large',
+        errorUz: 'Rasm hajmi siqilgandan keyin ham 2 MB dan katta. Iltimos, skrinshot olib yuklang.',
+      };
     }
 
     const form = new FormData();
@@ -386,14 +491,34 @@ export async function submitSubscriptionReceiptApi(params: {
     if (params.promoCode) {
       form.set('promoCode', params.promoCode);
     }
-    const ext = preparedBlob.type === 'image/png' ? 'png' : preparedBlob.type === 'image/webp' ? 'webp' : 'jpg';
+    const ext =
+      preparedBlob.type === 'image/png'
+        ? 'png'
+        : preparedBlob.type === 'image/webp'
+          ? 'webp'
+          : 'jpg';
     form.set('receipt', preparedBlob, `chek.${ext}`);
 
-    const res = await fetch('/api/notifications?action=subscription-receipt', {
-      method: 'POST',
-      credentials: 'include',
-      body: form,
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId =
+      controller && typeof window !== 'undefined'
+        ? window.setTimeout(() => controller.abort(), 25_000)
+        : null;
+
+    let res: Response;
+    try {
+      res = await fetch('/api/notifications?action=subscription-receipt', {
+        method: 'POST',
+        credentials: 'include',
+        body: form,
+        signal: controller?.signal,
+      });
+    } finally {
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
+    }
+
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
       code?: string;
@@ -406,8 +531,8 @@ export async function submitSubscriptionReceiptApi(params: {
     if (!res.ok || !data?.ok || !data.requestId) {
       return {
         ok: false,
-        code: data?.code,
-        errorUz: data?.errorUz || 'Chekni yuborishda xatolik yuz berdi. Qaytadan urinib ko‘ring.',
+        code: data?.code ?? `http_${res.status}`,
+        errorUz: mapReceiptHttpErrorToUz(res.status, data?.errorUz),
       };
     }
 
@@ -417,9 +542,17 @@ export async function submitSubscriptionReceiptApi(params: {
       amountUzs: typeof data.amountUzs === 'number' ? data.amountUzs : 0,
       subscription: normalizeSubscriptionStatus(data.subscription),
     };
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return {
+        ok: false,
+        code: 'timeout',
+        errorUz: 'Yuklash vaqti tugadi. Internet tezligini tekshirib qaytadan urinib ko‘ring.',
+      };
+    }
     return {
       ok: false,
+      code: 'network_error',
       errorUz: 'Server bilan bog‘lanib bo‘lmadi. Internetni tekshiring.',
     };
   }

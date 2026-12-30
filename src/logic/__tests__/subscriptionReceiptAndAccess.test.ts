@@ -17,7 +17,9 @@ import {
   FREE_DAILY_SECONDS_LIMIT,
   isFreeDailyLimitReached,
   isWorldLockedForUser,
+  mapReceiptHttpErrorToUz,
   normalizePromoCodeInput,
+  submitSubscriptionReceiptApi,
 } from '../subscription';
 
 const ROOT = path.resolve(__dirname, '../../..');
@@ -215,5 +217,35 @@ describe('Subscription Access, Promo Codes, Receipt Validation & API Cap', () =>
     const resAdminOffHint = await handleTelegramWebhook(makeWebhookReq(7746735371, '/promo_off'));
     expect(resAdminOffHint.status).toBe(200);
     expect(sentMessages.at(-1)?.text).toContain('/promo_off KOD');
+  });
+
+  it('maps HTTP 413/401/400/429/500 non-JSON responses to clear Uzbek errors instead of network error', async () => {
+    expect(mapReceiptHttpErrorToUz(413)).toContain('413');
+    expect(mapReceiptHttpErrorToUz(401)).toContain('401');
+    expect(mapReceiptHttpErrorToUz(400)).toContain('400');
+    expect(mapReceiptHttpErrorToUz(429)).toContain('429');
+    expect(mapReceiptHttpErrorToUz(500)).toContain('500');
+    expect(mapReceiptHttpErrorToUz(500, 'Aniq server xatosi')).toBe('Aniq server xatosi');
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('FUNCTION_PAYLOAD_TOO_LARGE', {
+        status: 413,
+        headers: { 'Content-Type': 'text/plain' },
+      }),
+    );
+
+    const tinyJpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])], {
+      type: 'image/jpeg',
+    });
+    const res = await submitSubscriptionReceiptApi({
+      planId: '3m',
+      file: tinyJpeg,
+    });
+
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.errorUz).toContain('413');
+      expect(res.errorUz).not.toContain('Internetni tekshiring');
+    }
   });
 });

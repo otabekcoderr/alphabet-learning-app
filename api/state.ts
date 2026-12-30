@@ -1,4 +1,14 @@
 import { ensureSchema, getSql, isDbConfigured } from './_lib/db.js';
+import {
+  handleAdminArticlesMutation,
+  handleAdminOverview,
+  handleAdminPromosMutation,
+} from './_lib/admin.js';
+import {
+  buildDynamicSitemapXml,
+  getPublishedArticleBySlugFromDb,
+  listPublishedArticlesFromDb,
+} from './_lib/articles.js';
 import { handleHealthCheck } from './_lib/health.js';
 import { consumeRateLimit, isAllowedAppOrigin } from './_lib/rateLimit.js';
 import { dbUnavailableResponse, getSessionUserId, jsonResponse } from './_lib/session.js';
@@ -181,6 +191,81 @@ export async function GET(request: Request): Promise<Response> {
   if (action === 'health' || url.pathname.endsWith('/health')) {
     return handleHealthCheck();
   }
+  if (action === 'sitemap') {
+    const SITEMAP_DB_TIMEOUT_MS = 2500;
+    try {
+      if (isDbConfigured()) {
+        const dbData = await Promise.race([
+          listPublishedArticlesFromDb(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), SITEMAP_DB_TIMEOUT_MS)),
+        ]);
+        if (dbData) {
+          const xml = buildDynamicSitemapXml(dbData.articles, dbData.suppressedSlugs);
+          return new Response(xml, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/xml; charset=utf-8',
+              'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
+            },
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Dynamic sitemap DB fallback:', err instanceof Error ? err.message : 'err');
+    }
+    const fallbackXml = buildDynamicSitemapXml();
+    return new Response(fallbackXml, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+      },
+    });
+  }
+  if (action === 'articles') {
+    const category = (url.searchParams.get('category') || '').trim() || undefined;
+    try {
+      const data = await listPublishedArticlesFromDb(category);
+      return jsonResponse(
+        {
+          ok: true,
+          dbConfigured: isDbConfigured(),
+          articles: data.articles,
+          suppressedSlugs: data.suppressedSlugs,
+        },
+        200,
+        { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' },
+      );
+    } catch (err) {
+      console.error('Articles list error:', err instanceof Error ? err.message : 'err');
+      return jsonResponse({ ok: false, errorUz: 'Maqolalarni yuklashda xatolik.' }, 500);
+    }
+  }
+  if (action === 'article') {
+    const slug = (url.searchParams.get('slug') || '').trim();
+    if (!slug) {
+      return jsonResponse({ ok: false, errorUz: 'Maqola manzili ko‘rsatilmagan.' }, 400);
+    }
+    try {
+      const res = await getPublishedArticleBySlugFromDb(slug);
+      return jsonResponse(
+        {
+          ok: true,
+          dbConfigured: isDbConfigured(),
+          article: res.article,
+          suppressed: res.suppressed,
+        },
+        200,
+        { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' },
+      );
+    } catch (err) {
+      console.error('Article detail error:', err instanceof Error ? err.message : 'err');
+      return jsonResponse({ ok: false, errorUz: 'Maqolani yuklashda xatolik.' }, 500);
+    }
+  }
+  if (action === 'admin-overview') {
+    return handleAdminOverview(request);
+  }
 
   if (!isDbConfigured()) {
     return dbUnavailableResponse();
@@ -209,6 +294,13 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function PUT(request: Request): Promise<Response> {
+  const action = (new URL(request.url).searchParams.get('action') || '').trim().toLowerCase();
+  if (action === 'admin-articles') {
+    return handleAdminArticlesMutation(request);
+  }
+  if (action === 'admin-promos') {
+    return handleAdminPromosMutation(request);
+  }
   if (!isAllowedAppOrigin(request)) {
     return jsonResponse(
       { ok: false, code: 'state_forbidden_origin', errorUz: 'Ruxsat etilmagan manba.' },
@@ -298,4 +390,26 @@ export async function PUT(request: Request): Promise<Response> {
     console.error('State PUT error:', err);
     return jsonResponse({ ok: false, errorUz: "Ma’lumotni saqlashda xatolik." }, 500);
   }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const action = (new URL(request.url).searchParams.get('action') || '').trim().toLowerCase();
+  if (action === 'admin-articles') {
+    return handleAdminArticlesMutation(request);
+  }
+  if (action === 'admin-promos') {
+    return handleAdminPromosMutation(request);
+  }
+  return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." }, 400);
+}
+
+export async function DELETE(request: Request): Promise<Response> {
+  const action = (new URL(request.url).searchParams.get('action') || '').trim().toLowerCase();
+  if (action === 'admin-articles') {
+    return handleAdminArticlesMutation(request);
+  }
+  if (action === 'admin-promos') {
+    return handleAdminPromosMutation(request);
+  }
+  return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." }, 400);
 }

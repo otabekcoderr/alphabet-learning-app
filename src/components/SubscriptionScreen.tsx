@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react';
 import {
   ACTIVATED_SUBSCRIPTION_PERKS_UZ,
+  compressReceiptImage,
   computeDiscountedPriceUzs,
   DEFAULT_SELECTED_PLAN_ID,
   EMPTY_SUBSCRIPTION_STATUS,
   formatSubscriptionDateUz,
   formatUzs,
   getSubscriptionPlan,
+  MAX_RAW_RECEIPT_INPUT_BYTES,
   MAX_RECEIPT_UPLOAD_BYTES,
   normalizePromoCodeInput,
   PAYMENT_CARD_INFO,
@@ -96,8 +98,10 @@ export function SubscriptionScreen({
     discountPercent: number;
   } | null>(null);
 
-  // Receipt upload state
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  // Receipt upload state (stores compressed blob + original display name)
+  const [receiptFile, setReceiptFile] = useState<Blob | null>(null);
+  const [receiptFileName, setReceiptFileName] = useState<string>('');
+  const [receiptCompressing, setReceiptCompressing] = useState(false);
   const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -181,26 +185,39 @@ export function SubscriptionScreen({
     setPromoError(null);
   };
 
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     event.target.value = '';
     setSubmitError(null);
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
+    if (file.type && !file.type.startsWith('image/')) {
       setSubmitError('Faqat rasm faylini (JPG, PNG, WebP) yuklang.');
       return;
     }
-    if (file.size > MAX_RECEIPT_UPLOAD_BYTES * 4) {
-      setSubmitError('Rasm hajmi juda katta (maksimum 8 MB gacha rasm tanlang).');
+    if (file.size > MAX_RAW_RECEIPT_INPUT_BYTES) {
+      setSubmitError('Rasm hajmi juda katta (maksimum 15 MB gacha rasm tanlang).');
       return;
     }
 
-    if (receiptPreviewUrl) {
-      URL.revokeObjectURL(receiptPreviewUrl);
+    setReceiptCompressing(true);
+    try {
+      const compressed = await compressReceiptImage(file);
+      if (compressed.size > MAX_RECEIPT_UPLOAD_BYTES) {
+        setSubmitError('Rasm hajmi siqilgandan keyin ham 2 MB dan katta. Iltimos, skrinshot yuklang.');
+        return;
+      }
+      if (receiptPreviewUrl) {
+        URL.revokeObjectURL(receiptPreviewUrl);
+      }
+      setReceiptFile(compressed);
+      setReceiptFileName(file.name || 'chek.jpg');
+      setReceiptPreviewUrl(URL.createObjectURL(compressed));
+    } catch {
+      setSubmitError('Rasmni tayyorlashda xatolik yuz berdi. Boshqa rasm tanlab ko‘ring.');
+    } finally {
+      setReceiptCompressing(false);
     }
-    setReceiptFile(file);
-    setReceiptPreviewUrl(URL.createObjectURL(file));
   };
 
   const handleClearReceipt = () => {
@@ -209,12 +226,13 @@ export function SubscriptionScreen({
       URL.revokeObjectURL(receiptPreviewUrl);
     }
     setReceiptFile(null);
+    setReceiptFileName('');
     setReceiptPreviewUrl(null);
     setSubmitError(null);
   };
 
   const handleSubmitReceipt = async () => {
-    if (!canUploadReceipt || !receiptFile || submitBusy) return;
+    if (!canUploadReceipt || !receiptFile || submitBusy || receiptCompressing) return;
     setSubmitBusy(true);
     setSubmitError(null);
 
@@ -234,6 +252,7 @@ export function SubscriptionScreen({
     playFeedbackChime('chime');
     setSubmittedSuccess(true);
     setReceiptFile(null);
+    setReceiptFileName('');
     if (receiptPreviewUrl) {
       URL.revokeObjectURL(receiptPreviewUrl);
       setReceiptPreviewUrl(null);
@@ -619,11 +638,16 @@ export function SubscriptionScreen({
                 accept="image/jpeg,image/png,image/webp,image/*"
                 className="tariffs-file-input-hidden"
                 style={{ display: 'none' }}
-                onChange={handleFileChange}
+                onChange={(e) => void handleFileChange(e)}
                 aria-label="Chek skrinshotini tanlash"
               />
 
-              {receiptPreviewUrl && receiptFile ? (
+              {receiptCompressing ? (
+                <div className="tariffs-upload-dropzone" role="status" aria-live="polite">
+                  <span className="tariffs-upload-label">Rasm tayyorlanmoqda...</span>
+                  <span className="tariffs-upload-sub">Hajmi avtomatik kichraytirilmoqda</span>
+                </div>
+              ) : receiptPreviewUrl && receiptFile ? (
                 <div className="tariffs-upload-preview">
                   <img
                     src={receiptPreviewUrl}
@@ -631,9 +655,11 @@ export function SubscriptionScreen({
                     className="tariffs-upload-thumb"
                   />
                   <div className="tariffs-upload-preview-meta">
-                    <strong className="tariffs-upload-filename">{receiptFile.name}</strong>
+                    <strong className="tariffs-upload-filename">
+                      {receiptFileName || 'chek.jpg'}
+                    </strong>
                     <span className="muted-text">
-                      {(receiptFile.size / 1024).toFixed(0)} KB · Tayyor
+                      {Math.max(1, Math.round(receiptFile.size / 1024))} KB · Tayyor
                     </span>
                     <div className="tariffs-upload-preview-actions">
                       <button
@@ -661,7 +687,7 @@ export function SubscriptionScreen({
                 >
                   <Upload size={24} className="tariffs-upload-icon" aria-hidden="true" />
                   <span className="tariffs-upload-label">↑ Rasmni tanlash</span>
-                  <span className="tariffs-upload-sub">JPG, PNG yoki WebP · Maksimum 2 MB</span>
+                  <span className="tariffs-upload-sub">JPG, PNG yoki WebP · Avtomatik siqiladi</span>
                 </button>
               )}
 
@@ -684,7 +710,7 @@ export function SubscriptionScreen({
                 <button
                   type="button"
                   className="btn-3d-orange tariffs-submit-btn"
-                  disabled={!receiptFile || submitBusy}
+                  disabled={!receiptFile || submitBusy || receiptCompressing}
                   onClick={() => void handleSubmitReceipt()}
                 >
                   {submitBusy ? 'Yuborilmoqda...' : 'Tasdiqlashga yuborish'}
