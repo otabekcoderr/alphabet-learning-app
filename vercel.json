@@ -38,7 +38,7 @@
       ]
     },
     {
-      "source": "/((?!api/|assets/|audio/|images/|icons/).*)",
+      "source": "/((?!api/|assets/|audio/|images/|icons/|sitemap\\.xml$).*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -182,6 +182,10 @@
     {
       "source": "/api/admin/promos",
       "destination": "/api/state?action=admin-promos"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/state?action=sitemap"
     },
     {
       "source": "/((?!api/|assets/|audio/|images/|icons/|favicon\\.ico$|robots\\.txt$|sitemap\\.xml$|sw\\.js$|manifest\\.webmanifest$|google8f1cf543b71377ac\\.html$).*)",

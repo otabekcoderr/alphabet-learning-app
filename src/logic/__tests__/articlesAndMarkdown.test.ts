@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  buildDynamicSitemapXml,
   estimateReadMinutes,
   normalizeArticleSlug,
+  SEED_ARTICLE_SITEMAP_ENTRIES,
   validateArticlePayload,
 } from '../../../api/_lib/articles';
 import {
@@ -135,5 +137,71 @@ describe('Articles routing, seed suppression & cover assets', () => {
       expect(valid.data.slug).toBe('bolalar-uchun-qisqa-dars-rejasi');
       expect(valid.data.coverKey).toBe('clock_soat');
     }
+  });
+});
+
+describe('Dynamic /sitemap.xml builder & ParentCorner structure', () => {
+  it('keeps SEED_ARTICLE_SITEMAP_ENTRIES in sync with SEED_ARTICLES', () => {
+    expect(SEED_ARTICLE_SITEMAP_ENTRIES.map((e) => e.slug)).toEqual(
+      SEED_ARTICLES.map((a) => a.slug),
+    );
+  });
+
+  it('builds valid XML with canonical /obuna, merges published DB articles, and excludes suppressedSlugs', () => {
+    const firstSeed = SEED_ARTICLES[0]!;
+    const xml = buildDynamicSitemapXml(
+      [
+        {
+          slug: 'yangi-db-maqola-2027',
+          isPublished: true,
+          publishedAt: '2027-01-15T10:00:00.000Z',
+          updatedAt: '2027-01-16T10:00:00.000Z',
+        },
+        {
+          slug: 'draft-yashirin-maqola',
+          isPublished: false,
+          publishedAt: null,
+          updatedAt: '2027-01-16T10:00:00.000Z',
+        },
+      ],
+      [firstSeed.slug],
+    );
+
+    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(xml).toContain('<loc>https://www.zukkokids.uz/</loc>');
+    expect(xml).toContain('<loc>https://www.zukkokids.uz/maqolalar</loc>');
+    expect(xml).toContain('<loc>https://www.zukkokids.uz/obuna</loc>');
+    expect(xml).not.toContain('/tariflar</loc>');
+    expect(xml).toContain('<loc>https://www.zukkokids.uz/maxfiylik</loc>');
+    expect(xml).toContain('<loc>https://www.zukkokids.uz/shartlar</loc>');
+    expect(xml).toContain('<loc>https://www.zukkokids.uz/maqolalar/yangi-db-maqola-2027</loc>');
+    expect(xml).not.toContain('draft-yashirin-maqola');
+    expect(xml).not.toContain(firstSeed.slug);
+    expect(xml).toContain('<lastmod>2027-01-16</lastmod>');
+  });
+
+  it('wires /sitemap.xml rewrite in vercel.json and excludes sitemap.xml from no-cache catch-all', () => {
+    const vercelJson = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'),
+    ) as {
+      headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+      rewrites: Array<{ source: string; destination: string }>;
+    };
+
+    const sitemapRewrite = vercelJson.rewrites.find((r) => r.source === '/sitemap.xml');
+    expect(sitemapRewrite?.destination).toBe('/api/state?action=sitemap');
+
+    const catchAllNoCache = vercelJson.headers.find((h) => h.source.includes('api/|assets/'));
+    expect(catchAllNoCache?.source).toContain('sitemap\\.xml$');
+  });
+
+  it('organizes ParentCorner with dedicated parentCorner.css, 3 Settings groups, and clean legal footer', () => {
+    const parentSrc = fs.readFileSync(path.join(ROOT, 'src/components/ParentCorner.tsx'), 'utf8');
+    expect(parentSrc).toContain("import '../styles/parentCorner.css'");
+    expect(parentSrc).toContain('1. Bola va Dars');
+    expect(parentSrc).toContain('2. Obuna va Hisob');
+    expect(parentSrc).toContain('3. Ilova va Xavfsizlik');
+    expect(parentSrc).toContain('parent-articles-feature-card');
+    expect(parentSrc).toContain('parent-inline-tab-articles');
   });
 });

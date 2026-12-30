@@ -170,4 +170,11 @@ for (const art of articles) {
   fs.writeFileSync(path.join(artDir, 'index.html'), artHtml, 'utf8');
 }
 
+// 3) Remove copied static dist/sitemap.xml so Vercel rewrites /sitemap.xml -> /api/state?action=sitemap
+// (public/sitemap.xml stays in git as a static backup and for unit tests).
+const distSitemapPath = path.join(distDir, 'sitemap.xml');
+if (fs.existsSync(distSitemapPath)) {
+  fs.rmSync(distSitemapPath, { force: true });
+}
+
 console.log(`prerender_articles: emitted /maqolalar + ${articles.length} article SEO shells.`);

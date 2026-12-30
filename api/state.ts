@@ -5,6 +5,7 @@ import {
   handleAdminPromosMutation,
 } from './_lib/admin.js';
 import {
+  buildDynamicSitemapXml,
   getPublishedArticleBySlugFromDb,
   listPublishedArticlesFromDb,
 } from './_lib/articles.js';
@@ -189,6 +190,37 @@ export async function GET(request: Request): Promise<Response> {
   const action = (url.searchParams.get('action') || '').trim().toLowerCase();
   if (action === 'health' || url.pathname.endsWith('/health')) {
     return handleHealthCheck();
+  }
+  if (action === 'sitemap') {
+    const SITEMAP_DB_TIMEOUT_MS = 2500;
+    try {
+      if (isDbConfigured()) {
+        const dbData = await Promise.race([
+          listPublishedArticlesFromDb(),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), SITEMAP_DB_TIMEOUT_MS)),
+        ]);
+        if (dbData) {
+          const xml = buildDynamicSitemapXml(dbData.articles, dbData.suppressedSlugs);
+          return new Response(xml, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/xml; charset=utf-8',
+              'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
+            },
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Dynamic sitemap DB fallback:', err instanceof Error ? err.message : 'err');
+    }
+    const fallbackXml = buildDynamicSitemapXml();
+    return new Response(fallbackXml, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+      },
+    });
   }
   if (action === 'articles') {
     const category = (url.searchParams.get('category') || '').trim() || undefined;

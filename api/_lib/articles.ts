@@ -386,3 +386,96 @@ export async function softDeleteArticleBySlugForAdmin(params: {
 
   return { ok: true, slug };
 }
+
+export interface SitemapArticleSeed {
+  slug: string;
+  lastmod: string;
+}
+
+export const SITE_ORIGIN = 'https://www.zukkokids.uz';
+
+export const SEED_ARTICLE_SITEMAP_ENTRIES: readonly SitemapArticleSeed[] = [
+  { slug: 'bolani-boginlab-oqishga-qanday-orgatish-kerak', lastmod: '2026-12-26' },
+  { slug: 'kuniga-15-daqiqa-soglom-ekran-vaqti-qoidasi', lastmod: '2026-12-26' },
+  { slug: 'ozbek-alifbosida-o-g-sh-ch-ng-harflarini-orgatish', lastmod: '2026-12-26' },
+  { slug: 'ovoz-chiqarib-oqish-bola-nutqi-va-xotirasiga-tasiri', lastmod: '2026-12-26' },
+  { slug: '1-sinfga-tayyorgarlik-ota-ona-uchun-cheklis', lastmod: '2026-12-26' },
+] as const;
+
+function escapeXml(raw: string): string {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function toSitemapDate(isoOrDate: string | null | undefined, fallback = '2026-12-30'): string {
+  if (!isoOrDate) return fallback;
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(isoOrDate.trim());
+  return match?.[1] ?? fallback;
+}
+
+export function buildDynamicSitemapXml(
+  dbArticles: readonly Pick<ArticleDto, 'slug' | 'updatedAt' | 'publishedAt' | 'isPublished'>[] = [],
+  suppressedSlugs: readonly string[] = [],
+): string {
+  const suppressedSet = new Set(suppressedSlugs.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const mergedArticles = new Map<string, string>();
+
+  for (const seed of SEED_ARTICLE_SITEMAP_ENTRIES) {
+    if (!suppressedSet.has(seed.slug)) {
+      mergedArticles.set(seed.slug, seed.lastmod);
+    }
+  }
+
+  for (const art of dbArticles) {
+    if (!art.isPublished) continue;
+    const slug = normalizeArticleSlug(art.slug);
+    if (!isValidArticleSlug(slug) || suppressedSet.has(slug)) continue;
+    const lastmod = toSitemapDate(art.updatedAt || art.publishedAt);
+    mergedArticles.set(slug, lastmod);
+  }
+
+  let latestArticleDate = '2026-12-30';
+  for (const dateStr of mergedArticles.values()) {
+    if (dateStr > latestArticleDate) {
+      latestArticleDate = dateStr;
+    }
+  }
+
+  const urls: Array<{ loc: string; lastmod: string; changefreq: string; priority: string }> = [
+    { loc: `${SITE_ORIGIN}/`, lastmod: '2026-12-30', changefreq: 'weekly', priority: '1.0' },
+    {
+      loc: `${SITE_ORIGIN}/maqolalar`,
+      lastmod: latestArticleDate,
+      changefreq: 'weekly',
+      priority: '0.8',
+    },
+  ];
+
+  for (const [slug, lastmod] of mergedArticles.entries()) {
+    urls.push({
+      loc: `${SITE_ORIGIN}/maqolalar/${slug}`,
+      lastmod,
+      changefreq: 'monthly',
+      priority: '0.7',
+    });
+  }
+
+  urls.push(
+    { loc: `${SITE_ORIGIN}/obuna`, lastmod: '2026-12-30', changefreq: 'monthly', priority: '0.6' },
+    { loc: `${SITE_ORIGIN}/maxfiylik`, lastmod: '2026-12-26', changefreq: 'monthly', priority: '0.4' },
+    { loc: `${SITE_ORIGIN}/shartlar`, lastmod: '2026-12-26', changefreq: 'monthly', priority: '0.4' },
+  );
+
+  const itemsXml = urls
+    .map(
+      (u) =>
+        `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <lastmod>${escapeXml(u.lastmod)}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`,
+    )
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${itemsXml}\n</urlset>\n`;
+}
