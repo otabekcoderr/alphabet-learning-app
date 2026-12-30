@@ -9,6 +9,7 @@ import {
   type UserRow,
 } from './db.js';
 import { jsonResponse } from './session.js';
+import { fetchAdminStatsSummary } from './admin.js';
 import {
   clearTelegramInlineKeyboard,
   deactivatePromoCode,
@@ -16,7 +17,10 @@ import {
   grantSubscriptionByPublicId,
   isAuthorizedTelegramAdmin,
   listActivePromoCodes,
+  listAllPromoCodes,
+  listPendingSubscriptionRequests,
   reviewSubscriptionRequest,
+  setPromoCodeActive,
   upsertPromoCode,
 } from './subscription.js';
 import {
@@ -796,6 +800,180 @@ async function handleAdminPromoCommand(
   }
 }
 
+export function buildAdminMenuKeyboard(appOrigin: string): TelegramInlineButton[][] {
+  const keyboard: TelegramInlineButton[][] = [
+    [
+      { text: '📊 Statistika', callback_data: 'adm_stats' },
+      { text: '🏷 Promokodlar', callback_data: 'adm_promos' },
+    ],
+    [{ text: '⏳ Kutilayotgan cheklar', callback_data: 'adm_pending' }],
+  ];
+  if (isPublicHttpsOrigin(appOrigin)) {
+    const cleanOrigin = appOrigin.replace(/\/+$/, '');
+    keyboard.push([
+      {
+        text: '📝 Veb-Admin (Maqolalar & Promolar)',
+        web_app: { url: `${cleanOrigin}/admin` },
+      },
+    ]);
+  }
+  return keyboard;
+}
+
+async function sendAdminMenuMessage(
+  botToken: string,
+  chatId: number,
+  appOrigin: string,
+): Promise<void> {
+  const text = [
+    '🛠 <b>ZukkoKids Admin Paneli</b>',
+    '',
+    'Quyidagi bo‘limlardan birini tanlang:',
+    '',
+    '⚡ <b>Tezkor buyruqlar:</b>',
+    '• Promokod yaratish: <code>/promo YANGIYIL20 20</code>',
+    '• Promokodni o‘chirish: <code>/promo_off YANGIYIL20</code>',
+    '• Obuna berish: <code>/obuna 48291034 30</code>',
+  ].join('\n');
+  await sendTelegramMessage(botToken, chatId, text, buildAdminMenuKeyboard(appOrigin));
+}
+
+async function sendAdminPromosPanel(
+  botToken: string,
+  chatId: number,
+  appOrigin: string,
+): Promise<void> {
+  const promos = await listAllPromoCodes();
+  const keyboard: TelegramInlineButton[][] = [];
+
+  if (promos.length === 0) {
+    keyboard.push([{ text: '⬅️ Admin menyu', callback_data: 'adm_menu' }]);
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      '🏷 <b>Promokodlar</b>\n\nHozircha promokodlar yo‘q.\n\n⚡ Yangi yaratish:\n<code>/promo YANGIYIL20 20</code>',
+      keyboard,
+    );
+    return;
+  }
+
+  const lines = promos.slice(0, 12).map((p) => {
+    const badge = p.active ? '🟢 Faol' : '⚪️ O‘chiq';
+    return `${badge} · <code>${escapeHtml(p.code)}</code> — <b>-${p.discount_percent}%</b> (${p.uses_count} marta)`;
+  });
+
+  for (const p of promos.slice(0, 8)) {
+    keyboard.push([
+      p.active
+        ? { text: `🔕 ${p.code} (-${p.discount_percent}%) — O‘chirish`, callback_data: `adm_promo_off:${p.code}` }
+        : { text: `✅ ${p.code} (-${p.discount_percent}%) — Yoqish`, callback_data: `adm_promo_on:${p.code}` },
+    ]);
+  }
+  keyboard.push([{ text: '🔄 Yangilash', callback_data: 'adm_promos' }, { text: '⬅️ Menyu', callback_data: 'adm_menu' }]);
+  if (isPublicHttpsOrigin(appOrigin)) {
+    keyboard.push([
+      { text: '📝 Veb-Adminda boshqarish', web_app: { url: `${appOrigin.replace(/\/+$/, '')}/admin` } },
+    ]);
+  }
+
+  await sendTelegramMessage(
+    botToken,
+    chatId,
+    `🏷 <b>Promokodlar (${promos.length} ta)</b>\n\n${lines.join('\n')}\n\n⚡ Yangi yaratish: <code>/promo KOD FOIZ</code>\nMasalan: <code>/promo YANGIYIL20 20</code>`,
+    keyboard,
+  );
+}
+
+async function handleAdminPanelCallback(
+  botToken: string,
+  cb: TelegramCallbackQuery,
+  appOrigin: string,
+): Promise<void> {
+  const cbChatId = cb.message?.chat?.id;
+  if (!isAuthorizedTelegramAdmin(cb.from.id, cbChatId)) {
+    await answerTelegramCallbackQuery(botToken, cb.id, 'Ruxsat yo‘q.');
+    return;
+  }
+  if (cbChatId === undefined) {
+    await answerTelegramCallbackQuery(botToken, cb.id);
+    return;
+  }
+
+  const data = cb.data || '';
+  if (data === 'adm_menu') {
+    await answerTelegramCallbackQuery(botToken, cb.id);
+    await sendAdminMenuMessage(botToken, cbChatId, appOrigin);
+    return;
+  }
+
+  if (data === 'adm_stats') {
+    await answerTelegramCallbackQuery(botToken, cb.id);
+    const stats = await fetchAdminStatsSummary();
+    const text = [
+      '📊 <b>ZukkoKids — Qisqa Statistika</b>',
+      '',
+      `👥 Jami hisoblar: <b>${stats.totalUsers}</b>`,
+      `💎 Faol obunalar: <b>${stats.activeSubscriptions}</b>`,
+      `⏳ Kutilayotgan cheklar: <b>${stats.pendingReceipts}</b>`,
+      `🏷 Faol promokodlar: <b>${stats.activePromos}</b>`,
+      `📰 DB maqolalar: <b>${stats.publishedDbArticles}</b> chop etilgan · <b>${stats.draftDbArticles}</b> qoralama`,
+    ].join('\n');
+    await sendTelegramMessage(botToken, cbChatId, text, [
+      [{ text: '🔄 Yangilash', callback_data: 'adm_stats' }, { text: '⬅️ Menyu', callback_data: 'adm_menu' }],
+    ]);
+    return;
+  }
+
+  if (data === 'adm_promos') {
+    await answerTelegramCallbackQuery(botToken, cb.id);
+    await sendAdminPromosPanel(botToken, cbChatId, appOrigin);
+    return;
+  }
+
+  if (data.startsWith('adm_promo_off:') || data.startsWith('adm_promo_on:')) {
+    const nextActive = data.startsWith('adm_promo_on:');
+    const code = data.slice(nextActive ? 13 : 14).trim();
+    const res = await setPromoCodeActive(code, nextActive);
+    await answerTelegramCallbackQuery(
+      botToken,
+      cb.id,
+      res.ok ? (nextActive ? `✅ ${res.code} yoqildi` : `🔕 ${res.code} o‘chirildi`) : res.errorUz,
+    );
+    await sendAdminPromosPanel(botToken, cbChatId, appOrigin);
+    return;
+  }
+
+  if (data === 'adm_pending') {
+    await answerTelegramCallbackQuery(botToken, cb.id);
+    const pending = await listPendingSubscriptionRequests(8);
+    if (pending.length === 0) {
+      await sendTelegramMessage(
+        botToken,
+        cbChatId,
+        '✅ Kutilayotgan to‘lov cheklari yo‘q!',
+        [[{ text: '⬅️ Admin menyu', callback_data: 'adm_menu' }]],
+      );
+      return;
+    }
+    const lines = pending.map((r) => {
+      const idStr = r.public_id ? formatAccountPublicId(r.public_id) : 'ID yo‘q';
+      const promoPart = r.promo_code ? ` · 🏷 ${escapeHtml(r.promo_code)}` : '';
+      return `• 🆔 <code>${escapeHtml(idStr)}</code> (${escapeHtml(r.child_name || 'Bolajon')}) — <b>${formatUzsAmount(r.amount_uzs)} so‘m</b> (+${r.duration_days} kun${promoPart})`;
+    });
+    const keyboard: TelegramInlineButton[][] = pending.slice(0, 5).map((r) => [
+      { text: `✅ +${r.duration_days}k (${r.public_id ?? r.id.slice(-4)})`, callback_data: `sub_ok:${r.id}` },
+      { text: '❌ Rad', callback_data: `sub_no:${r.id}` },
+    ]);
+    keyboard.push([{ text: '⬅️ Admin menyu', callback_data: 'adm_menu' }]);
+    await sendTelegramMessage(
+      botToken,
+      cbChatId,
+      `⏳ <b>Kutilayotgan cheklar (${pending.length} ta):</b>\n\n${lines.join('\n')}`,
+      keyboard,
+    );
+  }
+}
+
 export async function handleTelegramWebhook(request: Request): Promise<Response> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
   if (!botToken) {
@@ -833,6 +1011,10 @@ export async function handleTelegramWebhook(request: Request): Promise<Response>
       if (cb.data?.startsWith('sub_no:')) {
         const requestId = cb.data.slice(7).trim();
         await handleAdminSubscriptionCallback(botToken, cb, 'rejected', requestId);
+        return jsonResponse({ ok: true });
+      }
+      if (cb.data?.startsWith('adm_')) {
+        await handleAdminPanelCallback(botToken, cb, appOrigin);
         return jsonResponse({ ok: true });
       }
       await answerTelegramCallbackQuery(botToken, cb.id);
@@ -880,6 +1062,12 @@ export async function handleTelegramWebhook(request: Request): Promise<Response>
         await handleReminderCommandOrAction(botToken, msg.chat.id, msg.from, 'on');
       } else if (command === '/eslatma_off') {
         await handleReminderCommandOrAction(botToken, msg.chat.id, msg.from, 'off');
+      } else if (command === '/admin') {
+        if (!isAuthorizedTelegramAdmin(msg.from.id, msg.chat.id)) {
+          await sendTelegramMessage(botToken, msg.chat.id, 'Bu buyruq faqat administrator uchun.');
+        } else {
+          await sendAdminMenuMessage(botToken, msg.chat.id, appOrigin);
+        }
       } else if (
         command === '/promo' ||
         command === '/promo_off' ||

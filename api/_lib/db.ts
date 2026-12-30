@@ -66,6 +66,7 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
         to_regclass('public.api_rate_limits') AS limits_tbl,
         to_regclass('public.subscription_requests') AS sub_req_tbl,
         to_regclass('public.promo_codes') AS promo_tbl,
+        to_regclass('public.articles') AS articles_tbl,
         EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'current_streak_days'
@@ -77,7 +78,11 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
         EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'telegram_login_sessions' AND column_name = 'link_user_id'
-        ) AS has_tg_link_col
+        ) AS has_tg_link_col,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'articles' AND column_name = 'is_deleted'
+        ) AS has_articles_deleted
     `) as Array<{
       users_tbl: string | null;
       states_tbl: string | null;
@@ -87,9 +92,11 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       limits_tbl: string | null;
       sub_req_tbl: string | null;
       promo_tbl: string | null;
+      articles_tbl: string | null;
       has_users_v23: boolean;
       has_users_sub: boolean;
       has_tg_link_col: boolean;
+      has_articles_deleted: boolean;
     }>;
     const ready = probe[0];
     if (
@@ -101,9 +108,11 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       ready?.limits_tbl &&
       ready?.sub_req_tbl &&
       ready?.promo_tbl &&
+      ready?.articles_tbl &&
       ready?.has_users_v23 &&
       ready?.has_users_sub &&
-      ready?.has_tg_link_col
+      ready?.has_tg_link_col &&
+      ready?.has_articles_deleted
     ) {
       return;
     }
@@ -290,6 +299,31 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
   await sql`
     CREATE INDEX IF NOT EXISTS idx_subscription_requests_user
     ON subscription_requests (user_id, created_at DESC)
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS articles (
+      id TEXT PRIMARY KEY,
+      slug TEXT UNIQUE NOT NULL,
+      title TEXT NOT NULL,
+      excerpt TEXT NOT NULL,
+      body TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'reading_method',
+      cover_key TEXT NOT NULL DEFAULT 'zukko_reading',
+      read_minutes SMALLINT NOT NULL DEFAULT 4 CHECK (read_minutes BETWEEN 1 AND 30),
+      is_published BOOLEAN NOT NULL DEFAULT FALSE,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      author_id TEXT,
+      published_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    ALTER TABLE articles ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_articles_published
+    ON articles (is_published, is_deleted, published_at DESC, created_at DESC)
   `;
 }
 

@@ -5,6 +5,10 @@ import { BookOpen, Compass, Mic, Sparkles, Volume2 } from './Icons';
 import { CloseIcon } from './Icons';
 import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import {
+  ARTICLES_BASE_PATH,
+  createArticlesLinkHandler,
+} from '../logic/articles';
+import {
   createSubscriptionLinkHandler,
   SUBSCRIPTION_PRIMARY_PATH,
 } from './SubscriptionScreen';
@@ -19,6 +23,7 @@ interface WelcomeScreenProps {
   onOpenFeedback?: () => void;
   onOpenLegal?: (kind: LegalKind) => void;
   onOpenSubscription?: () => void;
+  onOpenArticles?: (slug?: string) => void;
   hasActiveSession?: boolean;
   onReturnToMap?: () => void;
 }
@@ -63,6 +68,7 @@ export function WelcomeScreen({
   onOpenFeedback,
   onOpenLegal,
   onOpenSubscription,
+  onOpenArticles,
   hasActiveSession = false,
   onReturnToMap,
 }: WelcomeScreenProps) {
@@ -122,6 +128,15 @@ export function WelcomeScreen({
             )}
           >
             Tariflar
+          </a>
+          <a
+            href={ARTICLES_BASE_PATH}
+            className="welcome-nav-link welcome-nav-link-anchor"
+            onClick={createArticlesLinkHandler(onOpenArticles, undefined, () =>
+              playFeedbackChime('pop'),
+            )}
+          >
+            Maqolalar
           </a>
         </nav>
 
@@ -492,6 +507,15 @@ export function WelcomeScreen({
             )}
           >
             Tariflar
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href={ARTICLES_BASE_PATH}
+            onClick={createArticlesLinkHandler(onOpenArticles, undefined, () =>
+              playFeedbackChime('pop'),
+            )}
+          >
+            Maqolalar
           </a>
           <span aria-hidden="true">·</span>
           <a

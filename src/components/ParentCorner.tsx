@@ -12,6 +12,10 @@ import { getDisplayablePublicId, isGuestAccount } from '../logic/auth';
 import { getOnboardingOptionLabels } from '../logic/onboarding';
 import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import {
+  ARTICLES_BASE_PATH,
+  createArticlesLinkHandler,
+} from '../logic/articles';
+import {
   createSubscriptionLinkHandler,
   SUBSCRIPTION_PRIMARY_PATH,
 } from './SubscriptionScreen';
@@ -141,6 +145,7 @@ interface ParentCornerProps {
   onOpenGuestUpgrade: () => void;
   onOpenLegal?: (kind: LegalKind) => void;
   onOpenSubscription?: () => void;
+  onOpenArticles?: (slug?: string) => void;
   onOpenWelcome?: () => void;
   onMarkNotificationsRead: (ids: string[]) => void;
 }
@@ -185,6 +190,7 @@ export function ParentCorner({
   onOpenGuestUpgrade,
   onOpenLegal,
   onOpenSubscription,
+  onOpenArticles,
   onOpenWelcome,
   onMarkNotificationsRead,
 }: ParentCornerProps) {
@@ -1645,6 +1651,28 @@ export function ParentCorner({
               </section>
             )}
 
+            {onOpenArticles && (
+              <section className="parent-card">
+                <div className="section-heading-row" style={{ marginBottom: 8 }}>
+                  <h3 style={{ margin: 0 }}>Ota-onalar uchun maqolalar va ilmiy asoslar</h3>
+                </div>
+                <p className="muted-text" style={{ marginTop: 0 }}>
+                  Bo‘g‘inlab o‘qish uslubiyati, kunlik 15 daqiqa ekran vaqti qoidasi va «Biz
+                  ataylab qilmaydigan 6 narsa» bilan tanishing.
+                </p>
+                <a
+                  href={ARTICLES_BASE_PATH}
+                  className="btn-3d-cream btn-compact"
+                  style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
+                  onClick={createArticlesLinkHandler(onOpenArticles, undefined, () =>
+                    playFeedbackChime('pop'),
+                  )}
+                >
+                  Maqolalarni o‘qish
+                </a>
+              </section>
+            )}
+
             <section className="parent-card">
               <h3>Hisob</h3>
               {isGuest ? (
@@ -1821,6 +1849,15 @@ export function ParentCorner({
             )}
           >
             Obuna / Tariflar
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href={ARTICLES_BASE_PATH}
+            onClick={createArticlesLinkHandler(onOpenArticles, undefined, () =>
+              playFeedbackChime('pop'),
+            )}
+          >
+            Maqolalar
           </a>
           <span aria-hidden="true">·</span>
           <a

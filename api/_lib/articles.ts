@@ -1,0 +1,388 @@
+import { randomUUID } from 'node:crypto';
+import { ensureSchema, getSql, isDbConfigured } from './db.js';
+
+export type ArticleCategoryId = 'reading_method' | 'screen_time' | 'parent_tips' | 'science';
+
+export const ARTICLE_CATEGORY_IDS: readonly ArticleCategoryId[] = [
+  'reading_method',
+  'screen_time',
+  'parent_tips',
+  'science',
+] as const;
+
+export type ArticleCoverKey =
+  | 'zukko_reading'
+  | 'world_forest'
+  | 'world_valley'
+  | 'world_digraphs'
+  | 'world_castle'
+  | 'world_space'
+  | 'book_kitob'
+  | 'clock_soat'
+  | 'pencil_qalam';
+
+export const ARTICLE_COVER_KEYS: readonly ArticleCoverKey[] = [
+  'zukko_reading',
+  'world_forest',
+  'world_valley',
+  'world_digraphs',
+  'world_castle',
+  'world_space',
+  'book_kitob',
+  'clock_soat',
+  'pencil_qalam',
+] as const;
+
+export interface ArticleRow {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  body: string;
+  category: string;
+  cover_key: string;
+  read_minutes: number;
+  is_published: boolean;
+  is_deleted: boolean;
+  author_id: string | null;
+  published_at: string | Date | null;
+  created_at: string | Date;
+  updated_at: string | Date;
+}
+
+export interface ArticleDto {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  body: string;
+  category: ArticleCategoryId;
+  coverKey: ArticleCoverKey;
+  readMinutes: number;
+  isPublished: boolean;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function isArticleCategoryId(value: unknown): value is ArticleCategoryId {
+  return typeof value === 'string' && (ARTICLE_CATEGORY_IDS as readonly string[]).includes(value);
+}
+
+export function isArticleCoverKey(value: unknown): value is ArticleCoverKey {
+  return typeof value === 'string' && (ARTICLE_COVER_KEYS as readonly string[]).includes(value);
+}
+
+export function normalizeArticleSlug(raw: string): string {
+  return (raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[ʻ’'`´]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+export function isValidArticleSlug(slug: string): boolean {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length >= 3 && slug.length <= 80;
+}
+
+export function estimateReadMinutes(body: string): number {
+  const words = (body || '').trim().split(/\s+/).filter(Boolean).length;
+  return Math.min(30, Math.max(1, Math.ceil(words / 180)));
+}
+
+function toIso(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString();
+  const str = String(value).trim();
+  return str || null;
+}
+
+export function articleRowToDto(row: ArticleRow): ArticleDto {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    excerpt: row.excerpt,
+    body: row.body,
+    category: isArticleCategoryId(row.category) ? row.category : 'reading_method',
+    coverKey: isArticleCoverKey(row.cover_key) ? row.cover_key : 'zukko_reading',
+    readMinutes:
+      typeof row.read_minutes === 'number' && Number.isFinite(row.read_minutes)
+        ? Math.min(30, Math.max(1, Math.round(row.read_minutes)))
+        : estimateReadMinutes(row.body),
+    isPublished: Boolean(row.is_published),
+    publishedAt: toIso(row.published_at),
+    createdAt: toIso(row.created_at) ?? new Date().toISOString(),
+    updatedAt: toIso(row.updated_at) ?? new Date().toISOString(),
+  };
+}
+
+export interface ValidatedArticleInput {
+  slug: string;
+  title: string;
+  excerpt: string;
+  body: string;
+  category: ArticleCategoryId;
+  coverKey: ArticleCoverKey;
+  readMinutes: number;
+  isPublished: boolean;
+}
+
+export function validateArticlePayload(
+  raw: Record<string, unknown>,
+): { ok: true; data: ValidatedArticleInput } | { ok: false; errorUz: string } {
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  if (title.length < 4 || title.length > 140) {
+    return { ok: false, errorUz: 'Sarlavha 4 dan 140 tagacha belgidan iborat bo‘lishi kerak.' };
+  }
+
+  const rawSlug = typeof raw.slug === 'string' && raw.slug.trim() ? raw.slug : title;
+  const slug = normalizeArticleSlug(rawSlug);
+  if (!isValidArticleSlug(slug)) {
+    return {
+      ok: false,
+      errorUz: 'Slug 3–80 ta kichik lotin harfi, raqam va chiziqchadan iborat bo‘lishi kerak.',
+    };
+  }
+
+  const excerpt = typeof raw.excerpt === 'string' ? raw.excerpt.trim() : '';
+  if (excerpt.length < 10 || excerpt.length > 320) {
+    return {
+      ok: false,
+      errorUz: 'Qisqa tavsif (excerpt) 10 dan 320 tagacha belgidan iborat bo‘lishi kerak.',
+    };
+  }
+
+  const body = typeof raw.body === 'string' ? raw.body.trim() : '';
+  if (body.length < 30 || body.length > 25_000) {
+    return {
+      ok: false,
+      errorUz: 'Maqola matni 30 dan 25 000 tagacha belgidan iborat bo‘lishi kerak.',
+    };
+  }
+
+  const category: ArticleCategoryId = isArticleCategoryId(raw.category)
+    ? raw.category
+    : 'reading_method';
+  const coverKey: ArticleCoverKey = isArticleCoverKey(raw.coverKey)
+    ? raw.coverKey
+    : 'zukko_reading';
+
+  const rawMinutes = typeof raw.readMinutes === 'number' ? raw.readMinutes : Number(raw.readMinutes);
+  const readMinutes =
+    Number.isFinite(rawMinutes) && rawMinutes >= 1 && rawMinutes <= 30
+      ? Math.round(rawMinutes)
+      : estimateReadMinutes(body);
+
+  const isPublished = Boolean(raw.isPublished);
+
+  return {
+    ok: true,
+    data: {
+      slug,
+      title,
+      excerpt,
+      body,
+      category,
+      coverKey,
+      readMinutes,
+      isPublished,
+    },
+  };
+}
+
+export async function listPublishedArticlesFromDb(category?: string): Promise<{
+  articles: ArticleDto[];
+  suppressedSlugs: string[];
+}> {
+  if (!isDbConfigured()) {
+    return { articles: [], suppressedSlugs: [] };
+  }
+  await ensureSchema();
+  const sql = getSql();
+
+  const publishedRows = (
+    category && isArticleCategoryId(category)
+      ? await sql`
+          SELECT *
+          FROM articles
+          WHERE is_published = TRUE AND is_deleted = FALSE AND category = ${category}
+          ORDER BY COALESCE(published_at, created_at) DESC
+          LIMIT 100
+        `
+      : await sql`
+          SELECT *
+          FROM articles
+          WHERE is_published = TRUE AND is_deleted = FALSE
+          ORDER BY COALESCE(published_at, created_at) DESC
+          LIMIT 100
+        `
+  ) as ArticleRow[];
+
+  const suppressedRows = (await sql`
+    SELECT slug
+    FROM articles
+    WHERE is_published = FALSE OR is_deleted = TRUE
+  `) as Array<{ slug: string }>;
+
+  return {
+    articles: publishedRows.map(articleRowToDto),
+    suppressedSlugs: suppressedRows.map((r) => r.slug),
+  };
+}
+
+export async function getPublishedArticleBySlugFromDb(slugRaw: string): Promise<{
+  article: ArticleDto | null;
+  suppressed: boolean;
+}> {
+  const slug = normalizeArticleSlug(slugRaw);
+  if (!isValidArticleSlug(slug) || !isDbConfigured()) {
+    return { article: null, suppressed: false };
+  }
+  await ensureSchema();
+  const sql = getSql();
+
+  const rows = (await sql`
+    SELECT *
+    FROM articles
+    WHERE slug = ${slug}
+    LIMIT 1
+  `) as ArticleRow[];
+
+  const row = rows[0];
+  if (!row) {
+    return { article: null, suppressed: false };
+  }
+  if (row.is_deleted || !row.is_published) {
+    return { article: null, suppressed: true };
+  }
+  return { article: articleRowToDto(row), suppressed: false };
+}
+
+export async function listAdminArticlesFromDb(): Promise<{
+  articles: ArticleDto[];
+  deletedSlugs: string[];
+}> {
+  if (!isDbConfigured()) {
+    return { articles: [], deletedSlugs: [] };
+  }
+  await ensureSchema();
+  const sql = getSql();
+
+  const rows = (await sql`
+    SELECT *
+    FROM articles
+    WHERE is_deleted = FALSE
+    ORDER BY updated_at DESC
+    LIMIT 200
+  `) as ArticleRow[];
+
+  const deletedRows = (await sql`
+    SELECT slug
+    FROM articles
+    WHERE is_deleted = TRUE
+  `) as Array<{ slug: string }>;
+
+  return {
+    articles: rows.map(articleRowToDto),
+    deletedSlugs: deletedRows.map((r) => r.slug),
+  };
+}
+
+export async function upsertArticleForAdmin(params: {
+  input: ValidatedArticleInput;
+  authorId: string;
+}): Promise<ArticleDto> {
+  await ensureSchema();
+  const sql = getSql();
+  const { input, authorId } = params;
+  const newId = `art_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+
+  const rows = (await sql`
+    INSERT INTO articles (
+      id, slug, title, excerpt, body, category, cover_key, read_minutes,
+      is_published, is_deleted, author_id, published_at, created_at, updated_at
+    )
+    VALUES (
+      ${newId},
+      ${input.slug},
+      ${input.title},
+      ${input.excerpt},
+      ${input.body},
+      ${input.category},
+      ${input.coverKey},
+      ${input.readMinutes},
+      ${input.isPublished},
+      FALSE,
+      ${authorId},
+      CASE WHEN ${input.isPublished} THEN NOW() ELSE NULL END,
+      NOW(),
+      NOW()
+    )
+    ON CONFLICT (slug)
+    DO UPDATE SET
+      title = EXCLUDED.title,
+      excerpt = EXCLUDED.excerpt,
+      body = EXCLUDED.body,
+      category = EXCLUDED.category,
+      cover_key = EXCLUDED.cover_key,
+      read_minutes = EXCLUDED.read_minutes,
+      is_published = EXCLUDED.is_published,
+      is_deleted = FALSE,
+      author_id = EXCLUDED.author_id,
+      published_at = CASE
+        WHEN EXCLUDED.is_published THEN COALESCE(articles.published_at, NOW())
+        ELSE articles.published_at
+      END,
+      updated_at = NOW()
+    RETURNING *
+  `) as ArticleRow[];
+
+  return articleRowToDto(rows[0]!);
+}
+
+export async function softDeleteArticleBySlugForAdmin(params: {
+  slugRaw: string;
+  authorId: string;
+}): Promise<{ ok: true; slug: string } | { ok: false; errorUz: string }> {
+  const slug = normalizeArticleSlug(params.slugRaw);
+  if (!isValidArticleSlug(slug)) {
+    return { ok: false, errorUz: 'Maqola slug manzili noto‘g‘ri.' };
+  }
+  await ensureSchema();
+  const sql = getSql();
+
+  const tombstoneId = `art_del_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  await sql`
+    INSERT INTO articles (
+      id, slug, title, excerpt, body, category, cover_key, read_minutes,
+      is_published, is_deleted, author_id, created_at, updated_at
+    )
+    VALUES (
+      ${tombstoneId},
+      ${slug},
+      'O‘chirilgan maqola',
+      'O‘chirilgan',
+      'O‘chirilgan maqola',
+      'reading_method',
+      'zukko_reading',
+      1,
+      FALSE,
+      TRUE,
+      ${params.authorId},
+      NOW(),
+      NOW()
+    )
+    ON CONFLICT (slug)
+    DO UPDATE SET
+      is_published = FALSE,
+      is_deleted = TRUE,
+      updated_at = NOW()
+  `;
+
+  return { ok: true, slug };
+}

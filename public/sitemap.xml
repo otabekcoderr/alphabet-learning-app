@@ -7,6 +7,42 @@
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://www.zukkokids.uz/maqolalar</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.zukkokids.uz/maqolalar/bolani-boginlab-oqishga-qanday-orgatish-kerak</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.zukkokids.uz/maqolalar/kuniga-15-daqiqa-soglom-ekran-vaqti-qoidasi</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.zukkokids.uz/maqolalar/ozbek-alifbosida-o-g-sh-ch-ng-harflarini-orgatish</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.zukkokids.uz/maqolalar/ovoz-chiqarib-oqish-bola-nutqi-va-xotirasiga-tasiri</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.zukkokids.uz/maqolalar/1-sinfga-tayyorgarlik-ota-ona-uchun-cheklis</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://www.zukkokids.uz/maxfiylik</loc>
     <lastmod>2026-12-26</lastmod>
     <changefreq>monthly</changefreq>

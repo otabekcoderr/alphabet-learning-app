@@ -93,6 +93,12 @@ import {
   SUBSCRIPTION_PRIMARY_PATH,
   SubscriptionScreen,
 } from './components/SubscriptionScreen';
+import { ADMIN_PATH, isAdminPath } from './logic/admin';
+import {
+  buildArticlePath,
+  resolveArticlesRoute,
+  type ArticlesRoute,
+} from './logic/articles';
 import { ParentGateModal, type ParentGateReason } from './components/ParentGateModal';
 import { SubscriptionActivatedModal } from './components/SubscriptionActivatedModal';
 import type { WordAttemptReport } from './components/LessonPlayer';
@@ -141,6 +147,12 @@ const LazyLetterIslandGame = lazy(() =>
 );
 const LazySoftCapModal = lazy(() =>
   import('./components/games/SoftCapModal').then((m) => ({ default: m.SoftCapModal })),
+);
+const LazyArticlesScreen = lazy(() =>
+  import('./components/ArticlesScreen').then((m) => ({ default: m.ArticlesScreen })),
+);
+const LazyAdminScreen = lazy(() =>
+  import('./components/AdminScreen').then((m) => ({ default: m.AdminScreen })),
 );
 
 function ScreenLoadingFallback() {
@@ -228,6 +240,13 @@ export function App() {
   const [subscriptionOpen, setSubscriptionOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? isSubscriptionPath(window.location.pathname) : false,
   );
+  const [articlesRoute, setArticlesRoute] = useState<ArticlesRoute | null>(() =>
+    typeof window !== 'undefined' ? resolveArticlesRoute(window.location.pathname) : null,
+  );
+  const [adminOpen, setAdminOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isAdminPath(window.location.pathname) : false,
+  );
+  const [returnToAdminAfterAuth, setReturnToAdminAfterAuth] = useState<boolean>(false);
   const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>(
     EMPTY_SUBSCRIPTION_STATUS,
   );
@@ -250,6 +269,8 @@ export function App() {
     const handlePopState = () => {
       setLegalKind(resolveLegalKind(window.location.pathname));
       setSubscriptionOpen(isSubscriptionPath(window.location.pathname));
+      setArticlesRoute(resolveArticlesRoute(window.location.pathname));
+      setAdminOpen(isAdminPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -264,6 +285,8 @@ export function App() {
       window.scrollTo?.(0, 0);
     }
     setSubscriptionOpen(false);
+    setArticlesRoute(null);
+    setAdminOpen(false);
     setLegalKind(kind);
   }, []);
 
@@ -286,6 +309,8 @@ export function App() {
     }
     setParentGateState(null);
     setLegalKind(null);
+    setArticlesRoute(null);
+    setAdminOpen(false);
     setSubscriptionOpen(true);
     if (remoteSessionActive && !isGuestAccount(latestAccountRef.current)) {
       void fetchSubscriptionStatusApi().then((fresh) => {
@@ -302,6 +327,42 @@ export function App() {
       window.scrollTo?.(0, 0);
     }
     setSubscriptionOpen(false);
+  }, []);
+
+  const openArticlesPage = useCallback((slug?: string) => {
+    const cleanSlug = (slug || '').trim();
+    const nextPath = buildArticlePath(cleanSlug || undefined);
+    if (typeof window !== 'undefined') {
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({}, '', nextPath);
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setParentGateState(null);
+    setLegalKind(null);
+    setSubscriptionOpen(false);
+    setAdminOpen(false);
+    setArticlesRoute(cleanSlug ? { view: 'detail', slug: cleanSlug } : { view: 'index' });
+  }, []);
+
+  const closeArticlesPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (resolveArticlesRoute(window.location.pathname) !== null) {
+        window.history.pushState({}, '', '/');
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setArticlesRoute(null);
+  }, []);
+
+  const closeAdminPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (isAdminPath(window.location.pathname)) {
+        window.history.pushState({}, '', '/');
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setAdminOpen(false);
   }, []);
 
   useEffect(() => {
@@ -1145,6 +1206,14 @@ export function App() {
       });
       setTab('home');
       setPreviewWelcome(false);
+      if (returnToAdminAfterAuth) {
+        setReturnToAdminAfterAuth(false);
+        setAdminOpen(true);
+        if (typeof window !== 'undefined' && !isAdminPath(window.location.pathname)) {
+          window.history.pushState({}, '', ADMIN_PATH);
+        }
+        return;
+      }
       if (returnToSubscriptionAfterAuth) {
         setReturnToSubscriptionAfterAuth(false);
         setSubscriptionOpen(true);
@@ -1153,7 +1222,7 @@ export function App() {
         }
       }
     },
-    [returnToSubscriptionAfterAuth],
+    [returnToSubscriptionAfterAuth, returnToAdminAfterAuth],
   );
 
   const isGuest = isGuestAccount(state.account);
@@ -1190,6 +1259,56 @@ export function App() {
   const totalStarsAll = state.totalStars + state.totalEffortStars;
   const activeRoundWorld =
     READING_WORLDS.find((w) => w.worldId === roundWorldId) ?? READING_WORLDS[0]!;
+
+  // Protected Web Admin page (/admin) — strictly server-authenticated
+  if (adminOpen) {
+    return (
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <LazyAdminScreen
+          onBack={closeAdminPage}
+          onOpenArticles={openArticlesPage}
+          onRequestTelegramLogin={() => {
+            setReturnToAdminAfterAuth(true);
+            closeAdminPage();
+            if (state.account === null) {
+              setGateView({ screen: 'auth', mode: 'login' });
+            } else if (isGuest) {
+              setUpgradeAuthOpen(true);
+            }
+          }}
+        />
+      </Suspense>
+    );
+  }
+
+  // Auth-free public parent articles & science page (/maqolalar, /maqolalar/:slug)
+  if (articlesRoute) {
+    return (
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <LazyArticlesScreen
+          activeSlug={articlesRoute.view === 'detail' ? articlesRoute.slug : null}
+          backLabel={
+            tab === 'parent' && parentUnlocked
+              ? 'Ota-ona bo‘limiga qaytish'
+              : 'Bosh sahifaga qaytish'
+          }
+          onBack={closeArticlesPage}
+          onNavigateArticle={openArticlesPage}
+          onTryFreeWorld={() => {
+            closeArticlesPage();
+            if (state.account === null) {
+              handleStartGuestTrial();
+            } else {
+              setPreviewWelcome(false);
+              setTab('home');
+            }
+          }}
+          onOpenLegal={openLegalPage}
+          onOpenSubscription={openSubscriptionPage}
+        />
+      </Suspense>
+    );
+  }
 
   // Auth-free public legal pages (/maxfiylik, /shartlar)
   if (legalKind) {
@@ -1254,6 +1373,7 @@ export function App() {
             onOpenFeedback={() => setShellFeedbackOpen(true)}
             onOpenLegal={openLegalPage}
             onOpenSubscription={openSubscriptionPage}
+            onOpenArticles={openArticlesPage}
           />
           {shellFeedbackOpen && (
             <Suspense fallback={null}>
@@ -1848,6 +1968,7 @@ export function App() {
           onOpenGuestUpgrade={() => setUpgradeAuthOpen(true)}
           onOpenLegal={openLegalPage}
           onOpenSubscription={openSubscriptionPage}
+          onOpenArticles={openArticlesPage}
           onOpenWelcome={() => {
             exitParentAreaToChildHome();
             setPreviewWelcome(true);

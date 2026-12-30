@@ -152,6 +152,17 @@ export function isAuthorizedTelegramAdmin(
   return false;
 }
 
+/** Strict positive Telegram user ID check for Web Admin & Mini App auth. */
+export function isAuthorizedAdminTelegramUserId(
+  telegramUserId: number | string | null | undefined,
+): boolean {
+  if (telegramUserId === null || telegramUserId === undefined) return false;
+  const clean = String(telegramUserId).trim();
+  if (!/^\d+$/.test(clean)) return false;
+  const allowed = getAuthorizedAdminIds();
+  return allowed.has(clean);
+}
+
 export function detectReceiptImageFormat(
   buf: Buffer,
 ): { ext: 'jpg' | 'png' | 'webp'; mime: 'image/jpeg' | 'image/png' | 'image/webp' } | null {
@@ -341,6 +352,76 @@ export async function listActivePromoCodes(): Promise<PromoCodeRow[]> {
     ORDER BY created_at DESC
     LIMIT 30
   `) as PromoCodeRow[];
+}
+
+export async function listAllPromoCodes(): Promise<PromoCodeRow[]> {
+  if (!isDbConfigured()) return [];
+  await ensureSchema();
+  const sql = getSql();
+  return (await sql`
+    SELECT *
+    FROM promo_codes
+    ORDER BY active DESC, created_at DESC
+    LIMIT 50
+  `) as PromoCodeRow[];
+}
+
+export async function setPromoCodeActive(
+  rawCode: string,
+  active: boolean,
+): Promise<{ ok: true; code: string; active: boolean; found: boolean } | { ok: false; errorUz: string }> {
+  const code = normalizePromoCode(rawCode);
+  if (!isValidPromoCodeFormat(code)) {
+    return { ok: false, errorUz: 'Promokod formati noto‘g‘ri.' };
+  }
+  if (!isDbConfigured()) {
+    return { ok: false, errorUz: "Ma’lumotlar bazasi ulanmagan." };
+  }
+  await ensureSchema();
+  const sql = getSql();
+  const rows = (await sql`
+    UPDATE promo_codes
+    SET active = ${active}, updated_at = NOW()
+    WHERE code = ${code}
+    RETURNING code, active
+  `) as Array<{ code: string; active: boolean }>;
+  return { ok: true, code, active, found: rows.length > 0 };
+}
+
+export interface PendingSubscriptionSummaryRow {
+  id: string;
+  plan_id: string;
+  amount_uzs: number;
+  duration_days: number;
+  promo_code: string | null;
+  created_at: string | Date;
+  public_id: string | null;
+  child_name: string | null;
+}
+
+export async function listPendingSubscriptionRequests(
+  limit = 8,
+): Promise<PendingSubscriptionSummaryRow[]> {
+  if (!isDbConfigured()) return [];
+  await ensureSchema();
+  const sql = getSql();
+  const safeLimit = Math.min(20, Math.max(1, Math.round(limit)));
+  return (await sql`
+    SELECT
+      sr.id,
+      sr.plan_id,
+      sr.amount_uzs,
+      sr.duration_days,
+      sr.promo_code,
+      sr.created_at,
+      u.public_id,
+      u.child_name
+    FROM subscription_requests sr
+    LEFT JOIN users u ON u.id = sr.user_id
+    WHERE sr.status = 'pending'
+    ORDER BY sr.created_at DESC
+    LIMIT ${safeLimit}
+  `) as PendingSubscriptionSummaryRow[];
 }
 
 export async function sendTelegramPhotoToAdmin(params: {

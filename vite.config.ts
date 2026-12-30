@@ -336,6 +336,29 @@ export default defineConfig(({ mode }) => {
                 );
                 return;
               }
+              if (pathname.startsWith('/api/articles') && (req.method || 'GET').toUpperCase() === 'GET') {
+                res.statusCode = 200;
+                res.end(
+                  JSON.stringify({
+                    ok: true,
+                    dbConfigured: false,
+                    articles: [],
+                    suppressedSlugs: [],
+                  }),
+                );
+                return;
+              }
+              if (pathname.startsWith('/api/admin/')) {
+                res.statusCode = 401;
+                res.end(
+                  JSON.stringify({
+                    ok: false,
+                    code: 'auth_required',
+                    errorUz: 'Admin paneliga kirish uchun Telegram orqali kiring.',
+                  }),
+                );
+                return;
+              }
               if (pathname.startsWith('/api/notifications') && (req.method || 'GET').toUpperCase() === 'GET') {
                 res.statusCode = 200;
                 res.end(
