@@ -351,7 +351,13 @@ export async function sendTelegramPhotoToAdmin(params: {
   mime: string;
   captionHtml: string;
   inlineKeyboard: TelegramInlineButton[][];
-}): Promise<{ ok: boolean; fileId: string | null; messageId: number | null }> {
+}): Promise<{
+  ok: boolean;
+  fileId: string | null;
+  messageId: number | null;
+  status?: number;
+  errorDescription?: string;
+}> {
   try {
     const safeTokenPath = params.botToken.split(':').map(encodeURIComponent).join(':');
     const form = new FormData();
@@ -365,20 +371,26 @@ export async function sendTelegramPhotoToAdmin(params: {
     const resp = await fetch(`https://api.telegram.org/bot${safeTokenPath}/sendPhoto`, {
       method: 'POST',
       body: form,
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(15_000),
     });
-    if (!resp.ok) {
-      return { ok: false, fileId: null, messageId: null };
-    }
     const json = (await resp.json().catch(() => null)) as {
       ok?: boolean;
+      description?: string;
       result?: {
         message_id?: number;
         photo?: Array<{ file_id?: string }>;
       };
     } | null;
-    if (!json?.ok) {
-      return { ok: false, fileId: null, messageId: null };
+    if (!resp.ok || !json?.ok) {
+      const desc = json?.description || `HTTP ${resp.status}`;
+      console.error('Telegram sendPhoto failed:', resp.status, desc);
+      return {
+        ok: false,
+        fileId: null,
+        messageId: null,
+        status: resp.status,
+        errorDescription: desc,
+      };
     }
     const photos = json.result?.photo ?? [];
     const largest = photos.length > 0 ? photos[photos.length - 1] : undefined;
@@ -386,9 +398,12 @@ export async function sendTelegramPhotoToAdmin(params: {
       ok: true,
       fileId: largest?.file_id ?? null,
       messageId: typeof json.result?.message_id === 'number' ? json.result.message_id : null,
+      status: resp.status,
     };
-  } catch {
-    return { ok: false, fileId: null, messageId: null };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'network_error';
+    console.error('Telegram sendPhoto exception:', msg);
+    return { ok: false, fileId: null, messageId: null, errorDescription: msg };
   }
 }
 
