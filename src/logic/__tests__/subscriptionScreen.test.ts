@@ -8,8 +8,11 @@ import {
   SUBSCRIPTION_PRIMARY_PATH,
   SubscriptionScreen,
 } from '../../components/SubscriptionScreen';
+import { SubscriptionActivatedModal } from '../../components/SubscriptionActivatedModal';
 import {
+  markSubscriptionActivatedModalSeen,
   PAYMENT_CARD_INFO,
+  shouldShowSubscriptionActivatedModal,
   SUPPORT_TELEGRAM_HANDLE,
   SUPPORT_TELEGRAM_URL,
 } from '../subscription';
@@ -63,7 +66,9 @@ describe('SubscriptionScreen (/obuna, /tariflar) — 3-Step Flow & Child-Screen 
     expect(html).toContain('Karta raqamini nusxalash');
     expect(html).toContain('Click, Payme, Uzum yoki bank ilovasidan kartaga o‘tkazma qiling.');
 
-    // Receipt upload zone & submit button (disabled before file picked)
+    // Receipt upload zone & submit button (disabled before file picked), native file input hidden
+    expect(html).toContain('tariffs-file-input-hidden');
+    expect(html).toContain('display:none');
     expect(html).toContain('↑ Rasmni tanlash');
     expect(html).toContain('Admin 12 soat ichida tasdiqlaydi.');
     expect(html).toContain('Tasdiqlashga yuborish');
@@ -114,7 +119,76 @@ describe('SubscriptionScreen (/obuna, /tariflar) — 3-Step Flow & Child-Screen 
     );
 
     expect(html).toContain('So‘rovingiz qabul qilindi, 12 soat ichida tasdiqlanadi');
+    expect(html).toContain('So‘rovingiz qabul qilindi ✅');
     expect(html).toContain(SUPPORT_TELEGRAM_URL);
+  });
+
+  it('shows active subscription card without pending confirmation banner once approved', () => {
+    const html = renderToStaticMarkup(
+      createElement(SubscriptionScreen, {
+        onBack: () => {},
+        isAuthenticated: true,
+        isGuest: false,
+        subscription: {
+          isActive: true,
+          planId: '3m',
+          expiresAt: '2027-01-29T12:00:00.000Z',
+          pendingRequest: null,
+        },
+      }),
+    );
+
+    expect(html).toContain('Obunangiz faol! ✅');
+    expect(html).toContain('3 oylik obuna');
+    expect(html).toContain('29.01.2027 gacha');
+    expect(html).toContain('Barcha 5 ta o‘qish olami ochiq');
+    expect(html).not.toContain('So‘rovingiz qabul qilindi, 12 soat ichida tasdiqlanadi');
+  });
+
+  it('renders SubscriptionActivatedModal and shows it strictly once per subscription expiry', () => {
+    const activeSub = {
+      isActive: true,
+      planId: '3m' as const,
+      expiresAt: '2027-01-29T12:00:00.000Z',
+      pendingRequest: null,
+    };
+
+    const html = renderToStaticMarkup(
+      createElement(SubscriptionActivatedModal, {
+        subscription: activeSub,
+        onStartLearning: () => {},
+      }),
+    );
+
+    expect(html).toContain('Tabriklaymiz! Obunangiz yoqildi 🎉');
+    expect(html).toContain('29.01.2027 gacha');
+    expect(html).toContain('Barcha 5 ta o‘qish olami ochiq');
+    expect(html).toContain('4 ta mini-o‘yin cheksiz');
+    expect(html).toContain('Jonli ovozli AI (STT) mashqlari');
+    expect(html).toContain('Kunlik bepul cheklovsiz foydalanish');
+    expect(html).toContain('O‘qishni boshlash!');
+
+    const mem = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mem.set(k, v);
+      },
+      removeItem: (k: string) => {
+        mem.delete(k);
+      },
+      clear: () => mem.clear(),
+      key: () => null,
+      length: 0,
+    } as Storage;
+
+    expect(shouldShowSubscriptionActivatedModal(activeSub, fakeStorage)).toBe(true);
+    markSubscriptionActivatedModalSeen(activeSub.expiresAt, fakeStorage);
+    expect(shouldShowSubscriptionActivatedModal(activeSub, fakeStorage)).toBe(false);
+
+    // Renewal with a new expiresAt triggers the modal once again
+    const renewedSub = { ...activeSub, expiresAt: '2027-04-29T12:00:00.000Z' };
+    expect(shouldShowSubscriptionActivatedModal(renewedSub, fakeStorage)).toBe(true);
   });
 
   it('exposes public /obuna route before Gate 1 and keeps child screens free of direct card/payment UI', () => {

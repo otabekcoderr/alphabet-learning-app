@@ -49,6 +49,54 @@ export const SUPPORT_TELEGRAM_HANDLE = '@dasturchiotabek';
 export const FREE_DAILY_ROUNDS_LIMIT = 2;
 export const FREE_DAILY_SECONDS_LIMIT = 10 * 60; // 10 minutes
 export const MAX_RECEIPT_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB
+export const SUBSCRIPTION_ACTIVATED_SEEN_KEY = 'alifbo_sub_activated_seen_expires_v1';
+
+export const ACTIVATED_SUBSCRIPTION_PERKS_UZ: readonly string[] = [
+  'Barcha 5 ta o‘qish olami ochiq',
+  '4 ta mini-o‘yin cheksiz',
+  'Jonli ovozli AI (STT) mashqlari',
+  'Kunlik bepul cheklovsiz foydalanish',
+];
+
+export function shouldShowSubscriptionActivatedModal(
+  subscription: SubscriptionStatus,
+  storage?: Storage | null,
+): boolean {
+  if (!subscription.isActive || !subscription.expiresAt) {
+    return false;
+  }
+  const ls =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!ls) return false;
+  try {
+    return ls.getItem(SUBSCRIPTION_ACTIVATED_SEEN_KEY) !== subscription.expiresAt;
+  } catch {
+    return false;
+  }
+}
+
+export function markSubscriptionActivatedModalSeen(
+  expiresAt: string | null | undefined,
+  storage?: Storage | null,
+): void {
+  if (!expiresAt) return;
+  const ls =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!ls) return;
+  try {
+    ls.setItem(SUBSCRIPTION_ACTIVATED_SEEN_KEY, expiresAt);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 const SHARED_REAL_FEATURES_UZ: readonly string[] = [
   'Barcha 5 ta o‘qish olami (138 ta so‘z va gap)',
