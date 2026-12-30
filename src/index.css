@@ -5417,7 +5417,7 @@ h4,
   }
 
   .app-shell-child-home {
-    padding-bottom: calc(168px + var(--safe-bottom));
+    padding-bottom: calc(162px + var(--safe-bottom));
   }
 
   .child-home-layout {
@@ -9864,7 +9864,12 @@ h4,
 
 @media (max-width: 767px) {
   .child-home-shell {
-    padding-bottom: calc(156px + 20px + var(--safe-bottom, 0px));
+    justify-content: flex-start;
+    padding-bottom: 0;
+  }
+
+  .child-home-map-stage {
+    align-items: flex-start;
   }
 
   .child-home-greeting-bar {
