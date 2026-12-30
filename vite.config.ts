@@ -348,6 +348,11 @@ export default defineConfig(({ mode }) => {
                 );
                 return;
               }
+              if (pathname.startsWith('/api/media/') && (req.method || 'GET').toUpperCase() === 'GET') {
+                res.statusCode = 404;
+                res.end('Not Found');
+                return;
+              }
               if (pathname.startsWith('/api/admin/')) {
                 res.statusCode = 401;
                 res.end(

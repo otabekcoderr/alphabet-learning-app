@@ -1,8 +1,10 @@
 import { ensureSchema, getSql, isDbConfigured } from './_lib/db.js';
 import {
   handleAdminArticlesMutation,
+  handleAdminMediaUpload,
   handleAdminOverview,
   handleAdminPromosMutation,
+  handlePublicMediaGet,
 } from './_lib/admin.js';
 import {
   buildDynamicSitemapXml,
@@ -266,6 +268,9 @@ export async function GET(request: Request): Promise<Response> {
   if (action === 'admin-overview') {
     return handleAdminOverview(request);
   }
+  if (action === 'media') {
+    return handlePublicMediaGet(request);
+  }
 
   if (!isDbConfigured()) {
     return dbUnavailableResponse();
@@ -400,6 +405,9 @@ export async function POST(request: Request): Promise<Response> {
   if (action === 'admin-promos') {
     return handleAdminPromosMutation(request);
   }
+  if (action === 'admin-media') {
+    return handleAdminMediaUpload(request);
+  }
   return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." }, 400);
 }
 
@@ -410,6 +418,9 @@ export async function DELETE(request: Request): Promise<Response> {
   }
   if (action === 'admin-promos') {
     return handleAdminPromosMutation(request);
+  }
+  if (action === 'admin-media') {
+    return handleAdminMediaUpload(request);
   }
   return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." }, 400);
 }

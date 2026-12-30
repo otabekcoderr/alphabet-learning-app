@@ -5,6 +5,14 @@ import {
   upsertArticleForAdmin,
   validateArticlePayload,
 } from './articles.js';
+import {
+  ARTICLE_MEDIA_ID_REGEX,
+  detectArticleMediaFormat,
+  getArticleMediaByIdFromDb,
+  MAX_ARTICLE_MEDIA_BYTES,
+  MAX_ARTICLE_MEDIA_REQUEST_BYTES,
+  saveArticleMediaToDb,
+} from './media.js';
 import { consumeRateLimit, isAllowedAppOrigin } from './rateLimit.js';
 import { dbUnavailableResponse, getSessionUserId, jsonResponse } from './session.js';
 import {
@@ -320,4 +328,157 @@ export async function handleAdminPromosMutation(request: Request): Promise<Respo
     return jsonResponse({ ok: false, errorUz: res.errorUz }, 400);
   }
   return jsonResponse({ ok: true, code: res.code, discountPercent: res.discountPercent }, 201);
+}
+
+export async function handleAdminMediaUpload(request: Request): Promise<Response> {
+  const originErr = checkMutatingAdminOrigin(request);
+  if (originErr) return originErr;
+
+  const contentLen = Number(request.headers.get('content-length') || '0');
+  if (Number.isFinite(contentLen) && contentLen > MAX_ARTICLE_MEDIA_REQUEST_BYTES) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'payload_too_large',
+        errorUz: 'So‘rov hajmi juda katta (2 MB dan oshmasligi kerak).',
+      },
+      413,
+    );
+  }
+
+  const auth = await resolveAdminRequestAuth(request);
+  if (!auth.ok) {
+    return jsonResponse({ ok: false, code: auth.code, errorUz: auth.errorUz }, auth.status);
+  }
+
+  const rl = await consumeRateLimit({
+    scope: 'admin_media_upload',
+    key: auth.adminTelegramId,
+    limit: 20,
+    windowSec: 600,
+  });
+  if (!rl.allowed) {
+    return jsonResponse(
+      { ok: false, code: 'rate_limited', errorUz: 'Juda ko‘p rasm yuklandi. Biroz kuting.' },
+      429,
+      { 'Retry-After': String(rl.retryAfterSec) },
+    );
+  }
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return jsonResponse(
+      { ok: false, code: 'invalid_multipart', errorUz: 'Rasm faylini o‘qib bo‘lmadi.' },
+      400,
+    );
+  }
+
+  const filePart = form.get('file') ?? form.get('image');
+  if (!(filePart instanceof Blob)) {
+    return jsonResponse({ ok: false, errorUz: 'Rasm fayli yuborilmadi.' }, 400);
+  }
+
+  // Always validate actual decoded byte length (not only Content-Length header)
+  const buf = Buffer.from(await filePart.arrayBuffer());
+  if (buf.byteLength <= 0) {
+    return jsonResponse({ ok: false, errorUz: 'Bo‘sh fayl yuklab bo‘lmaydi.' }, 400);
+  }
+  if (buf.byteLength > MAX_ARTICLE_MEDIA_BYTES) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'file_too_large',
+        errorUz: 'Siqilgan rasm hajmi 512 KB dan oshmasligi kerak.',
+      },
+      413,
+    );
+  }
+
+  const detected = detectArticleMediaFormat(buf);
+  if (!detected) {
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'unsupported_format',
+        errorUz: 'Faqat JPG, PNG, WebP yoki AVIF rasm fayllari ruxsat etiladi (SVG taqiqlangan).',
+      },
+      400,
+    );
+  }
+
+  try {
+    const saved = await saveArticleMediaToDb({
+      buf,
+      mime: detected.mime,
+      uploadedBy: auth.adminTelegramId,
+    });
+    return jsonResponse(
+      {
+        ok: true,
+        id: saved.id,
+        url: saved.url,
+        mimeType: saved.mimeType,
+        sizeBytes: saved.sizeBytes,
+        deduplicated: saved.deduplicated,
+      },
+      201,
+    );
+  } catch (err) {
+    console.error('Admin media upload error:', err instanceof Error ? err.message : 'err');
+    return jsonResponse({ ok: false, errorUz: 'Rasmni saqlashda xatolik yuz berdi.' }, 500);
+  }
+}
+
+export async function handlePublicMediaGet(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const id = (url.searchParams.get('id') || '').trim();
+  if (!ARTICLE_MEDIA_ID_REGEX.test(id)) {
+    return new Response('Not Found', {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  try {
+    const media = await getArticleMediaByIdFromDb(id);
+    if (!media) {
+      return new Response('Not Found', {
+        status: 404,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
+
+    const etag = `"${media.sha256.slice(0, 24)}"`;
+    const ifNoneMatch = (request.headers.get('if-none-match') || '').trim();
+    const commonHeaders = {
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      ETag: etag,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    };
+
+    if (ifNoneMatch === etag) {
+      return new Response(null, { status: 304, headers: commonHeaders });
+    }
+
+    return new Response(new Uint8Array(media.buffer), {
+      status: 200,
+      headers: {
+        ...commonHeaders,
+        'Content-Type': media.mimeType,
+        'Content-Length': String(media.buffer.byteLength),
+      },
+    });
+  } catch (err) {
+    console.error('Public media GET error:', err instanceof Error ? err.message : 'err');
+    return new Response('Internal Server Error', { status: 500 });
+  }
 }

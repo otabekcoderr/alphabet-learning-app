@@ -184,6 +184,14 @@
       "destination": "/api/state?action=admin-promos"
     },
     {
+      "source": "/api/admin/media",
+      "destination": "/api/state?action=admin-media"
+    },
+    {
+      "source": "/api/media/:id",
+      "destination": "/api/state?action=media&id=:id"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/state?action=sitemap"
     },
