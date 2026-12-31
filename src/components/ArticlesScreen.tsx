@@ -6,6 +6,7 @@ import {
   NEVER_DO_SIX_ITEMS,
   SCIENCE_PILLARS,
   SEED_ARTICLES,
+  SEED_FACTS,
   type ArticleCategoryId,
   type ArticleRecord,
 } from '../data/seedArticles';
@@ -16,14 +17,26 @@ import {
 import {
   ARTICLES_BASE_PATH,
   buildArticlePath,
+  buildArticlesIndexUrl,
   createArticlesLinkHandler,
   fetchPublishedArticlesApi,
   formatArticleDateUz,
   mergeSeedAndRemoteArticles,
+  resolveArticlesTabFromSearch,
   useDocumentMeta,
+  type ArticlesTab,
 } from '../logic/articles';
 import { playFeedbackChime } from '../utils/audioRecorder';
-import { ArrowLeft, BookOpen, Clock, ShieldCheck, Sparkles } from './Icons';
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckIcon,
+  Clock,
+  CopyIcon,
+  Send,
+  ShieldCheck,
+  Sparkles,
+} from './Icons';
 import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import {
   createSubscriptionLinkHandler,
@@ -146,18 +159,28 @@ export function ArticlesScreen({
   onOpenLegal,
   onOpenSubscription,
 }: ArticlesScreenProps) {
+  const [activeTab, setActiveTab] = useState<ArticlesTab>(() =>
+    typeof window !== 'undefined' ? resolveArticlesTabFromSearch(window.location.search) : 'articles',
+  );
   const [selectedCategory, setSelectedCategory] = useState<'all' | ArticleCategoryId>('all');
-  const [articles, setArticles] = useState<ArticleRecord[]>(() =>
-    mergeSeedAndRemoteArticles(SEED_ARTICLES, [], []),
+  const [allItems, setAllItems] = useState<ArticleRecord[]>(() =>
+    mergeSeedAndRemoteArticles([...SEED_ARTICLES, ...SEED_FACTS], [], []),
   );
   const [remoteLoaded, setRemoteLoaded] = useState(false);
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     void fetchPublishedArticlesApi().then((res) => {
       if (!active) return;
       if (res.ok) {
-        setArticles(mergeSeedAndRemoteArticles(SEED_ARTICLES, res.articles, res.suppressedSlugs));
+        setAllItems(
+          mergeSeedAndRemoteArticles(
+            [...SEED_ARTICLES, ...SEED_FACTS],
+            res.articles,
+            res.suppressedSlugs,
+          ),
+        );
       }
       setRemoteLoaded(true);
     });
@@ -166,11 +189,119 @@ export function ArticlesScreen({
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncTabFromUrl = () => {
+      setActiveTab(resolveArticlesTabFromSearch(window.location.search));
+    };
+    window.addEventListener('popstate', syncTabFromUrl);
+    return () => window.removeEventListener('popstate', syncTabFromUrl);
+  }, []);
+
+  const articleItems = useMemo(
+    () => allItems.filter((item) => (item.contentType ?? 'article') === 'article'),
+    [allItems],
+  );
+
+  const factItems = useMemo(
+    () => allItems.filter((item) => item.contentType === 'fact'),
+    [allItems],
+  );
+
   const currentArticle = useMemo(() => {
     if (!activeSlug) return null;
     const normalized = activeSlug.trim().toLowerCase();
-    return articles.find((a) => a.slug.toLowerCase() === normalized) ?? null;
-  }, [activeSlug, articles]);
+    return articleItems.find((a) => a.slug.toLowerCase() === normalized) ?? null;
+  }, [activeSlug, articleItems]);
+
+  const matchedFactSlug = useMemo(() => {
+    if (!activeSlug) return null;
+    const normalized = activeSlug.trim().toLowerCase();
+    return factItems.some((f) => f.slug.toLowerCase() === normalized) ? normalized : null;
+  }, [activeSlug, factItems]);
+
+  useEffect(() => {
+    if (!matchedFactSlug || typeof window === 'undefined') return;
+    const nextUrl = buildArticlesIndexUrl('facts');
+    window.history.replaceState({}, '', nextUrl);
+    setActiveTab('facts');
+    setSelectedCategory('all');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, [matchedFactSlug]);
+
+  const handleSelectTab = (nextTab: ArticlesTab) => {
+    playFeedbackChime('pop');
+    setActiveTab(nextTab);
+    setSelectedCategory('all');
+    if (typeof window !== 'undefined') {
+      const nextUrl = buildArticlesIndexUrl(nextTab);
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+        window.history.pushState({}, '', nextUrl);
+      }
+    }
+  };
+
+  const buildFactShareText = (fact: ArticleRecord): string => {
+    const lines = [fact.title, '', fact.body];
+    if (fact.sourceLabel) {
+      lines.push(`Manba: ${fact.sourceLabel}`);
+    }
+    lines.push('https://www.zukkokids.uz/maqolalar?tab=faktlar');
+    return lines.join('\n');
+  };
+
+  const markCopied = (slug: string) => {
+    setCopiedSlug(slug);
+    window.setTimeout(() => {
+      setCopiedSlug((prev) => (prev === slug ? null : prev));
+    }, 2200);
+  };
+
+  const handleCopyFact = async (fact: ArticleRecord) => {
+    playFeedbackChime('pop');
+    const text = buildFactShareText(fact);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        markCopied(fact.slug);
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      markCopied(fact.slug);
+    } catch {
+      // Ignore if clipboard unavailable
+    }
+  };
+
+  const handleShareFact = async (fact: ArticleRecord) => {
+    playFeedbackChime('pop');
+    const text = buildFactShareText(fact);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: fact.title,
+          text,
+          url: 'https://www.zukkokids.uz/maqolalar?tab=faktlar',
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+    await handleCopyFact(fact);
+  };
 
   useDocumentMeta(
     currentArticle
@@ -181,26 +312,35 @@ export function ArticlesScreen({
           imagePath:
             currentArticle.coverUrl || getCoverMeta(currentArticle.coverKey).imageSrc,
         }
-      : {
-          title: 'Ota-onalar uchun maqolalar va ilmiy asoslar — ZukkoKids',
-          description:
-            '5–7 yoshli bolalarni bo‘g‘inlab o‘qishga o‘rgatish, sog‘lom ekran vaqti, o‘zbek alifbosi uslubiyati va ZukkoKids ilmiy asoslari.',
-          canonicalPath: ARTICLES_BASE_PATH,
-        },
+      : activeTab === 'facts'
+        ? {
+            title: 'Qisqa ilmiy faktlar — Ota-onalar uchun | ZukkoKids',
+            description:
+              '5–7 yoshli bolalarni o‘qishga o‘rgatish bo‘yicha 20 soniyada o‘qiladigan qisqa ilmiy faktlar va tadqiqot xulosalari.',
+            canonicalPath: ARTICLES_BASE_PATH,
+          }
+        : {
+            title: 'Ota-onalar uchun maqolalar va ilmiy asoslar — ZukkoKids',
+            description:
+              '5–7 yoshli bolalarni bo‘g‘inlab o‘qishga o‘rgatish, sog‘lom ekran vaqti, o‘zbek alifbosi uslubiyati va ZukkoKids ilmiy asoslari.',
+            canonicalPath: ARTICLES_BASE_PATH,
+          },
   );
 
-  const filteredArticles = useMemo(() => {
-    if (selectedCategory === 'all') return articles;
-    return articles.filter((a) => a.category === selectedCategory);
-  }, [articles, selectedCategory]);
+  const activeCollection = activeTab === 'facts' ? factItems : articleItems;
+
+  const filteredItems = useMemo(() => {
+    if (selectedCategory === 'all') return activeCollection;
+    return activeCollection.filter((a) => a.category === selectedCategory);
+  }, [activeCollection, selectedCategory]);
 
   const relatedArticles = useMemo(() => {
     if (!currentArticle) return [];
-    const others = articles.filter((a) => a.slug !== currentArticle.slug);
+    const others = articleItems.filter((a) => a.slug !== currentArticle.slug);
     const sameCat = others.filter((a) => a.category === currentArticle.category);
     const diffCat = others.filter((a) => a.category !== currentArticle.category);
     return [...sameCat, ...diffCat].slice(0, 2);
-  }, [articles, currentArticle]);
+  }, [articleItems, currentArticle]);
 
   return (
     <div className="fullscreen-flow-shell articles-page-shell">
@@ -427,9 +567,11 @@ export function ArticlesScreen({
                 bo‘yicha qisqa, amaliy hamda ilmiy asoslangan maqolalar.
               </p>
               <div className="articles-hero-actions">
-                <a href="#biz-qilmaydigan-6-narsa" className="btn-3d-cream btn-compact">
-                  Biz qilmaydigan 6 narsa ↓
-                </a>
+                {activeTab === 'articles' && (
+                  <a href="#biz-qilmaydigan-6-narsa" className="btn-3d-cream btn-compact">
+                    Biz qilmaydigan 6 narsa ↓
+                  </a>
+                )}
                 <button
                   type="button"
                   className="btn-3d-emerald btn-compact"
@@ -443,8 +585,42 @@ export function ArticlesScreen({
               </div>
             </section>
 
+            {/* Primary Segmented Tabs: Maqolalar | Qisqa faktlar */}
+            <div
+              className="articles-segmented-tabs"
+              role="tablist"
+              aria-label="Ota-onalar bo‘limlari"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'articles'}
+                className={`articles-segmented-tab ${
+                  activeTab === 'articles' ? 'articles-segmented-tab-active' : ''
+                }`}
+                onClick={() => handleSelectTab('articles')}
+              >
+                <BookOpen size={17} />
+                <span>Maqolalar</span>
+                <span className="articles-tab-count">{articleItems.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'facts'}
+                className={`articles-segmented-tab ${
+                  activeTab === 'facts' ? 'articles-segmented-tab-active' : ''
+                }`}
+                onClick={() => handleSelectTab('facts')}
+              >
+                <Sparkles size={17} />
+                <span>Qisqa faktlar</span>
+                <span className="articles-tab-count">{factItems.length}</span>
+              </button>
+            </div>
+
             {/* Category Filter Pills */}
-            <nav className="articles-filter-row" aria-label="Maqola kategoriyalari">
+            <nav className="articles-filter-row" aria-label="Kategoriya filtri">
               <button
                 type="button"
                 className={`articles-filter-pill ${
@@ -455,7 +631,7 @@ export function ArticlesScreen({
                   setSelectedCategory('all');
                 }}
               >
-                Barchasi ({articles.length})
+                Barchasi ({activeCollection.length})
               </button>
               {ARTICLE_CATEGORIES.map((cat) => (
                 <button
@@ -474,121 +650,181 @@ export function ArticlesScreen({
               ))}
             </nav>
 
-            {/* Articles Grid */}
-            <section aria-label="Maqolalar ro‘yxati">
-              {filteredArticles.length === 0 ? (
-                <div className="articles-empty-card">
-                  <p className="muted-text" style={{ margin: 0 }}>
-                    Bu kategoriyada hozircha maqola yo‘q.
-                  </p>
-                </div>
-              ) : (
-                <div className="articles-grid">
-                  {filteredArticles.map((item) => {
-                    const cover = getCoverMeta(item.coverKey);
-                    return (
-                      <a
-                        key={item.slug}
-                        href={buildArticlePath(item.slug)}
-                        className="article-card"
-                        onClick={createArticlesLinkHandler(onNavigateArticle, item.slug, () =>
-                          playFeedbackChime('pop'),
-                        )}
-                      >
-                        <div
-                          className={`article-card-media ${
-                            item.coverUrl ? 'article-card-media-photo' : ''
-                          }`}
-                          style={{ backgroundColor: cover.accentBg }}
-                        >
-                          <img
-                            src={item.coverUrl || cover.imageSrc}
-                            alt={item.coverUrl ? item.title : cover.altUz}
-                            className={
-                              item.coverUrl ? 'article-card-img-photo' : 'article-card-img'
-                            }
-                            draggable={false}
-                          />
-                        </div>
-                        <div className="article-card-body">
-                          <div className="article-card-meta">
+            {activeTab === 'facts' ? (
+              <section aria-label="Qisqa ilmiy faktlar ro‘yxati">
+                {filteredItems.length === 0 ? (
+                  <div className="articles-empty-card">
+                    <p className="muted-text" style={{ margin: 0 }}>
+                      Bu kategoriyada hozircha qisqa fakt yo‘q.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="facts-grid">
+                    {filteredItems.map((fact) => {
+                      const isCopied = copiedSlug === fact.slug;
+                      return (
+                        <article key={fact.slug} className="fact-card">
+                          <div className="fact-card-head">
                             <span className="article-category-chip">
-                              {getCategoryLabelUz(item.category)}
+                              {getCategoryLabelUz(fact.category)}
                             </span>
-                            <span className="article-read-time">
+                            <span className="fact-read-badge">
                               <Clock size={13} />
-                              <span>{item.readMinutes} daq</span>
+                              <span>20 soniya</span>
                             </span>
                           </div>
-                          <h2 className="article-card-title">{item.title}</h2>
-                          <p className="article-card-excerpt">{item.excerpt}</p>
-                          <div className="article-card-footer">
-                            <span className="article-card-date">
-                              {formatArticleDateUz(item.publishedAt || item.updatedAt)}
+
+                          <h2 className="fact-card-title">{fact.title}</h2>
+                          <p className="fact-card-body">{fact.body}</p>
+
+                          <div className="fact-card-footer">
+                            <span className="fact-card-source">
+                              {fact.sourceLabel ? `Manba: ${fact.sourceLabel}` : 'Ilmiy eslatma'}
                             </span>
-                            <span className="article-card-cta">O‘qish →</span>
+                            <div className="fact-card-actions">
+                              <button
+                                type="button"
+                                className="btn-3d-cream fact-action-btn"
+                                onClick={() => void handleCopyFact(fact)}
+                              >
+                                {isCopied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+                                <span>{isCopied ? 'Nusxalandi' : 'Nusxalash'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-3d-cream fact-action-btn"
+                                onClick={() => void handleShareFact(fact)}
+                              >
+                                <Send size={15} />
+                                <span>Ulashish</span>
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      </a>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            ) : (
+              <>
+                {/* Articles Grid */}
+                <section aria-label="Maqolalar ro‘yxati">
+                  {filteredItems.length === 0 ? (
+                    <div className="articles-empty-card">
+                      <p className="muted-text" style={{ margin: 0 }}>
+                        Bu kategoriyada hozircha maqola yo‘q.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="articles-grid">
+                      {filteredItems.map((item) => {
+                        const cover = getCoverMeta(item.coverKey);
+                        return (
+                          <a
+                            key={item.slug}
+                            href={buildArticlePath(item.slug)}
+                            className="article-card"
+                            onClick={createArticlesLinkHandler(onNavigateArticle, item.slug, () =>
+                              playFeedbackChime('pop'),
+                            )}
+                          >
+                            <div
+                              className={`article-card-media ${
+                                item.coverUrl ? 'article-card-media-photo' : ''
+                              }`}
+                              style={{ backgroundColor: cover.accentBg }}
+                            >
+                              <img
+                                src={item.coverUrl || cover.imageSrc}
+                                alt={item.coverUrl ? item.title : cover.altUz}
+                                className={
+                                  item.coverUrl ? 'article-card-img-photo' : 'article-card-img'
+                                }
+                                draggable={false}
+                              />
+                            </div>
+                            <div className="article-card-body">
+                              <div className="article-card-meta">
+                                <span className="article-category-chip">
+                                  {getCategoryLabelUz(item.category)}
+                                </span>
+                                <span className="article-read-time">
+                                  <Clock size={13} />
+                                  <span>{item.readMinutes} daq</span>
+                                </span>
+                              </div>
+                              <h2 className="article-card-title">{item.title}</h2>
+                              <p className="article-card-excerpt">{item.excerpt}</p>
+                              <div className="article-card-footer">
+                                <span className="article-card-date">
+                                  {formatArticleDateUz(item.publishedAt || item.updatedAt)}
+                                </span>
+                                <span className="article-card-cta">O‘qish →</span>
+                              </div>
+                            </div>
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
 
-            {/* Signature Trust Block: «Biz ataylab qilmaydigan 6 narsa» */}
-            <section
-              id="biz-qilmaydigan-6-narsa"
-              className="articles-trust-section"
-              aria-labelledby="trust-six-heading"
-            >
-              <div className="articles-section-head">
-                <span className="articles-trust-badge">
-                  <ShieldCheck size={16} />
-                  <span>Ota-onalar oldidagi va’damiz</span>
-                </span>
-                <h2 id="trust-six-heading" className="articles-section-title">
-                  Biz ataylab qilmaydigan 6 narsa
-                </h2>
-                <p className="articles-section-desc">
-                  Bolalar ilovalarida ko‘p uchraydigan, ammo farzandingiz diqqati va xavfsizligi
-                  uchun biz ongli ravishda voz kechgan amaliyotlar:
-                </p>
-              </div>
+                {/* Signature Trust Block: «Biz ataylab qilmaydigan 6 narsa» */}
+                <section
+                  id="biz-qilmaydigan-6-narsa"
+                  className="articles-trust-section"
+                  aria-labelledby="trust-six-heading"
+                >
+                  <div className="articles-section-head">
+                    <span className="articles-trust-badge">
+                      <ShieldCheck size={16} />
+                      <span>Ota-onalar oldidagi va’damiz</span>
+                    </span>
+                    <h2 id="trust-six-heading" className="articles-section-title">
+                      Biz ataylab qilmaydigan 6 narsa
+                    </h2>
+                    <p className="articles-section-desc">
+                      Bolalar ilovalarida ko‘p uchraydigan, ammo farzandingiz diqqati va xavfsizligi
+                      uchun biz ongli ravishda voz kechgan amaliyotlar:
+                    </p>
+                  </div>
 
-              <div className="articles-never-grid">
-                {NEVER_DO_SIX_ITEMS.map((item) => (
-                  <article key={item.num} className="articles-never-card">
-                    <span className="articles-never-num">{item.num}</span>
-                    <h3>{item.titleUz}</h3>
-                    <p>{item.bodyUz}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
+                  <div className="articles-never-grid">
+                    {NEVER_DO_SIX_ITEMS.map((item) => (
+                      <article key={item.num} className="articles-never-card">
+                        <span className="articles-never-num">{item.num}</span>
+                        <h3>{item.titleUz}</h3>
+                        <p>{item.bodyUz}</p>
+                      </article>
+                    ))}
+                  </div>
+                </section>
 
-            {/* Scientific Foundations Block */}
-            <section className="articles-science-section" aria-labelledby="science-heading">
-              <div className="articles-section-head">
-                <span className="articles-science-badge">
-                  <Sparkles size={15} />
-                  <span>Pedagogik va ilmiy asoslar</span>
-                </span>
-                <h2 id="science-heading" className="articles-section-title">
-                  ZukkoKids metodikasi nimaga tayanadi?
-                </h2>
-              </div>
+                {/* Scientific Foundations Block */}
+                <section className="articles-science-section" aria-labelledby="science-heading">
+                  <div className="articles-section-head">
+                    <span className="articles-science-badge">
+                      <Sparkles size={15} />
+                      <span>Pedagogik va ilmiy asoslar</span>
+                    </span>
+                    <h2 id="science-heading" className="articles-section-title">
+                      ZukkoKids metodikasi nimaga tayanadi?
+                    </h2>
+                  </div>
 
-              <div className="articles-science-grid">
-                {SCIENCE_PILLARS.map((pillar) => (
-                  <article key={pillar.badgeUz} className="articles-science-card">
-                    <span className="articles-science-pill">{pillar.badgeUz}</span>
-                    <h3>{pillar.titleUz}</h3>
-                    <p>{pillar.bodyUz}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
+                  <div className="articles-science-grid">
+                    {SCIENCE_PILLARS.map((pillar) => (
+                      <article key={pillar.badgeUz} className="articles-science-card">
+                        <span className="articles-science-pill">{pillar.badgeUz}</span>
+                        <h3>{pillar.titleUz}</h3>
+                        <p>{pillar.bodyUz}</p>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              </>
+            )}
 
             {/* Soft Bottom Conversion CTA */}
             <section className="article-soft-cta" aria-label="1-olamni bepul sinab ko‘rish">

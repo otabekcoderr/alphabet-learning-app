@@ -13,6 +13,7 @@ import {
   NEVER_DO_SIX_ITEMS,
   SCIENCE_PILLARS,
   SEED_ARTICLES,
+  SEED_FACTS,
   type ArticleRecord,
 } from '../../data/seedArticles';
 import {
@@ -21,8 +22,10 @@ import {
   parseMarkdownBlocks,
 } from '../articleMarkdown';
 import {
+  buildArticlesIndexUrl,
   mergeSeedAndRemoteArticles,
   resolveArticlesRoute,
+  resolveArticlesTabFromSearch,
 } from '../articles';
 
 const ROOT = path.resolve(__dirname, '../../..');
@@ -68,6 +71,11 @@ describe('Articles routing, seed suppression & cover assets', () => {
     });
     expect(resolveArticlesRoute('/obuna')).toBeNull();
     expect(resolveArticlesRoute('/')).toBeNull();
+
+    expect(resolveArticlesTabFromSearch('')).toBe('articles');
+    expect(resolveArticlesTabFromSearch('?tab=faktlar')).toBe('facts');
+    expect(buildArticlesIndexUrl('articles')).toBe('/maqolalar');
+    expect(buildArticlesIndexUrl('facts')).toBe('/maqolalar?tab=faktlar');
   });
 
   it('never resurrects a seed article when its slug is suppressed (drafted or deleted in DB)', () => {
@@ -107,6 +115,11 @@ describe('Articles routing, seed suppression & cover assets', () => {
 
   it('verifies all curated cover assets exist locally under public/images/ (CSP img-src self)', () => {
     expect(SEED_ARTICLES.length).toBe(5);
+    expect(SEED_FACTS.length).toBe(3);
+    for (const fact of SEED_FACTS) {
+      expect(fact.contentType).toBe('fact');
+      expect(Boolean(fact.sourceLabel && fact.sourceLabel.trim())).toBe(true);
+    }
     expect(NEVER_DO_SIX_ITEMS.length).toBe(6);
     expect(SCIENCE_PILLARS.length).toBe(3);
 
@@ -136,6 +149,25 @@ describe('Articles routing, seed suppression & cover assets', () => {
     if (valid.ok) {
       expect(valid.data.slug).toBe('bolalar-uchun-qisqa-dars-rejasi');
       expect(valid.data.coverKey).toBe('clock_soat');
+      expect(valid.data.contentType).toBe('article');
+    }
+
+    const validFact = validateArticlePayload({
+      contentType: 'fact',
+      title: 'Harf tovushi bilan o‘qish',
+      body: 'Bolaga harf nomini emas, qisqa tovushini o‘rgatish bo‘g‘inlarni qo‘shishni osonlashtiradi.',
+      category: 'science',
+      sourceLabel: 'Muter va hamkasblari, 2004',
+      isPublished: true,
+    });
+    expect(validFact.ok).toBe(true);
+    if (validFact.ok) {
+      expect(validFact.data.contentType).toBe('fact');
+      expect(validFact.data.slug).toBe('fakt-harf-tovushi-bilan-oqish');
+      expect(validFact.data.sourceLabel).toBe('Muter va hamkasblari, 2004');
+      expect(validFact.data.coverUrl).toBeNull();
+      expect(validFact.data.readMinutes).toBe(1);
+      expect(validFact.data.excerpt.length).toBeGreaterThan(10);
     }
   });
 });
@@ -147,18 +179,27 @@ describe('Dynamic /sitemap.xml builder & ParentCorner structure', () => {
     );
   });
 
-  it('builds valid XML with canonical /obuna, merges published DB articles, and excludes suppressedSlugs', () => {
+  it('builds valid XML with canonical /obuna, merges published DB articles, excludes facts and suppressedSlugs', () => {
     const firstSeed = SEED_ARTICLES[0]!;
     const xml = buildDynamicSitemapXml(
       [
         {
           slug: 'yangi-db-maqola-2027',
+          contentType: 'article',
+          isPublished: true,
+          publishedAt: '2027-01-15T10:00:00.000Z',
+          updatedAt: '2027-01-16T10:00:00.000Z',
+        },
+        {
+          slug: 'fakt-sitemapga-tushmasin',
+          contentType: 'fact',
           isPublished: true,
           publishedAt: '2027-01-15T10:00:00.000Z',
           updatedAt: '2027-01-16T10:00:00.000Z',
         },
         {
           slug: 'draft-yashirin-maqola',
+          contentType: 'article',
           isPublished: false,
           publishedAt: null,
           updatedAt: '2027-01-16T10:00:00.000Z',
@@ -175,6 +216,7 @@ describe('Dynamic /sitemap.xml builder & ParentCorner structure', () => {
     expect(xml).toContain('<loc>https://www.zukkokids.uz/maxfiylik</loc>');
     expect(xml).toContain('<loc>https://www.zukkokids.uz/shartlar</loc>');
     expect(xml).toContain('<loc>https://www.zukkokids.uz/maqolalar/yangi-db-maqola-2027</loc>');
+    expect(xml).not.toContain('fakt-sitemapga-tushmasin');
     expect(xml).not.toContain('draft-yashirin-maqola');
     expect(xml).not.toContain(firstSeed.slug);
     expect(xml).toContain('<lastmod>2027-01-16</lastmod>');

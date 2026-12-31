@@ -5,7 +5,9 @@ import {
   getCategoryLabelUz,
   getCoverMeta,
   SEED_ARTICLES,
+  SEED_FACTS,
   type ArticleCategoryId,
+  type ArticleContentType,
   type ArticleCoverKey,
   type ArticleRecord,
 } from '../data/seedArticles';
@@ -41,11 +43,13 @@ type AdminTab = 'articles' | 'promos';
 
 interface EditorDraft {
   isExisting: boolean;
+  contentType: ArticleContentType;
   slug: string;
   slugTouched: boolean;
   title: string;
   excerpt: string;
   body: string;
+  sourceLabel: string;
   category: ArticleCategoryId;
   coverKey: ArticleCoverKey;
   coverUrl: string | null;
@@ -53,20 +57,31 @@ interface EditorDraft {
   isPublished: boolean;
 }
 
-function createEmptyDraft(): EditorDraft {
+function createEmptyDraft(contentType: ArticleContentType = 'article'): EditorDraft {
   return {
     isExisting: false,
+    contentType,
     slug: '',
     slugTouched: false,
     title: '',
     excerpt: '',
     body: '',
+    sourceLabel: '',
     category: 'reading_method',
     coverKey: 'zukko_reading',
     coverUrl: null,
-    readMinutes: 4,
+    readMinutes: contentType === 'fact' ? 1 : 4,
     isPublished: true,
   };
+}
+
+function buildAutoSlug(title: string, contentType: ArticleContentType): string {
+  const base = slugifyUzbekTitle(title);
+  if (!base) return '';
+  if (contentType === 'fact') {
+    return base.startsWith('fakt-') ? base.slice(0, 80) : `fakt-${base}`.slice(0, 80);
+  }
+  return base;
 }
 
 function estimateMinutesFromText(body: string): number {
@@ -89,6 +104,7 @@ export function AdminScreen({
   const [dbArticles, setDbArticles] = useState<ArticleRecord[]>([]);
   const [deletedSlugs, setDeletedSlugs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<AdminTab>('articles');
+  const [listFilter, setListFilter] = useState<'all' | ArticleContentType>('all');
 
   // Article editor state
   const [draft, setDraft] = useState<EditorDraft>(() => createEmptyDraft());
@@ -133,14 +149,18 @@ export function AdminScreen({
   const combinedArticles = useMemo(() => {
     const deletedSet = new Set(deletedSlugs.map((s) => s.toLowerCase()));
     const map = new Map<string, ArticleRecord>();
-    for (const seed of SEED_ARTICLES) {
+    for (const seed of [...SEED_ARTICLES, ...SEED_FACTS]) {
       const slug = seed.slug.toLowerCase();
       if (!deletedSet.has(slug)) {
-        map.set(slug, { ...seed, isSeed: true });
+        map.set(slug, { ...seed, contentType: seed.contentType ?? 'article', isSeed: true });
       }
     }
     for (const art of dbArticles) {
-      map.set(art.slug.toLowerCase(), { ...art, isSeed: false });
+      map.set(art.slug.toLowerCase(), {
+        ...art,
+        contentType: art.contentType ?? 'article',
+        isSeed: false,
+      });
     }
     return Array.from(map.values()).sort((a, b) => {
       const aTs = Date.parse(a.updatedAt || a.createdAt || '') || 0;
@@ -148,6 +168,21 @@ export function AdminScreen({
       return bTs - aTs;
     });
   }, [dbArticles, deletedSlugs]);
+
+  const articleCount = useMemo(
+    () => combinedArticles.filter((a) => (a.contentType ?? 'article') === 'article').length,
+    [combinedArticles],
+  );
+
+  const factCount = useMemo(
+    () => combinedArticles.filter((a) => a.contentType === 'fact').length,
+    [combinedArticles],
+  );
+
+  const visibleAdminItems = useMemo(() => {
+    if (listFilter === 'all') return combinedArticles;
+    return combinedArticles.filter((a) => (a.contentType ?? 'article') === listFilter);
+  }, [combinedArticles, listFilter]);
 
   const handleEditArticle = (art: ArticleRecord) => {
     playFeedbackChime('pop');
@@ -157,11 +192,13 @@ export function AdminScreen({
     setCoverMode(art.coverUrl ? 'upload' : 'preset');
     setDraft({
       isExisting: true,
+      contentType: art.contentType ?? 'article',
       slug: art.slug,
       slugTouched: true,
       title: art.title,
       excerpt: art.excerpt,
       body: art.body,
+      sourceLabel: art.sourceLabel ?? '',
       category: art.category,
       coverKey: art.coverKey,
       coverUrl: art.coverUrl ?? null,
@@ -214,16 +251,27 @@ export function AdminScreen({
     setSaveBusy(true);
     setArticleMsg(null);
     const nextPublished = publishOverride ?? draft.isPublished;
+    const isFact = draft.contentType === 'fact';
+    const resolvedSlug = draft.isExisting
+      ? draft.slug
+      : draft.slug.trim() || buildAutoSlug(draft.title, draft.contentType);
+    const trimmedBody = draft.body.trim();
+    const resolvedExcerpt = isFact
+      ? trimmedBody.replace(/\s+/g, ' ').slice(0, 220)
+      : draft.excerpt.trim();
+
     const res = await saveAdminArticleApi(
       {
-        slug: draft.slug.trim() || slugifyUzbekTitle(draft.title),
+        slug: resolvedSlug,
         title: draft.title.trim(),
-        excerpt: draft.excerpt.trim(),
-        body: draft.body.trim(),
+        excerpt: resolvedExcerpt,
+        body: trimmedBody,
         category: draft.category,
-        coverKey: draft.coverKey,
-        coverUrl: coverMode === 'upload' ? draft.coverUrl : null,
-        readMinutes: draft.readMinutes || estimateMinutesFromText(draft.body),
+        contentType: draft.contentType,
+        sourceLabel: draft.sourceLabel.trim() || null,
+        coverKey: isFact ? 'zukko_reading' : draft.coverKey,
+        coverUrl: isFact ? null : coverMode === 'upload' ? draft.coverUrl : null,
+        readMinutes: isFact ? 1 : draft.readMinutes || estimateMinutesFromText(trimmedBody),
         isPublished: nextPublished,
       },
       draft.isExisting,
@@ -238,15 +286,21 @@ export function AdminScreen({
     playFeedbackChime('chime');
     setArticleMsg({
       ok: true,
-      text: nextPublished
-        ? `Maqola chop etildi: /maqolalar/${res.article.slug}`
-        : `Qoralama saqlandi: ${res.article.slug}`,
+      text: isFact
+        ? nextPublished
+          ? 'Qisqa fakt chop etildi: /maqolalar?tab=faktlar'
+          : `Qisqa fakt qoralama sifatida saqlandi: ${res.article.slug}`
+        : nextPublished
+          ? `Maqola chop etildi: /maqolalar/${res.article.slug}`
+          : `Qoralama saqlandi: ${res.article.slug}`,
     });
     setDraft((prev) => ({
       ...prev,
       isExisting: true,
+      contentType: res.article.contentType ?? prev.contentType,
       slug: res.article.slug,
       slugTouched: true,
+      sourceLabel: res.article.sourceLabel ?? prev.sourceLabel,
       isPublished: res.article.isPublished,
     }));
     await loadOverview();
@@ -455,10 +509,10 @@ export function AdminScreen({
 
             {activeTab === 'articles' ? (
               <div className="admin-articles-layout">
-                {/* Article List */}
+                {/* Article & Fact List */}
                 <section className="admin-panel-card">
                   <div className="admin-panel-head">
-                    <h2>Maqolalar ro‘yxati</h2>
+                    <h2>Kontent ro‘yxati</h2>
                     <button
                       type="button"
                       className="btn-3d-emerald btn-compact"
@@ -468,73 +522,195 @@ export function AdminScreen({
                         setCoverUploadNote(null);
                         setCoverMode('preset');
                         setPreviewMode(false);
-                        setDraft(createEmptyDraft());
+                        setDraft(createEmptyDraft(listFilter === 'fact' ? 'fact' : 'article'));
                       }}
                     >
-                      + Yangi maqola
+                      {listFilter === 'fact' ? '+ Yangi fakt' : '+ Yangi maqola'}
+                    </button>
+                  </div>
+
+                  <div className="admin-list-filter-row" role="tablist" aria-label="Kontent turi filtri">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={listFilter === 'all'}
+                      className={`admin-list-filter-btn ${
+                        listFilter === 'all' ? 'admin-list-filter-btn-active' : ''
+                      }`}
+                      onClick={() => {
+                        playFeedbackChime('pop');
+                        setListFilter('all');
+                      }}
+                    >
+                      Barchasi ({combinedArticles.length})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={listFilter === 'article'}
+                      className={`admin-list-filter-btn ${
+                        listFilter === 'article' ? 'admin-list-filter-btn-active' : ''
+                      }`}
+                      onClick={() => {
+                        playFeedbackChime('pop');
+                        setListFilter('article');
+                      }}
+                    >
+                      Maqolalar ({articleCount})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={listFilter === 'fact'}
+                      className={`admin-list-filter-btn ${
+                        listFilter === 'fact' ? 'admin-list-filter-btn-active' : ''
+                      }`}
+                      onClick={() => {
+                        playFeedbackChime('pop');
+                        setListFilter('fact');
+                      }}
+                    >
+                      Faktlar ({factCount})
                     </button>
                   </div>
 
                   <div className="admin-article-list">
-                    {combinedArticles.map((art) => (
-                      <div
-                        key={art.slug}
-                        className={`admin-article-row ${
-                          draft.slug === art.slug ? 'admin-article-row-active' : ''
-                        }`}
-                      >
-                        <div className="admin-article-row-info">
-                          <div className="admin-article-row-badges">
-                            <span
-                              className={`admin-status-pill ${
-                                art.isPublished ? 'admin-status-live' : 'admin-status-draft'
-                              }`}
-                            >
-                              {art.isPublished ? 'Chop etilgan' : 'Qoralama'}
-                            </span>
-                            <span className="admin-cat-pill">
-                              {getCategoryLabelUz(art.category)}
-                            </span>
-                            {art.isSeed && (
-                              <span className="admin-seed-pill">Boshlang‘ich</span>
-                            )}
+                    {visibleAdminItems.map((art) => {
+                      const isFact = art.contentType === 'fact';
+                      return (
+                        <div
+                          key={art.slug}
+                          className={`admin-article-row ${
+                            draft.slug === art.slug ? 'admin-article-row-active' : ''
+                          }`}
+                        >
+                          <div className="admin-article-row-info">
+                            <div className="admin-article-row-badges">
+                              <span
+                                className={`admin-type-pill ${
+                                  isFact ? 'admin-type-fact' : 'admin-type-article'
+                                }`}
+                              >
+                                {isFact ? 'Qisqa fakt' : 'Maqola'}
+                              </span>
+                              <span
+                                className={`admin-status-pill ${
+                                  art.isPublished ? 'admin-status-live' : 'admin-status-draft'
+                                }`}
+                              >
+                                {art.isPublished ? 'Chop etilgan' : 'Qoralama'}
+                              </span>
+                              <span className="admin-cat-pill">
+                                {getCategoryLabelUz(art.category)}
+                              </span>
+                              {art.isSeed && (
+                                <span className="admin-seed-pill">Boshlang‘ich</span>
+                              )}
+                            </div>
+                            <strong className="admin-article-row-title">{art.title}</strong>
+                            <code className="admin-article-row-slug">
+                              {isFact
+                                ? `/maqolalar?tab=faktlar (${art.slug})`
+                                : `/maqolalar/${art.slug}`}
+                            </code>
                           </div>
-                          <strong className="admin-article-row-title">{art.title}</strong>
-                          <code className="admin-article-row-slug">/maqolalar/{art.slug}</code>
+                          <div className="admin-article-row-actions">
+                            <button
+                              type="button"
+                              className="btn-3d-cream btn-compact"
+                              onClick={() => handleEditArticle(art)}
+                            >
+                              Tahrirlash
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-3d-cream btn-compact admin-delete-icon-btn"
+                              aria-label={`${art.title} ni o‘chirish`}
+                              disabled={saveBusy}
+                              onClick={() => void handleDeleteArticle(art.slug)}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
                         </div>
-                        <div className="admin-article-row-actions">
-                          <button
-                            type="button"
-                            className="btn-3d-cream btn-compact"
-                            onClick={() => handleEditArticle(art)}
-                          >
-                            Tahrirlash
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-3d-cream btn-compact admin-delete-icon-btn"
-                            aria-label={`${art.title} ni o‘chirish`}
-                            disabled={saveBusy}
-                            onClick={() => void handleDeleteArticle(art.slug)}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
 
-                {/* Article Editor */}
+                {/* Article & Fact Editor */}
                 <section className="admin-panel-card">
                   <div className="admin-panel-head">
-                    <h2>{draft.isExisting ? 'Maqolani tahrirlash' : 'Yangi maqola yozish'}</h2>
+                    <h2>
+                      {draft.isExisting
+                        ? draft.contentType === 'fact'
+                          ? 'Qisqa faktni tahrirlash'
+                          : 'Maqolani tahrirlash'
+                        : draft.contentType === 'fact'
+                          ? 'Yangi qisqa fakt yozish'
+                          : 'Yangi maqola yozish'}
+                    </h2>
                     <button
                       type="button"
                       className="btn-3d-cream btn-compact"
                       onClick={() => setPreviewMode((p) => !p)}
                     >
                       {previewMode ? 'Muharrirga qaytish' : 'Jonli ko‘rish'}
+                    </button>
+                  </div>
+
+                  {/* Content Type Switcher: Maqola | Qisqa fakt */}
+                  <div
+                    className="admin-content-type-tabs"
+                    role="tablist"
+                    aria-label="Kontent turi"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={draft.contentType === 'article'}
+                      className={`admin-content-type-btn ${
+                        draft.contentType === 'article' ? 'admin-content-type-btn-active' : ''
+                      }`}
+                      onClick={() => {
+                        playFeedbackChime('pop');
+                        setDraft((prev) => ({
+                          ...prev,
+                          contentType: 'article',
+                          slug:
+                            prev.isExisting || prev.slugTouched
+                              ? prev.slug
+                              : buildAutoSlug(prev.title, 'article'),
+                          readMinutes:
+                            prev.readMinutes <= 1
+                              ? estimateMinutesFromText(prev.body)
+                              : prev.readMinutes,
+                        }));
+                      }}
+                    >
+                      Maqola
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={draft.contentType === 'fact'}
+                      className={`admin-content-type-btn ${
+                        draft.contentType === 'fact' ? 'admin-content-type-btn-active' : ''
+                      }`}
+                      onClick={() => {
+                        playFeedbackChime('pop');
+                        setDraft((prev) => ({
+                          ...prev,
+                          contentType: 'fact',
+                          slug:
+                            prev.isExisting || prev.slugTouched
+                              ? prev.slug
+                              : buildAutoSlug(prev.title, 'fact'),
+                          readMinutes: 1,
+                        }));
+                      }}
+                    >
+                      Qisqa fakt
                     </button>
                   </div>
 
@@ -549,45 +725,173 @@ export function AdminScreen({
                   )}
 
                   {previewMode ? (
-                    <div className="admin-preview-box">
-                      <span className="article-category-chip">
-                        {getCategoryLabelUz(draft.category)}
-                      </span>
-                      <h1 className="article-detail-title" style={{ marginTop: 8 }}>
-                        {draft.title || 'Sarlavha kiritilmagan'}
-                      </h1>
-                      <p className="article-detail-lead">{draft.excerpt}</p>
-                      <div
-                        className={`article-detail-cover ${
-                          coverMode === 'upload' && draft.coverUrl
-                            ? 'article-detail-cover-photo'
-                            : ''
-                        }`}
-                        style={{
-                          backgroundColor: getCoverMeta(draft.coverKey).accentBg,
-                          margin: '12px 0',
-                        }}
-                      >
-                        <img
-                          src={
-                            coverMode === 'upload' && draft.coverUrl
-                              ? draft.coverUrl
-                              : getCoverMeta(draft.coverKey).imageSrc
-                          }
-                          alt={
-                            coverMode === 'upload' && draft.coverUrl
-                              ? draft.title || 'Yuklangan maqola muqovasi'
-                              : getCoverMeta(draft.coverKey).altUz
-                          }
-                          className={
-                            coverMode === 'upload' && draft.coverUrl
-                              ? 'article-detail-cover-photo-img'
-                              : 'article-detail-cover-img'
-                          }
-                          draggable={false}
-                        />
+                    draft.contentType === 'fact' ? (
+                      <div className="admin-preview-box">
+                        <article className="fact-card">
+                          <div className="fact-card-head">
+                            <span className="article-category-chip">
+                              {getCategoryLabelUz(draft.category)}
+                            </span>
+                            <span className="fact-read-badge">20 soniya</span>
+                          </div>
+                          <h2 className="fact-card-title">
+                            {draft.title || 'Fakt sarlavhasi kiritilmagan'}
+                          </h2>
+                          <p className="fact-card-body">
+                            {draft.body || 'Qisqa fakt matni kiritilmagan...'}
+                          </p>
+                          <div className="fact-card-footer">
+                            <span className="fact-card-source">
+                              {draft.sourceLabel.trim()
+                                ? `Manba: ${draft.sourceLabel.trim()}`
+                                : 'Ilmiy eslatma'}
+                            </span>
+                          </div>
+                        </article>
                       </div>
-                      <ArticleMarkdownBody body={draft.body} />
+                    ) : (
+                      <div className="admin-preview-box">
+                        <span className="article-category-chip">
+                          {getCategoryLabelUz(draft.category)}
+                        </span>
+                        <h1 className="article-detail-title" style={{ marginTop: 8 }}>
+                          {draft.title || 'Sarlavha kiritilmagan'}
+                        </h1>
+                        <p className="article-detail-lead">{draft.excerpt}</p>
+                        <div
+                          className={`article-detail-cover ${
+                            coverMode === 'upload' && draft.coverUrl
+                              ? 'article-detail-cover-photo'
+                              : ''
+                          }`}
+                          style={{
+                            backgroundColor: getCoverMeta(draft.coverKey).accentBg,
+                            margin: '12px 0',
+                          }}
+                        >
+                          <img
+                            src={
+                              coverMode === 'upload' && draft.coverUrl
+                                ? draft.coverUrl
+                                : getCoverMeta(draft.coverKey).imageSrc
+                            }
+                            alt={
+                              coverMode === 'upload' && draft.coverUrl
+                                ? draft.title || 'Yuklangan maqola muqovasi'
+                                : getCoverMeta(draft.coverKey).altUz
+                            }
+                            className={
+                              coverMode === 'upload' && draft.coverUrl
+                                ? 'article-detail-cover-photo-img'
+                                : 'article-detail-cover-img'
+                            }
+                            draggable={false}
+                          />
+                        </div>
+                        <ArticleMarkdownBody body={draft.body} />
+                      </div>
+                    )
+                  ) : draft.contentType === 'fact' ? (
+                    <div className="admin-form-grid">
+                      <label className="admin-field">
+                        <span>Fakt sarlavhasi (4–140 belgi)</span>
+                        <input
+                          type="text"
+                          value={draft.title}
+                          maxLength={140}
+                          placeholder="Masalan: Harf nomidan ko‘ra tovushni bilish o‘qishni osonlashtiradi"
+                          onChange={(e) => {
+                            const nextTitle = e.target.value;
+                            setDraft((prev) => ({
+                              ...prev,
+                              title: nextTitle,
+                              slug:
+                                prev.isExisting || prev.slugTouched
+                                  ? prev.slug
+                                  : buildAutoSlug(nextTitle, 'fact'),
+                            }));
+                          }}
+                        />
+                      </label>
+
+                      <div className="admin-field-row-2">
+                        <label className="admin-field">
+                          <span>Kategoriya</span>
+                          <select
+                            value={draft.category}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                category: e.target.value as ArticleCategoryId,
+                              }))
+                            }
+                          >
+                            {ARTICLE_CATEGORIES.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.labelUz}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label className="admin-field">
+                          <span>Manba (ixtiyoriy, 140 belgigacha)</span>
+                          <input
+                            type="text"
+                            value={draft.sourceLabel}
+                            maxLength={140}
+                            placeholder="Masalan: Evans & Saint-Aubin, 2005"
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                sourceLabel: e.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      <label className="admin-field">
+                        <span>Qisqa fakt matni (2–4 gap, 20–1500 belgi)</span>
+                        <textarea
+                          rows={6}
+                          maxLength={1500}
+                          value={draft.body}
+                          placeholder="Ota-ona 20 soniyada o‘qib foyda oladigan aniq ilmiy xulosani yozing..."
+                          onChange={(e) =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              body: e.target.value,
+                              readMinutes: 1,
+                            }))
+                          }
+                        />
+                      </label>
+
+                      {draft.slug && (
+                        <p className="muted-text" style={{ margin: 0, fontSize: 12.5 }}>
+                          Avtomatik slug: <code>{draft.slug}</code>
+                        </p>
+                      )}
+
+                      <div className="admin-editor-actions">
+                        <button
+                          type="button"
+                          className="btn-3d-emerald"
+                          disabled={saveBusy}
+                          onClick={() => void handleSaveArticle(true)}
+                        >
+                          {saveBusy ? 'Saqlanmoqda...' : 'Chop etish'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-3d-cream"
+                          disabled={saveBusy}
+                          onClick={() => void handleSaveArticle(false)}
+                        >
+                          Qoralama sifatida saqlash
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <div className="admin-form-grid">
@@ -603,7 +907,10 @@ export function AdminScreen({
                             setDraft((prev) => ({
                               ...prev,
                               title: nextTitle,
-                              slug: prev.slugTouched ? prev.slug : slugifyUzbekTitle(nextTitle),
+                              slug:
+                                prev.isExisting || prev.slugTouched
+                                  ? prev.slug
+                                  : buildAutoSlug(nextTitle, 'article'),
                             }));
                           }}
                         />

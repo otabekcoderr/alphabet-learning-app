@@ -87,7 +87,15 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
         EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'articles' AND column_name = 'cover_url'
-        ) AS has_articles_cover_url
+        ) AS has_articles_cover_url,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'articles' AND column_name = 'content_type'
+        ) AS has_articles_content_type,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'articles' AND column_name = 'source_label'
+        ) AS has_articles_source_label
     `) as Array<{
       users_tbl: string | null;
       states_tbl: string | null;
@@ -104,6 +112,8 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       has_tg_link_col: boolean;
       has_articles_deleted: boolean;
       has_articles_cover_url: boolean;
+      has_articles_content_type: boolean;
+      has_articles_source_label: boolean;
     }>;
     const ready = probe[0];
     if (
@@ -121,7 +131,9 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       ready?.has_users_sub &&
       ready?.has_tg_link_col &&
       ready?.has_articles_deleted &&
-      ready?.has_articles_cover_url
+      ready?.has_articles_cover_url &&
+      ready?.has_articles_content_type &&
+      ready?.has_articles_source_label
     ) {
       return;
     }
@@ -317,6 +329,8 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       excerpt TEXT NOT NULL,
       body TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'reading_method',
+      content_type TEXT NOT NULL DEFAULT 'article',
+      source_label TEXT,
       cover_key TEXT NOT NULL DEFAULT 'zukko_reading',
       cover_url TEXT,
       read_minutes SMALLINT NOT NULL DEFAULT 4 CHECK (read_minutes BETWEEN 1 AND 30),
@@ -333,6 +347,12 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
   `;
   await sql`
     ALTER TABLE articles ADD COLUMN IF NOT EXISTS cover_url TEXT
+  `;
+  await sql`
+    ALTER TABLE articles ADD COLUMN IF NOT EXISTS content_type TEXT NOT NULL DEFAULT 'article'
+  `;
+  await sql`
+    ALTER TABLE articles ADD COLUMN IF NOT EXISTS source_label TEXT
   `;
   await sql`
     CREATE INDEX IF NOT EXISTS idx_articles_published

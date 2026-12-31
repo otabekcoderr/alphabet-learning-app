@@ -1,5 +1,6 @@
 import type {
   ArticleCategoryId,
+  ArticleContentType,
   ArticleCoverKey,
   ArticleRecord,
 } from '../data/seedArticles';
@@ -119,6 +120,8 @@ export interface SaveAdminArticlePayload {
   excerpt: string;
   body: string;
   category: ArticleCategoryId;
+  contentType: ArticleContentType;
+  sourceLabel?: string | null;
   coverKey: ArticleCoverKey;
   coverUrl?: string | null;
   readMinutes: number;

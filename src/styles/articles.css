@@ -619,6 +619,162 @@
   gap: 12px;
 }
 
+/* Primary Segmented Tabs: Maqolalar | Qisqa faktlar */
+.articles-segmented-tabs {
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px;
+  background: var(--surface);
+  border: 2px solid var(--border-warm);
+  border-bottom: 4px solid #e2d2b5;
+  border-radius: 18px;
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.articles-segmented-tab {
+  min-height: 46px;
+  padding: 10px 20px;
+  border-radius: 13px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--text-teal);
+  font-size: 15px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.articles-segmented-tab:hover {
+  background: #fef7e8;
+}
+
+.articles-segmented-tab-active {
+  background: var(--text-teal);
+  color: #ffffff;
+  border-color: var(--text-teal);
+}
+
+.articles-segmented-tab-active:hover {
+  background: var(--text-teal);
+}
+
+.articles-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(19, 78, 74, 0.1);
+  color: var(--text-teal);
+}
+
+.articles-segmented-tab-active .articles-tab-count {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+/* Quick Facts Cards Grid */
+.facts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  width: 100%;
+}
+
+.fact-card {
+  background: var(--surface);
+  border: 2px solid var(--border-warm);
+  border-bottom: 5px solid #e2d2b5;
+  border-radius: 22px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fact-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fact-read-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff7ed;
+  border: 1.5px solid #fed7aa;
+  color: #c2410c;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.fact-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.25;
+  color: var(--text-teal);
+  overflow-wrap: anywhere;
+}
+
+.fact-card-body {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.65;
+  color: #334155;
+  font-weight: 600;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.fact-card-footer {
+  padding-top: 12px;
+  border-top: 1.5px solid #f1ece1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fact-card-source {
+  font-size: 13px;
+  font-weight: 800;
+  color: #065f46;
+  overflow-wrap: anywhere;
+}
+
+.fact-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fact-action-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 .articles-page-footer {
   justify-content: center;
   padding: 8px 0 4px;
@@ -650,9 +806,36 @@
   }
 
   .articles-grid,
+  .facts-grid,
   .articles-never-grid,
   .articles-science-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .articles-segmented-tabs {
+    width: 100%;
+    display: grid;
+  }
+
+  .articles-segmented-tab {
+    padding: 10px 10px;
+    font-size: 14px;
+    gap: 6px;
+  }
+
+  .fact-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+
+  .fact-card-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fact-action-btn {
+    width: 100%;
+    padding: 8px 10px;
   }
 
   .articles-hero-actions {

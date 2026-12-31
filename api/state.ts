@@ -9,6 +9,7 @@ import {
 import {
   buildDynamicSitemapXml,
   getPublishedArticleBySlugFromDb,
+  isArticleContentType,
   listPublishedArticlesFromDb,
 } from './_lib/articles.js';
 import { handleHealthCheck } from './_lib/health.js';
@@ -198,7 +199,7 @@ export async function GET(request: Request): Promise<Response> {
     try {
       if (isDbConfigured()) {
         const dbData = await Promise.race([
-          listPublishedArticlesFromDb(),
+          listPublishedArticlesFromDb(undefined, 'article'),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), SITEMAP_DB_TIMEOUT_MS)),
         ]);
         if (dbData) {
@@ -226,8 +227,10 @@ export async function GET(request: Request): Promise<Response> {
   }
   if (action === 'articles') {
     const category = (url.searchParams.get('category') || '').trim() || undefined;
+    const rawType = (url.searchParams.get('type') || '').trim();
+    const contentType = isArticleContentType(rawType) ? rawType : undefined;
     try {
-      const data = await listPublishedArticlesFromDb(category);
+      const data = await listPublishedArticlesFromDb(category, contentType);
       return jsonResponse(
         {
           ok: true,
