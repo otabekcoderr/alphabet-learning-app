@@ -11,6 +11,7 @@ import {
   type AuthProvidersStatus,
   type ParentAccountSession,
 } from '../logic/auth';
+import type { SubscriptionStatus } from '../logic/subscription';
 import { playFeedbackChime } from '../utils/audioRecorder';
 import {
   getTelegramWebAppInitData,
@@ -38,6 +39,7 @@ interface AuthScreenProps {
     isNewSignup: boolean;
     remoteState?: unknown | null;
     isRemote?: boolean;
+    subscription?: SubscriptionStatus;
   }) => void;
 }
 
@@ -163,6 +165,7 @@ export function AuthScreen({
             isNewSignup: res.isNewSignup,
             remoteState: res.state,
             isRemote: res.dbSynced,
+            subscription: res.subscription,
           });
           return;
         }
@@ -265,6 +268,7 @@ export function AuthScreen({
           isNewSignup: res.isNewSignup,
           remoteState: res.state,
           isRemote: res.dbSynced ?? true,
+          subscription: res.subscription,
         });
         return;
       }

@@ -171,7 +171,8 @@ export function jsonResponse(
 ): Response {
   const headers = new Headers(extraHeaders);
   headers.set('Content-Type', 'application/json; charset=utf-8');
-  headers.set('Cache-Control', 'no-store');
+  headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+  headers.set('Pragma', 'no-cache');
   return new Response(JSON.stringify(data), { status, headers });
 }
 

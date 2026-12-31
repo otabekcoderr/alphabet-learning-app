@@ -1,5 +1,5 @@
 import { generateInstallSalt, sha256Hex } from './pin';
-import type { SubscriptionStatus } from './subscription';
+import { normalizeSubscriptionStatus, type SubscriptionStatus } from './subscription';
 
 export type AuthProviderKind = 'password' | 'google' | 'telegram';
 
@@ -229,6 +229,8 @@ export interface RemoteMeResult {
   ok: boolean;
   authenticated: boolean;
   dbConfigured: boolean;
+  httpStatus?: number;
+  transientError?: boolean;
   session?: ParentAccountSession;
   childName?: string;
   avatarId?: string;
@@ -456,7 +458,10 @@ export function authenticateParentAccount(params: {
 
 export async function fetchAuthProviders(): Promise<AuthProvidersStatus> {
   try {
-    const res = await fetch('/api/auth/session?action=providers', { credentials: 'include' });
+    const res = await fetch('/api/auth/session?action=providers', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
     if (!res.ok) {
       return {
         ok: false,
@@ -501,25 +506,59 @@ export async function fetchAuthProviders(): Promise<AuthProvidersStatus> {
   }
 }
 
+function parseOptionalSubscription(raw: unknown): SubscriptionStatus | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  return normalizeSubscriptionStatus(raw);
+}
+
 export async function fetchCurrentSession(): Promise<RemoteMeResult> {
   try {
-    const res = await fetch('/api/auth/session?action=me', { credentials: 'include' });
-    if (!res.ok) {
-      return { ok: false, authenticated: false, dbConfigured: false };
+    const res = await fetch('/api/auth/session?action=me', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (res.status === 401) {
+      return {
+        ok: false,
+        authenticated: false,
+        dbConfigured: true,
+        httpStatus: 401,
+        transientError: false,
+      };
     }
-    const data = (await res.json()) as Partial<RemoteMeResult>;
+    if (!res.ok) {
+      return {
+        ok: false,
+        authenticated: false,
+        dbConfigured: true,
+        httpStatus: res.status,
+        transientError: true,
+      };
+    }
+    const data = (await res.json().catch(() => null)) as Partial<RemoteMeResult> | null;
+    if (!data || typeof data !== 'object') {
+      return {
+        ok: false,
+        authenticated: false,
+        dbConfigured: false,
+        httpStatus: res.status,
+        transientError: true,
+      };
+    }
     return {
       ok: Boolean(data.ok),
       authenticated: Boolean(data.authenticated),
       dbConfigured: Boolean(data.dbConfigured),
+      httpStatus: res.status,
+      transientError: !data.ok,
       session: data.session,
       childName: data.childName,
       avatarId: data.avatarId,
       state: data.state ?? null,
-      subscription: data.subscription,
+      subscription: parseOptionalSubscription(data.subscription),
     };
   } catch {
-    return { ok: false, authenticated: false, dbConfigured: false };
+    return { ok: false, authenticated: false, dbConfigured: false, transientError: true };
   }
 }
 
@@ -534,6 +573,7 @@ export async function registerParentAccountRemote(params: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
+      cache: 'no-store',
       body: JSON.stringify(params),
     });
     const data = (await res.json()) as {
@@ -576,6 +616,7 @@ export async function authenticateParentAccountRemote(params: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
+      cache: 'no-store',
       body: JSON.stringify(params),
     });
     const data = (await res.json()) as {
@@ -586,7 +627,7 @@ export async function authenticateParentAccountRemote(params: {
       childName?: string;
       avatarId?: string;
       state?: unknown;
-      subscription?: SubscriptionStatus;
+      subscription?: unknown;
     };
     if (!res.ok || !data.ok || !data.session) {
       return {
@@ -602,7 +643,7 @@ export async function authenticateParentAccountRemote(params: {
       avatarId: data.avatarId || 'fox',
       isNewSignup: false,
       state: data.state ?? null,
-      subscription: data.subscription,
+      subscription: parseOptionalSubscription(data.subscription),
     };
   } catch {
     return {
@@ -622,6 +663,7 @@ export async function authenticateWithTelegramWebApp(payload: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
+      cache: 'no-store',
       body: JSON.stringify({
         initData: payload.initData,
         childName: payload.childName,
@@ -638,6 +680,7 @@ export async function authenticateWithTelegramWebApp(payload: {
       avatarId?: string;
       isNewSignup?: boolean;
       state?: unknown;
+      subscription?: unknown;
     };
     if (!res.ok || !data.ok || !data.session) {
       return {
@@ -654,6 +697,7 @@ export async function authenticateWithTelegramWebApp(payload: {
       avatarId: data.avatarId || 'fox',
       isNewSignup: Boolean(data.isNewSignup),
       state: data.state ?? null,
+      subscription: parseOptionalSubscription(data.subscription),
     };
   } catch {
     return {
@@ -673,6 +717,7 @@ export async function authenticateWithTelegramCode(payload: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
+      cache: 'no-store',
       body: JSON.stringify({
         code: normalizeTelegramAuthCode(payload.code),
         childName: payload.childName,
@@ -688,6 +733,7 @@ export async function authenticateWithTelegramCode(payload: {
       avatarId?: string;
       isNewSignup?: boolean;
       state?: unknown;
+      subscription?: unknown;
     };
     if (!res.ok || !data.ok || !data.session) {
       return {
@@ -703,6 +749,7 @@ export async function authenticateWithTelegramCode(payload: {
       avatarId: data.avatarId || 'fox',
       isNewSignup: Boolean(data.isNewSignup),
       state: data.state ?? null,
+      subscription: parseOptionalSubscription(data.subscription),
     };
   } catch {
     return {
@@ -733,6 +780,7 @@ export type TelegramAuthStatusResult =
       avatarId: string;
       isNewSignup: boolean;
       state: unknown | null;
+      subscription?: SubscriptionStatus;
     }
   | { ok: false; code?: string; errorUz: string };
 
@@ -790,6 +838,7 @@ export async function pollTelegramAuthStatus(token: string): Promise<TelegramAut
     const qs = new URLSearchParams({ action: 'status', token });
     const res = await fetch(`/api/auth/telegram?${qs.toString()}`, {
       credentials: 'include',
+      cache: 'no-store',
     });
     const data = (await res.json()) as {
       ok?: boolean;
@@ -802,6 +851,7 @@ export async function pollTelegramAuthStatus(token: string): Promise<TelegramAut
       avatarId?: string;
       isNewSignup?: boolean;
       state?: unknown;
+      subscription?: unknown;
     };
     if (!res.ok || !data.ok) {
       return {
@@ -820,6 +870,7 @@ export async function pollTelegramAuthStatus(token: string): Promise<TelegramAut
         avatarId: data.avatarId || 'fox',
         isNewSignup: Boolean(data.isNewSignup),
         state: data.state ?? null,
+        subscription: parseOptionalSubscription(data.subscription),
       };
     }
     return {
