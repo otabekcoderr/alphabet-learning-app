@@ -491,7 +491,7 @@ export function ArticlesScreen({
                 )}
                 <button
                   type="button"
-                  className="btn-3d-cream article-meta-share-btn"
+                  className="btn-3d-emerald article-meta-share-btn"
                   onClick={() => void handleNativeShareArticle(currentArticle)}
                 >
                   {copiedArticleSlug === currentArticle.slug ? (
@@ -554,7 +554,7 @@ export function ArticlesScreen({
                   {supportsWebShare && (
                     <button
                       type="button"
-                      className="btn-3d-cream article-share-btn"
+                      className="btn-3d-emerald article-share-btn"
                       onClick={() => void handleNativeShareArticle(currentArticle)}
                     >
                       <Send size={15} />
@@ -816,7 +816,7 @@ export function ArticlesScreen({
                               </button>
                               <button
                                 type="button"
-                                className="btn-3d-cream fact-action-btn"
+                                className="btn-3d-emerald fact-action-btn"
                                 onClick={() => void handleShareFact(fact)}
                               >
                                 <Send size={15} />
