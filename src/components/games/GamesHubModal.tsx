@@ -16,7 +16,8 @@ export type GamesHubItemId =
   | 'zukko-mistake'
   | 'memory-match'
   | 'alphabet'
-  | 'letter-island';
+  | 'letter-island'
+  | 'stories';
 
 export interface GamesHubItem {
   id: GamesHubItemId;
@@ -92,7 +93,7 @@ export const GAMES_HUB_CATALOG: readonly GamesHubItem[] = [
   {
     id: 'letter-island',
     titleUz: 'Harf orolchasi',
-    subtitleUz: 'Chizish · Tovushlar · Ö Ğ Ş Ç',
+    subtitleUz: 'Chizish · Ö Ğ Ş Ç',
     imageSrc: null,
     imageAlt: 'Harf orolchasi — harf chizish va tovushlar o‘yini',
     islandPreview: {
@@ -103,6 +104,16 @@ export const GAMES_HUB_CATALOG: readonly GamesHubItem[] = [
     spokenNameUz: 'Harf orolchasi!',
     accentClass: 'games-hub-card-island',
   },
+  {
+    id: 'stories',
+    titleUz: 'Ertaklar',
+    subtitleUz: 'Tulki bilan Turna',
+    imageSrc: '/images/stories/ertaklar-icon.webp',
+    imageAlt: 'Interaktiv ertaklar kitobi',
+    staticAudioUrl: null,
+    spokenNameUz: 'Ertaklar!',
+    accentClass: 'games-hub-card-stories',
+  },
 ];
 
 interface GamesHubModalProps {
@@ -112,6 +123,7 @@ interface GamesHubModalProps {
   onSelectZukkoMistake?: () => void;
   onSelectMemoryMatch?: () => void;
   onSelectLetterIsland?: () => void;
+  onSelectStories?: () => void;
   onSelectAlphabet: () => void;
 }
 
@@ -122,6 +134,7 @@ export function GamesHubModal({
   onSelectZukkoMistake,
   onSelectMemoryMatch,
   onSelectLetterIsland,
+  onSelectStories,
   onSelectAlphabet,
 }: GamesHubModalProps) {
   const [speakingId, setSpeakingId] = useState<GamesHubItemId | null>(null);
@@ -203,6 +216,8 @@ export function GamesHubModal({
         onSelectMemoryMatch?.();
       } else if (id === 'letter-island') {
         onSelectLetterIsland?.();
+      } else if (id === 'stories') {
+        onSelectStories?.();
       } else {
         onSelectAlphabet();
       }
@@ -212,6 +227,7 @@ export function GamesHubModal({
       onSelectAlphabet,
       onSelectLetterIsland,
       onSelectMemoryMatch,
+      onSelectStories,
       onSelectTrainRace,
       onSelectZukkoMistake,
     ],
@@ -222,6 +238,7 @@ export function GamesHubModal({
     if (item.id === 'zukko-mistake') return Boolean(onSelectZukkoMistake);
     if (item.id === 'memory-match') return Boolean(onSelectMemoryMatch);
     if (item.id === 'letter-island') return Boolean(onSelectLetterIsland);
+    if (item.id === 'stories') return Boolean(onSelectStories);
     return true;
   });
 

@@ -224,6 +224,50 @@ export function stopActiveAudio(): void {
   }
 }
 
+export interface ActiveAudioPlaybackSnapshot {
+  active: boolean;
+  currentTime: number;
+  duration: number;
+  paused: boolean;
+}
+
+/** Read current playback position of the active HTMLAudioElement (for Read-Along sync). */
+export function getActiveAudioPlaybackSnapshot(): ActiveAudioPlaybackSnapshot {
+  if (!activeAudio) {
+    return { active: false, currentTime: 0, duration: 0, paused: true };
+  }
+  const ct = Number.isFinite(activeAudio.currentTime) ? activeAudio.currentTime : 0;
+  const dur = Number.isFinite(activeAudio.duration) ? activeAudio.duration : 0;
+  return {
+    active: true,
+    currentTime: ct,
+    duration: dur,
+    paused: Boolean(activeAudio.paused),
+  };
+}
+
+/** Pause the active HTMLAudioElement in place without resetting currentTime or aborting listeners. */
+export function pauseActiveAudio(): boolean {
+  if (!activeAudio) return false;
+  try {
+    activeAudio.pause();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Resume a paused HTMLAudioElement from its current position. */
+export async function resumeActiveAudio(): Promise<boolean> {
+  if (!activeAudio) return false;
+  try {
+    await activeAudio.play();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function resetSessionEntryAudioState(): void {
   playedSessionEntryKey = null;
   activeEntryAttemptKey = null;
