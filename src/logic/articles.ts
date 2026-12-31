@@ -7,9 +7,21 @@ import {
 
 export const ARTICLES_BASE_PATH = '/maqolalar';
 
+export type ArticlesTab = 'articles' | 'facts';
+
 export type ArticlesRoute =
   | { view: 'index' }
   | { view: 'detail'; slug: string };
+
+export function resolveArticlesTabFromSearch(search: string): ArticlesTab {
+  const params = new URLSearchParams(search || '');
+  const tab = (params.get('tab') || '').trim().toLowerCase();
+  return tab === 'faktlar' || tab === 'facts' ? 'facts' : 'articles';
+}
+
+export function buildArticlesIndexUrl(tab: ArticlesTab): string {
+  return tab === 'facts' ? `${ARTICLES_BASE_PATH}?tab=faktlar` : ARTICLES_BASE_PATH;
+}
 
 export function resolveArticlesRoute(pathname: string): ArticlesRoute | null {
   const normalized = (pathname || '').trim().toLowerCase().replace(/\/+$/, '') || '/';

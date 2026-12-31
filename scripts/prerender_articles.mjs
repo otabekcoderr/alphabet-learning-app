@@ -42,7 +42,8 @@ function extractSeedArticlesMeta(tsSource) {
   const articles = [];
   const startIdx = tsSource.indexOf('export const SEED_ARTICLES');
   if (startIdx === -1) return articles;
-  const slice = tsSource.slice(startIdx);
+  const endIdx = tsSource.indexOf('export const SEED_FACTS', startIdx);
+  const slice = endIdx === -1 ? tsSource.slice(startIdx) : tsSource.slice(startIdx, endIdx);
   const blockRegex =
     /slug:\s*'([^']+)'[\s\S]*?title:\s*'([^']+)'[\s\S]*?excerpt:\s*(?:'([^']+)'|\n\s*'([^']+)')[\s\S]*?coverKey:\s*'([^']+)'[\s\S]*?publishedAt:\s*'([^']+)'[\s\S]*?updatedAt:\s*'([^']+)'/g;
 

@@ -1,5 +1,7 @@
 export type ArticleCategoryId = 'reading_method' | 'screen_time' | 'parent_tips' | 'science';
 
+export type ArticleContentType = 'article' | 'fact';
+
 export type ArticleCoverKey =
   | 'zukko_reading'
   | 'world_forest'
@@ -104,6 +106,8 @@ export interface ArticleRecord {
   excerpt: string;
   body: string;
   category: ArticleCategoryId;
+  contentType?: ArticleContentType;
+  sourceLabel?: string | null;
   coverKey: ArticleCoverKey;
   coverUrl?: string | null;
   readMinutes: number;
@@ -328,6 +332,63 @@ Ta’lim psixologiyasidagi tadqiqotlar shuni ko‘rsatadiki, so‘zni **ovoz chi
 
 ## Nimadan saqlanish kerak?
 Bolani boshqa tengdoshlari bilan solishtirish yoki xato qilganda urishish o‘qishdan ko‘nglini sovitadi. O‘yin, iliq muhit va muntazam qisqa mashqlar 1-sinfga eng ishonchli poydevor yaratadi.`,
+  },
+] as const;
+
+export const SEED_FACTS: readonly ArticleRecord[] = [
+  {
+    id: 'seed_fact_print_pointing',
+    slug: 'fakt-matnni-korsatib-oqish',
+    title: 'Birga o‘qiganda barmoq bilan matnni ko‘rsatib borish',
+    excerpt:
+      'Ertak o‘qiyotganda bola nigohi ko‘proq rasmga qaraydi; so‘zlarni barmoq bilan kuzatish yozuv mantiqini ilg‘ashga yordam beradi.',
+    body: 'Kuzatuv tadqiqotlari shuni ko‘rsatadiki, ota-ona ertak o‘qiyotganda bola nigohining deyarli barcha qismini matnga emas, rasmga qaratadi. Agar o‘qish paytida barmoq bilan so‘zlarni sekin kuzatib borsangiz va harflarga e’tibor qaratsangiz, bola yozuv yo‘nalishi hamda so‘z chegaralarini tabiiy ravishda ilg‘ay boshlaydi.',
+    category: 'reading_method',
+    contentType: 'fact',
+    sourceLabel: 'Evans & Saint-Aubin, 2005',
+    coverKey: 'book_kitob',
+    readMinutes: 1,
+    isPublished: true,
+    publishedAt: '2026-12-27T09:00:00.000Z',
+    createdAt: '2026-12-27T09:00:00.000Z',
+    updatedAt: '2026-12-27T09:00:00.000Z',
+    isSeed: true,
+  },
+  {
+    id: 'seed_fact_letter_sounds',
+    slug: 'fakt-harf-nomi-emas-tovush',
+    title: 'Harf nomidan ko‘ra tovushni bilish o‘qishni osonlashtiradi',
+    excerpt:
+      'Harf tovushlarini ajrata olish va qo‘shish ilk o‘qish ko‘nikmasining asosiy tayanchidir.',
+    body: 'Boshlang‘ich o‘qish bo‘yicha uzoq muddatli tadqiqotlarda harf tovushlarini ajrata olish va ularni qo‘shish qobiliyati ilk o‘qish muvaffaqiyatining eng kuchli omillaridan biri sifatida qayd etilgan. Bolaga «em», «en» kabi harf nomlarini emas, qisqa «m», «n» tovushlarini o‘rgatish bo‘g‘inlarni birlashtirishdagi chalkashlikni kamaytiradi.',
+    category: 'science',
+    contentType: 'fact',
+    sourceLabel: 'Muter va hamkasblari, 2004',
+    coverKey: 'zukko_reading',
+    readMinutes: 1,
+    isPublished: true,
+    publishedAt: '2026-12-28T09:00:00.000Z',
+    createdAt: '2026-12-28T09:00:00.000Z',
+    updatedAt: '2026-12-28T09:00:00.000Z',
+    isSeed: true,
+  },
+  {
+    id: 'seed_fact_daily_picture_book',
+    slug: 'fakt-har-kuni-bitta-qisqa-kitob',
+    title: 'Har kuni bitta qisqa kitob va bolaning so‘z boyligi',
+    excerpt:
+      'Har kuni bitta qisqa rasm-kitob o‘qish maktabgacha yoshdagi bolaning eshitgan so‘zlar zaxirasini boyitadi.',
+    body: 'Maktabgacha yoshdagi bolalar bilan har kuni kamida bitta qisqa rasm-kitobni ovoz chiqarib o‘qish ularni kundalik suhbatda kam uchraydigan so‘zlar bilan tanishtiradi. Tadqiqot hisob-kitoblariga ko‘ra, bunday muntazam odat maktabgacha bo‘lgan davrda bolaning eshitgan so‘zlar zaxirasini sezilarli darajada boyitadi.',
+    category: 'parent_tips',
+    contentType: 'fact',
+    sourceLabel: 'Logan va hamkasblari, 2019',
+    coverKey: 'pencil_qalam',
+    readMinutes: 1,
+    isPublished: true,
+    publishedAt: '2026-12-29T09:00:00.000Z',
+    createdAt: '2026-12-29T09:00:00.000Z',
+    updatedAt: '2026-12-29T09:00:00.000Z',
+    isSeed: true,
   },
 ] as const;
 

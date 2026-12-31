@@ -334,7 +334,7 @@ export function App() {
     const cleanSlug = (slug || '').trim();
     const nextPath = buildArticlePath(cleanSlug || undefined);
     if (typeof window !== 'undefined') {
-      if (window.location.pathname !== nextPath) {
+      if (`${window.location.pathname}${window.location.search}` !== nextPath) {
         window.history.pushState({}, '', nextPath);
       }
       window.scrollTo?.(0, 0);

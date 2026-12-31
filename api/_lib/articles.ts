@@ -11,6 +11,14 @@ export const ARTICLE_CATEGORY_IDS: readonly ArticleCategoryId[] = [
   'science',
 ] as const;
 
+export type ArticleContentType = 'article' | 'fact';
+
+export const ARTICLE_CONTENT_TYPES: readonly ArticleContentType[] = ['article', 'fact'] as const;
+
+export function isArticleContentType(value: unknown): value is ArticleContentType {
+  return typeof value === 'string' && (ARTICLE_CONTENT_TYPES as readonly string[]).includes(value);
+}
+
 export type ArticleCoverKey =
   | 'zukko_reading'
   | 'world_forest'
@@ -41,6 +49,8 @@ export interface ArticleRow {
   excerpt: string;
   body: string;
   category: string;
+  content_type?: string | null;
+  source_label?: string | null;
   cover_key: string;
   cover_url?: string | null;
   read_minutes: number;
@@ -59,6 +69,8 @@ export interface ArticleDto {
   excerpt: string;
   body: string;
   category: ArticleCategoryId;
+  contentType: ArticleContentType;
+  sourceLabel: string | null;
   coverKey: ArticleCoverKey;
   coverUrl: string | null;
   readMinutes: number;
@@ -112,6 +124,11 @@ export function articleRowToDto(row: ArticleRow): ArticleDto {
     excerpt: row.excerpt,
     body: row.body,
     category: isArticleCategoryId(row.category) ? row.category : 'reading_method',
+    contentType: isArticleContentType(row.content_type) ? row.content_type : 'article',
+    sourceLabel:
+      typeof row.source_label === 'string' && row.source_label.trim()
+        ? row.source_label.trim()
+        : null,
     coverKey: isArticleCoverKey(row.cover_key) ? row.cover_key : 'zukko_reading',
     coverUrl:
       typeof row.cover_url === 'string' && isValidArticleCoverUrl(row.cover_url) && row.cover_url.trim()
@@ -134,6 +151,8 @@ export interface ValidatedArticleInput {
   excerpt: string;
   body: string;
   category: ArticleCategoryId;
+  contentType: ArticleContentType;
+  sourceLabel: string | null;
   coverKey: ArticleCoverKey;
   coverUrl: string | null;
   readMinutes: number;
@@ -143,12 +162,21 @@ export interface ValidatedArticleInput {
 export function validateArticlePayload(
   raw: Record<string, unknown>,
 ): { ok: true; data: ValidatedArticleInput } | { ok: false; errorUz: string } {
+  const contentType: ArticleContentType = isArticleContentType(raw.contentType)
+    ? raw.contentType
+    : 'article';
+
   const title = typeof raw.title === 'string' ? raw.title.trim() : '';
   if (title.length < 4 || title.length > 140) {
     return { ok: false, errorUz: 'Sarlavha 4 dan 140 tagacha belgidan iborat bo‘lishi kerak.' };
   }
 
-  const rawSlug = typeof raw.slug === 'string' && raw.slug.trim() ? raw.slug : title;
+  const rawSlug =
+    typeof raw.slug === 'string' && raw.slug.trim()
+      ? raw.slug
+      : contentType === 'fact'
+        ? `fakt ${title}`
+        : title;
   const slug = normalizeArticleSlug(rawSlug);
   if (!isValidArticleSlug(slug)) {
     return {
@@ -157,19 +185,38 @@ export function validateArticlePayload(
     };
   }
 
-  const excerpt = typeof raw.excerpt === 'string' ? raw.excerpt.trim() : '';
-  if (excerpt.length < 10 || excerpt.length > 320) {
+  const rawSourceLabel = typeof raw.sourceLabel === 'string' ? raw.sourceLabel.trim() : '';
+  if (rawSourceLabel.length > 140) {
     return {
       ok: false,
-      errorUz: 'Qisqa tavsif (excerpt) 10 dan 320 tagacha belgidan iborat bo‘lishi kerak.',
+      errorUz: 'Manba nomi 140 ta belgidan oshmasligi kerak.',
     };
   }
+  const sourceLabel = rawSourceLabel || null;
 
   const body = typeof raw.body === 'string' ? raw.body.trim() : '';
-  if (body.length < 30 || body.length > 25_000) {
+  if (contentType === 'fact') {
+    if (body.length < 20 || body.length > 1500) {
+      return {
+        ok: false,
+        errorUz: 'Qisqa fakt matni 20 dan 1 500 tagacha belgidan iborat bo‘lishi kerak.',
+      };
+    }
+  } else if (body.length < 30 || body.length > 25_000) {
     return {
       ok: false,
       errorUz: 'Maqola matni 30 dan 25 000 tagacha belgidan iborat bo‘lishi kerak.',
+    };
+  }
+
+  const rawExcerpt = typeof raw.excerpt === 'string' ? raw.excerpt.trim() : '';
+  let excerpt = rawExcerpt;
+  if (contentType === 'fact') {
+    excerpt = (rawExcerpt || body.replace(/\s+/g, ' ').trim()).slice(0, 220);
+  } else if (excerpt.length < 10 || excerpt.length > 320) {
+    return {
+      ok: false,
+      errorUz: 'Qisqa tavsif (excerpt) 10 dan 320 tagacha belgidan iborat bo‘lishi kerak.',
     };
   }
 
@@ -187,13 +234,19 @@ export function validateArticlePayload(
     };
   }
   const coverUrl =
-    typeof raw.coverUrl === 'string' && raw.coverUrl.trim() ? raw.coverUrl.trim() : null;
+    contentType === 'fact'
+      ? null
+      : typeof raw.coverUrl === 'string' && raw.coverUrl.trim()
+        ? raw.coverUrl.trim()
+        : null;
 
   const rawMinutes = typeof raw.readMinutes === 'number' ? raw.readMinutes : Number(raw.readMinutes);
   const readMinutes =
-    Number.isFinite(rawMinutes) && rawMinutes >= 1 && rawMinutes <= 30
-      ? Math.round(rawMinutes)
-      : estimateReadMinutes(body);
+    contentType === 'fact'
+      ? 1
+      : Number.isFinite(rawMinutes) && rawMinutes >= 1 && rawMinutes <= 30
+        ? Math.round(rawMinutes)
+        : estimateReadMinutes(body);
 
   const isPublished = Boolean(raw.isPublished);
 
@@ -205,6 +258,8 @@ export function validateArticlePayload(
       excerpt,
       body,
       category,
+      contentType,
+      sourceLabel,
       coverKey,
       coverUrl,
       readMinutes,
@@ -213,7 +268,10 @@ export function validateArticlePayload(
   };
 }
 
-export async function listPublishedArticlesFromDb(category?: string): Promise<{
+export async function listPublishedArticlesFromDb(
+  category?: string,
+  contentType?: ArticleContentType,
+): Promise<{
   articles: ArticleDto[];
   suppressedSlugs: string[];
 }> {
@@ -223,22 +281,43 @@ export async function listPublishedArticlesFromDb(category?: string): Promise<{
   await ensureSchema();
   const sql = getSql();
 
+  const validCategory = category && isArticleCategoryId(category) ? category : null;
+  const validType = contentType && isArticleContentType(contentType) ? contentType : null;
+
   const publishedRows = (
-    category && isArticleCategoryId(category)
+    validCategory && validType
       ? await sql`
           SELECT *
           FROM articles
-          WHERE is_published = TRUE AND is_deleted = FALSE AND category = ${category}
-          ORDER BY COALESCE(published_at, created_at) DESC
-          LIMIT 100
-        `
-      : await sql`
-          SELECT *
-          FROM articles
           WHERE is_published = TRUE AND is_deleted = FALSE
+            AND category = ${validCategory}
+            AND content_type = ${validType}
           ORDER BY COALESCE(published_at, created_at) DESC
           LIMIT 100
         `
+      : validCategory
+        ? await sql`
+            SELECT *
+            FROM articles
+            WHERE is_published = TRUE AND is_deleted = FALSE AND category = ${validCategory}
+            ORDER BY COALESCE(published_at, created_at) DESC
+            LIMIT 100
+          `
+        : validType
+          ? await sql`
+              SELECT *
+              FROM articles
+              WHERE is_published = TRUE AND is_deleted = FALSE AND content_type = ${validType}
+              ORDER BY COALESCE(published_at, created_at) DESC
+              LIMIT 100
+            `
+          : await sql`
+              SELECT *
+              FROM articles
+              WHERE is_published = TRUE AND is_deleted = FALSE
+              ORDER BY COALESCE(published_at, created_at) DESC
+              LIMIT 100
+            `
   ) as ArticleRow[];
 
   const suppressedRows = (await sql`
@@ -327,7 +406,7 @@ export async function upsertArticleForAdmin(params: {
 
   const rows = (await sql`
     INSERT INTO articles (
-      id, slug, title, excerpt, body, category, cover_key, cover_url, read_minutes,
+      id, slug, title, excerpt, body, category, content_type, source_label, cover_key, cover_url, read_minutes,
       is_published, is_deleted, author_id, published_at, created_at, updated_at
     )
     VALUES (
@@ -337,6 +416,8 @@ export async function upsertArticleForAdmin(params: {
       ${input.excerpt},
       ${input.body},
       ${input.category},
+      ${input.contentType},
+      ${input.sourceLabel},
       ${input.coverKey},
       ${input.coverUrl},
       ${input.readMinutes},
@@ -353,6 +434,8 @@ export async function upsertArticleForAdmin(params: {
       excerpt = EXCLUDED.excerpt,
       body = EXCLUDED.body,
       category = EXCLUDED.category,
+      content_type = EXCLUDED.content_type,
+      source_label = EXCLUDED.source_label,
       cover_key = EXCLUDED.cover_key,
       cover_url = EXCLUDED.cover_url,
       read_minutes = EXCLUDED.read_minutes,
@@ -458,7 +541,9 @@ function toSitemapDate(isoOrDate: string | null | undefined, fallback = '2026-12
 }
 
 export function buildDynamicSitemapXml(
-  dbArticles: readonly Pick<ArticleDto, 'slug' | 'updatedAt' | 'publishedAt' | 'isPublished'>[] = [],
+  dbArticles: readonly (Pick<ArticleDto, 'slug' | 'updatedAt' | 'publishedAt' | 'isPublished'> & {
+    contentType?: ArticleContentType;
+  })[] = [],
   suppressedSlugs: readonly string[] = [],
 ): string {
   const suppressedSet = new Set(suppressedSlugs.map((s) => s.trim().toLowerCase()).filter(Boolean));
@@ -471,7 +556,7 @@ export function buildDynamicSitemapXml(
   }
 
   for (const art of dbArticles) {
-    if (!art.isPublished) continue;
+    if (!art.isPublished || art.contentType === 'fact') continue;
     const slug = normalizeArticleSlug(art.slug);
     if (!isValidArticleSlug(slug) || suppressedSet.has(slug)) continue;
     const lastmod = toSitemapDate(art.updatedAt || art.publishedAt);

@@ -483,6 +483,74 @@
   gap: 8px;
 }
 
+/* Admin Content Type Filter & Editor Tabs */
+.admin-list-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-list-filter-btn {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--border-warm);
+  background: #fffbf2;
+  color: var(--text-teal);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-list-filter-btn-active {
+  background: var(--text-teal);
+  border-color: var(--text-teal);
+  color: #ffffff;
+}
+
+.admin-type-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.admin-type-article {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.admin-type-fact {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.admin-content-type-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #fffbf2;
+  border: 2px solid var(--border-warm);
+}
+
+.admin-content-type-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-teal);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-content-type-btn-active {
+  background: var(--text-teal);
+  color: #ffffff;
+}
+
 /* Promos */
 .admin-promo-create-row {
   display: grid;
