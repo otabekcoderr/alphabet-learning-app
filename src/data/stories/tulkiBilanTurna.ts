@@ -1,10 +1,12 @@
 import type { InteractiveStory } from './types';
 
+const AUDIO_ROOT = '/audio/stories/tulki-bilan-turna';
+
 const PAGE_2_ILLUSTRATION = {
   src: '/images/stories/tulki-bilan-turna/page-2.webp',
   ready: true,
   altUz: 'Tulki oshni yassi likopchaga suzdi, Turna uzun tumshug‘i bilan yeya olmadi',
-  sceneTitleUz: 'Yassi likopchadagi osh',
+  sceneTitleUz: 'Yassi likopcha',
   sceneHintUz: 'Turnaning tumshug‘i uzun, likopcha esa juda yassi edi.',
   accentTone: 'amber' as const,
 };
@@ -38,24 +40,22 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
         fallbackFit: 'contain',
         altUz: 'Tulki Turnani uyiga mehmonga chaqiryapti',
         sceneTitleUz: 'Mehmonga taklif',
-        sceneHintUz: 'Tulki kulib, Turnani issiq uyiga taklif qildi.',
+        sceneHintUz: 'Tulki kulib, Turnani chiroyli uyiga taklif qildi.',
         accentTone: 'warm',
       },
       paragraphsUz: [
-        'Bir zamonlar ayyor Tulki bilan mehribon Turna qo‘shni yashar ekan.',
-        'Bir kuni Tulki Turnani chiroyli uyiga mehmonga chaqiribdi: «Kel, aziz do‘stim, mazali osh yeymiz!»',
+        'Bir bor ekan, bir yo‘q ekan. O‘rmonda Tulki bilan Turna yashar ekan. Bir kuni Tulki: «Kel, Turna do‘stim, ertaga mening uyimga mehmonga kel!» deb taklif qilibdi.',
+        'Ertasi kuni Turna Tulkining chiroyli uyiga yetib kelibdi.',
       ],
       narrationAudio: {
-        src: '/audio/stories/tulki-bilan-turna/page-1.mp3',
-        ready: false,
-        spokenTextUz:
-          'Bir zamonlar ayyor Tulki bilan mehribon Turna qo‘shni yashar ekan. Bir kuni Tulki Turnani chiroyli uyiga mehmonga chaqiribdi: Kel, aziz do‘stim, mazali osh yeymiz!',
+        src: `${AUDIO_ROOT}/page-audio/page-1.mp3`,
+        ready: true,
       },
       highlightWord: {
         word: 'UY',
         audio: {
-          src: '/audio/stories/tulki-bilan-turna/word-uy.mp3',
-          ready: false,
+          src: `${AUDIO_ROOT}/words/word-uy.mp3`,
+          ready: true,
           spokenTextUz: 'uy',
         },
       },
@@ -67,35 +67,40 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
       chapterTitleUz: 'Yassi likopchadagi osh',
       illustration: PAGE_2_ILLUSTRATION,
       paragraphsUz: [
-        'Turna mehmonga kelibdi. Tulki esa mazali oshni keng va yassi likopchaga suzib qo‘yibdi.',
-        'Turna uzun tumshug‘i bilan oshni cho‘qib-cho‘qib ko‘ribdi, lekin hech yeya olmabdi. Tulki esa oshni tezda yalab tugatibdi.',
+        'Tulki mazali osh pishirib, uni keng va yassi likopchaga yoyib qo‘yibdi. Turnaning tumshug‘i uzun va ingichka edi.',
+        'U likopchaga taq-taq uribdi, ammo bitta ham guruch ilinmabdi. Tulki esa oshning hammasini o‘zi yeb qo‘yibdi.',
       ],
       narrationAudio: {
-        src: '/audio/stories/tulki-bilan-turna/page-2.mp3',
-        ready: false,
+        src: `${AUDIO_ROOT}/page-audio/page-2.mp3`,
+        ready: true,
       },
       highlightWord: {
         word: 'OSH',
         audio: {
-          src: '/audio/stories/tulki-bilan-turna/word-osh.mp3',
-          ready: false,
+          src: `${AUDIO_ROOT}/words/word-osh.mp3`,
+          ready: true,
           spokenTextUz: 'osh',
         },
       },
       question: {
         promptUz: 'Turnani mehmonga kim chaqirdi?',
         promptAudio: {
-          src: '/audio/stories/tulki-bilan-turna/q-2.mp3',
-          ready: false,
+          src: `${AUDIO_ROOT}/question-audio/q-2.mp3`,
+          ready: true,
         },
         options: [
           {
             id: 'opt-tulki',
             labelUz: 'Tulki',
             isCorrect: true,
+            audio: {
+              src: '/audio/word_tulki.mp3',
+              ready: true,
+              spokenTextUz: 'Tulki',
+            },
             image: {
-              src: '/images/stories/tulki-bilan-turna/opt-tulki.webp',
-              ready: false,
+              src: '/images/words/tulki.webp',
+              ready: true,
               fallbackSrc: '/images/words/tulki.webp',
               fallbackFit: 'contain',
               altUz: 'Tulki rasmi',
@@ -108,26 +113,35 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
             id: 'opt-ayiq',
             labelUz: 'Ayiq',
             isCorrect: false,
+            audio: {
+              src: '/audio/word_ayiqcha.mp3',
+              ready: true,
+              spokenTextUz: 'Ayiq',
+            },
             image: {
-              src: '/images/stories/tulki-bilan-turna/opt-ayiq.webp',
-              ready: false,
+              src: '/images/words/ayiqcha.webp',
+              ready: true,
               fallbackSrc: '/images/words/ayiqcha.webp',
               fallbackFit: 'contain',
               altUz: 'Ayiq rasmi',
               sceneTitleUz: 'Ayiq',
-              sceneHintUz: 'Katta ayiqcha',
+              sceneHintUz: 'Katta ayiq',
               accentTone: 'amber',
             },
-            wrongHintUz:
-              'Ayiq bu ertakda yo‘q edi. 1-sahifani esla — Turnani kim uyiga chaqirgandi?',
+            wrongHintUz: 'Ayiq bu ertakda yo‘q edi — 1-sahifani eslab ko‘r!',
           },
           {
             id: 'opt-quyon',
             labelUz: 'Quyon',
             isCorrect: false,
+            audio: {
+              src: '/audio/word_quyon.mp3',
+              ready: true,
+              spokenTextUz: 'Quyon',
+            },
             image: {
-              src: '/images/stories/tulki-bilan-turna/opt-quyon.webp',
-              ready: false,
+              src: '/images/words/quyon.webp',
+              ready: true,
               fallbackSrc: '/images/words/quyon.webp',
               fallbackFit: 'contain',
               altUz: 'Quyon rasmi',
@@ -135,12 +149,10 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
               sceneHintUz: 'Sakrovchi quyon',
               accentTone: 'sky',
             },
-            wrongHintUz:
-              'Quyon emas, bolajon. Quloq solib ko‘r: oshni likopchaga kim suzgandi?',
+            wrongHintUz: 'Quyon emas, bolajon — oshni likopchaga kim suzgandi?',
           },
         ],
-        softRevealHintUz:
-          'To‘g‘ri javob — Tulki! Turnani mehmonga Tulki chaqirgan edi. Endi davom etamiz!',
+        softRevealHintUz: 'To‘g‘ri javob — Tulki! Turnani mehmonga Tulki chaqirgan edi.',
       },
     },
     {
@@ -151,39 +163,43 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
       illustration: {
         src: '/images/stories/tulki-bilan-turna/page-3.webp',
         ready: true,
-        altUz: 'Turna ovqatni tor bo‘g‘izli ko‘zaga solib qo‘ydi',
+        altUz: 'Turna issiq sho‘rvani og‘zi tor sopol ko‘zaga soldi',
         sceneTitleUz: 'Tor bo‘g‘izli ko‘za',
-        sceneHintUz: 'Turna ovqatni baland ko‘zaga soldi.',
+        sceneHintUz: 'Turna sho‘rvani baland sopol ko‘zaga soldi.',
         accentTone: 'emerald',
       },
       paragraphsUz: [
-        'Ertasi kuni Turna Tulkini mehmonga chaqiribdi. U mazali ovqat pishirib, bo‘g‘zi tor va baland ko‘zaga solibdi.',
-        'Keling, Turna ovqat solgan idish nomini bo‘g‘inlardan birga yig‘amiz!',
+        'Turna biroz xafa bo‘lsa ham, hech narsa demabdi. Ertasi kuni u Tulkini o‘z uyiga mehmonga chaqiribdi.',
+        'Turna issiq sho‘rva pishirib, uni og‘zi tor, uzunchoq sopol ko‘zaga solib qo‘yibdi.',
       ],
       narrationAudio: {
-        src: '/audio/stories/tulki-bilan-turna/page-3.mp3',
-        ready: false,
+        src: `${AUDIO_ROOT}/page-audio/page-3.mp3`,
+        ready: true,
       },
       highlightWord: {
         word: 'KO‘ZA',
         syllables: ['KO‘', 'ZA'],
         audio: {
-          src: '/audio/stories/tulki-bilan-turna/word-koza.mp3',
-          ready: false,
+          src: `${AUDIO_ROOT}/words/word-ko'za.mp3`,
+          ready: true,
           spokenTextUz: 'ko‘za',
         },
       },
       syllableBuild: {
         targetWord: 'KO‘ZA',
         targetSyllables: ['KO‘', 'ZA'],
-        promptUz: 'Bo‘g‘inlarni ketma-ket bosib, so‘zni yig‘:',
+        promptUz: 'Turna sho‘rvani qanday idishga soldi? Bo‘g‘inlarni ula:',
+        promptAudio: {
+          src: `${AUDIO_ROOT}/question-audio/q-3.mp3`,
+          ready: true,
+        },
         bubbles: [
           {
             id: 'bub-ko-ap',
             text: 'KO‘',
             audio: {
-              src: '/audio/stories/tulki-bilan-turna/syl-ko-ap.mp3',
-              ready: false,
+              src: `${AUDIO_ROOT}/words/word-ko'.mp3`,
+              ready: true,
               spokenTextUz: 'ko‘',
             },
           },
@@ -191,7 +207,7 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
             id: 'bub-za',
             text: 'ZA',
             audio: {
-              src: '/audio/syl_za.mp3',
+              src: `${AUDIO_ROOT}/words/word-za.mp3`,
               ready: true,
               spokenTextUz: 'za',
             },
@@ -200,16 +216,16 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
             id: 'bub-la',
             text: 'LA',
             audio: {
-              src: '/audio/syl_la.mp3',
+              src: `${AUDIO_ROOT}/words/word-la.mp3`,
               ready: true,
               spokenTextUz: 'la',
             },
           },
         ],
-        wrongHintUz: 'Yaqin kelding! Bu pufakcha kerak emas — qolgan bo‘g‘inlarni sinab ko‘r.',
-        wrongOrderHintUz: 'Barakalla, lekin avval birinchi bo‘g‘inni bosamiz: KO‘.',
-        softRevealHintUz: 'Yorug‘ ko‘rsatilgan bo‘g‘inni bosib ko‘r — sen albatta topasan!',
-        completedMessageUz: 'Barakalla! Sen KO‘ + ZA = KO‘ZA so‘zini to‘g‘ri yig‘ding!',
+        wrongHintUz: 'Yaqin kelding! Boshqa bo‘g‘inni bosib ko‘r.',
+        wrongOrderHintUz: 'Avval birinchi bo‘g‘inni bosamiz: KO‘.',
+        softRevealHintUz: 'Yorug‘ ko‘rsatilgan bo‘g‘inni bosib ko‘r!',
+        completedMessageUz: 'Barakalla! KO‘ + ZA = KO‘ZA!',
       },
     },
     {
@@ -232,34 +248,43 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
         'Turna kecha ham xuddi shunday qiynalganini endi tushunibdi.',
       ],
       narrationAudio: {
-        src: '/audio/stories/tulki-bilan-turna/page-4.mp3',
-        ready: false,
+        src: `${AUDIO_ROOT}/page-audio/page-4.mp3`,
+        ready: true,
       },
       highlightWord: {
         word: 'OCH',
         audio: {
-          src: '/audio/stories/tulki-bilan-turna/word-och.mp3',
-          ready: false,
+          src: `${AUDIO_ROOT}/words/word-och.mp3`,
+          ready: true,
           spokenTextUz: 'och',
         },
       },
       question: {
-        promptUz: 'Nima uchun Turna kecha Tulkining uyida ovqat yeya olmadi?',
+        promptUz: 'Turna nega osh yeya olmadi?',
         promptAudio: {
-          src: '/audio/stories/tulki-bilan-turna/q-4.mp3',
-          ready: false,
+          src: `${AUDIO_ROOT}/question-audio/q-4.mp3`,
+          ready: true,
         },
         hintReferenceImage: PAGE_2_ILLUSTRATION,
-        hintReferenceCaptionUz: '2-sahifani esla: osh keng, yassi likopchaga suzilgan edi.',
+        hintReferenceCaptionUz: '2-sahifa rasmiga qara — osh qanday idishga suzilgan edi?',
+        hintAudio: {
+          src: `${AUDIO_ROOT}/question-audio/q-5.mp3`,
+          ready: true,
+        },
         options: [
           {
             id: 'opt-plate',
-            labelUz: 'Likopcha yassi, tumshug‘i uzun edi',
+            labelUz: 'Yassi likopcha',
             isCorrect: true,
-            image: {
-              src: '/images/stories/tulki-bilan-turna/opt-plate.webp',
+            audio: {
+              src: '',
               ready: false,
-              altUz: 'Yassi likopcha va uzun tumshuq',
+              spokenTextUz: 'Yassi likopcha',
+            },
+            image: {
+              src: '/images/stories/tulki-bilan-turna/page-2.webp',
+              ready: true,
+              altUz: 'Yassi likopchadagi osh',
               sceneTitleUz: 'Yassi likopcha',
               sceneHintUz: 'Uzun tumshuqqa noqulay',
               accentTone: 'emerald',
@@ -267,37 +292,54 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
           },
           {
             id: 'opt-cold',
-            labelUz: 'Osh juda sovuq edi',
+            labelUz: 'Sovuq osh',
             isCorrect: false,
-            image: {
-              src: '/images/stories/tulki-bilan-turna/opt-cold.webp',
+            audio: {
+              src: '',
               ready: false,
-              altUz: 'Sovuq osh rasmi',
+              spokenTextUz: 'Sovuq osh',
+            },
+            image: {
+              src: '',
+              ready: false,
+              iconKind: 'snowflake',
+              altUz: 'Sovuq osh belgisi',
               sceneTitleUz: 'Sovuq osh',
               sceneHintUz: 'Bu sabab emas',
               accentTone: 'sky',
             },
-            wrongHintUz:
-              'Osh issiq va mazali edi! 2-sahifa rasmiga qara — idish qanday shaklda edi?',
+            wrongHintUz: '2-sahifa rasmiga qara — osh qanday idishga suzilgan edi?',
+            wrongHintAudio: {
+              src: `${AUDIO_ROOT}/question-audio/q-5.mp3`,
+              ready: true,
+            },
           },
           {
             id: 'opt-sleepy',
-            labelUz: 'Turnaning uyqusi kelgan edi',
+            labelUz: 'Uyqusi keldi',
             isCorrect: false,
-            image: {
-              src: '/images/stories/tulki-bilan-turna/opt-sleepy.webp',
+            audio: {
+              src: '',
               ready: false,
-              altUz: 'Uyqusi kelgan qush rasmi',
-              sceneTitleUz: 'Uyqu',
+              spokenTextUz: 'Uyqusi keldi',
+            },
+            image: {
+              src: '',
+              ready: false,
+              iconKind: 'moon',
+              altUz: 'Uyqu belgisi',
+              sceneTitleUz: 'Uyqusi keldi',
               sceneHintUz: 'Bu sabab emas',
               accentTone: 'amber',
             },
-            wrongHintUz:
-              'Yo‘q, Turna uxlamoqchi emas edi. 2-sahifani esla: tumshug‘i qanday idishdan yeya olmadi?',
+            wrongHintUz: '2-sahifa rasmiga qara — osh qanday idishga suzilgan edi?',
+            wrongHintAudio: {
+              src: `${AUDIO_ROOT}/question-audio/q-5.mp3`,
+              ready: true,
+            },
           },
         ],
-        softRevealHintUz:
-          'To‘g‘ri javob: likopcha yassi, Turnaning tumshug‘i esa uzun edi. Endi oxirgi sahifani o‘qiymiz!',
+        softRevealHintUz: 'To‘g‘ri javob — yassi likopcha! Turnaning tumshug‘i uzun edi.',
       },
     },
     {
@@ -316,29 +358,33 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
         accentTone: 'emerald',
       },
       paragraphsUz: [
-        'Tulki uyalib: «Kechir meni, Turna! Bundan buyon seni ham o‘ylab ish tutaman», debdi.',
-        'Turna tabassum qilib kechiribdi. Shu kundan boshlab ikkalasi bir-birini hurmat qiladigan qalin do‘st bo‘lishibdi.',
+        'Ertasi kuni Tulki chuqur kosa olib, Turnaning oldiga kelibdi: «Kechir meni, do‘stim, men faqat o‘zimni o‘ylabman», debdi.',
+        'Turna kulimsirab uni kechiribdi. O‘sha kundan beri ular bir-birini hurmat qiladigan eng yaxshi do‘st bo‘lib qolishibdi.',
       ],
       narrationAudio: {
-        src: '/audio/stories/tulki-bilan-turna/page-5.mp3',
-        ready: false,
+        src: `${AUDIO_ROOT}/page-audio/page-5.mp3`,
+        ready: true,
       },
       highlightWord: {
         word: 'DO‘ST',
         audio: {
-          src: '/audio/stories/tulki-bilan-turna/word-dost.mp3',
-          ready: false,
+          src: `${AUDIO_ROOT}/words/word-do'st.mp3`,
+          ready: true,
           spokenTextUz: 'do‘st',
         },
       },
       ending: {
         moralTitleUz: 'Qissadan hissa',
         moralTextUz:
-          'Do‘stimizga qanday muomala qilsak, o‘zimizga ham shunday qaytadi. Mehmonni doim unga qulay va mehr bilan kutib olish kerak.',
+          'O‘zingga yoqmaydigan ishni boshqalarga ham qilma. Do‘stni hurmat qilsang, do‘stlik mustahkam bo‘ladi.',
         proverbUz: '«Nima eksang — shuni o‘rasan.»',
         parentPromptTitleUz: 'Ota-ona bilan 1 daqiqa',
         parentQuestionUz:
-          'Agar sen Turnaning o‘rnida bo‘lganingda, Tulkiga nima degan bo‘larding? Do‘stingni qanday mehmon qilarding?',
+          'Endi oyingga yoki dadangga aytib ber-chi: Tulki ertasi kuni kechirim so‘rab to‘g‘ri qildimi?',
+        audio: {
+          src: `${AUDIO_ROOT}/question-audio/ending-moral.mp3`,
+          ready: true,
+        },
       },
     },
   ],

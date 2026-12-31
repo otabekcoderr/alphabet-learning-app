@@ -5,13 +5,14 @@ export type StoryPageKind =
   | 'ending_moral';
 
 export type StoryAccentTone = 'warm' | 'emerald' | 'amber' | 'sky';
+export type StoryCardIconKind = 'snowflake' | 'moon';
 
 export interface StoryAudioAsset {
   /** Static MP3 path under `/audio/...` (auto-played once `ready` is set to `true`). */
   src: string;
   /** Set to `true` only after the `.mp3` file exists in `public/audio/` to avoid 404s. */
   ready?: boolean;
-  /** Spoken fallback text used strictly for short word/syllable taps via `/api/tts`. */
+  /** Spoken fallback text used strictly for short word/syllable/option taps via `/api/tts`. */
   spokenTextUz?: string;
 }
 
@@ -24,6 +25,8 @@ export interface StoryMediaAsset {
   fallbackSrc?: string;
   /** Object-fit used for `fallbackSrc` (`contain` for character cutouts, `cover` for full scenes). */
   fallbackFit?: 'cover' | 'contain';
+  /** Optional Lucide icon card visual when no `.webp` image is used (no inline `<svg>` drawings). */
+  iconKind?: StoryCardIconKind;
   altUz: string;
   /** Short scene title shown inside the warm CSS storybook card if no image is ready. */
   sceneTitleUz: string;
@@ -44,13 +47,15 @@ export interface StoryChoiceOption {
   labelUz: string;
   isCorrect: boolean;
   image: StoryMediaAsset;
+  /** Audio played when the child taps the option's `🔊` button. */
+  audio?: StoryAudioAsset;
   wrongHintUz?: string;
   wrongHintAudio?: StoryAudioAsset;
 }
 
 export interface StorySyllableBubble {
   id: string;
-  /** Canonical Uzbek Latin syllable (`KOʻ`/`KO‘`, `ZA`, `LA`). */
+  /** Canonical Uzbek Latin syllable (`KO‘`, `ZA`, `LA`). */
   text: string;
   audio: StoryAudioAsset;
 }
@@ -62,6 +67,8 @@ export interface StoryChoiceQuestion {
   /** Optional mini-illustration shown inside the gentle hint callout after a wrong tap. */
   hintReferenceImage?: StoryMediaAsset;
   hintReferenceCaptionUz?: string;
+  /** Optional audio played automatically and on `🔊` tap when a wrong hint appears. */
+  hintAudio?: StoryAudioAsset;
   /** Shown gently on the 3rd attempt when the correct option is softly revealed. */
   softRevealHintUz: string;
 }
@@ -71,6 +78,7 @@ export interface StorySyllableBuild {
   targetSyllables: readonly string[];
   bubbles: readonly StorySyllableBubble[];
   promptUz: string;
+  promptAudio?: StoryAudioAsset;
   wrongHintUz: string;
   wrongOrderHintUz: string;
   softRevealHintUz: string;
@@ -83,6 +91,7 @@ export interface StoryEndingContent {
   proverbUz: string;
   parentPromptTitleUz: string;
   parentQuestionUz: string;
+  audio?: StoryAudioAsset;
 }
 
 export interface StoryPage {

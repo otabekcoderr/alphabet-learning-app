@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { StoryMediaAsset } from '../../data/stories/types';
 import { formatReadingText, type UzbekScriptMode } from '../../utils/uzbekScript';
-import { BookOpen, Sparkles } from '../Icons';
+import { BookOpen, Moon, Snowflake, Sparkles } from '../Icons';
 
 interface StoryIllustrationProps {
   asset: StoryMediaAsset;
   scriptMode: UzbekScriptMode;
-  variant?: 'default' | 'flush' | 'compact';
+  variant?: 'default' | 'flush' | 'compact' | 'seamless';
 }
 
 export function StoryIllustration({
@@ -20,7 +20,7 @@ export function StoryIllustration({
   useEffect(() => {
     setPrimaryFailed(false);
     setFallbackFailed(false);
-  }, [asset.src, asset.fallbackSrc, asset.ready]);
+  }, [asset.src, asset.fallbackSrc, asset.ready, asset.iconKind]);
 
   const showPrimary = asset.ready === true && Boolean(asset.src) && !primaryFailed;
   const showFallback = !showPrimary && Boolean(asset.fallbackSrc) && !fallbackFailed;
@@ -30,17 +30,24 @@ export function StoryIllustration({
     `story-tone-${asset.accentTone}`,
     variant === 'flush' ? 'story-illustration-frame-flush' : '',
     variant === 'compact' ? 'story-illustration-frame-compact' : '',
+    variant === 'seamless' ? 'story-illustration-frame-seamless' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
   if (showPrimary) {
+    const imgClasses = [
+      'story-illustration-img',
+      asset.fallbackFit === 'contain' ? 'story-illustration-img-contain' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     return (
       <div className={frameClasses}>
         <img
           src={asset.src}
           alt={formatReadingText(asset.altUz, scriptMode)}
-          className="story-illustration-img"
+          className={imgClasses}
           loading="eager"
           decoding="async"
           draggable={false}
@@ -68,6 +75,28 @@ export function StoryIllustration({
           draggable={false}
           onError={() => setFallbackFailed(true)}
         />
+      </div>
+    );
+  }
+
+  if (asset.iconKind) {
+    const iconSize = variant === 'compact' ? 32 : 44;
+    return (
+      <div
+        className={`${frameClasses} story-illustration-icon-card`}
+        role="img"
+        aria-label={formatReadingText(asset.altUz, scriptMode)}
+      >
+        <span
+          className={`story-icon-medallion story-icon-medallion-${asset.iconKind}`}
+          aria-hidden="true"
+        >
+          {asset.iconKind === 'snowflake' ? (
+            <Snowflake size={iconSize} strokeWidth={2.2} />
+          ) : (
+            <Moon size={iconSize} strokeWidth={2.2} />
+          )}
+        </span>
       </div>
     );
   }

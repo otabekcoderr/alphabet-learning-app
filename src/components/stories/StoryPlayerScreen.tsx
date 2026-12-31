@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { findStoryBySlug, type StoryPage } from '../../data/stories';
+import {
+  findStoryBySlug,
+  type StoryAudioAsset,
+  type StoryChoiceOption,
+  type StoryPage,
+} from '../../data/stories';
 import { useDocumentMeta } from '../../logic/articles';
 import { buildStoryPath } from '../../logic/stories';
 import {
@@ -7,12 +12,17 @@ import {
   createInitialSyllableBuildState,
   evaluateStoryChoice,
   isStoryPageReadyToAdvance,
+  pageHasTaskStage,
   resolveNarrationAudioAction,
+  resolveStageAudio,
+  resolveStoryNextStep,
+  resolveStoryPrevStep,
   resolveWordTapAudioAction,
   stepSyllableBuild,
   STORY_FALLBACK_UNLOCK_MS,
   type StoryAudioLockState,
   type StoryChoiceState,
+  type StoryPageStage,
   type StorySyllableBuildState,
 } from '../../logic/storyPlayerEngine';
 import {
@@ -29,7 +39,9 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckIcon,
+  CloseIcon,
   MessageCircle,
+  Pause,
   Play,
   RotateCcw,
   Sparkles,
@@ -63,9 +75,10 @@ export function StoryPlayerScreen({
   });
 
   const [pageIndex, setPageIndex] = useState(0);
-  const [audioLock, setAudioLock] = useState<StoryAudioLockState>('fallback_timer');
-  const [audioNoticeUz, setAudioNoticeUz] = useState<string | null>(null);
-  const [speakingWord, setSpeakingWord] = useState(false);
+  const [stage, setStage] = useState<StoryPageStage>('read');
+  const [audioLock, setAudioLock] = useState<StoryAudioLockState>('unlocked');
+  const [isNarrationPlaying, setIsNarrationPlaying] = useState(false);
+  const [speakingControlId, setSpeakingControlId] = useState<string | null>(null);
   const [choiceStates, setChoiceStates] = useState<Record<string, StoryChoiceState>>({});
   const [syllableStates, setSyllableStates] = useState<Record<string, StorySyllableBuildState>>({});
   const [wobbleTargetId, setWobbleTargetId] = useState<string | null>(null);
@@ -73,7 +86,7 @@ export function StoryPlayerScreen({
   const fallbackTimerRef = useRef<number | null>(null);
   const wobbleTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
-  const wordSeqRef = useRef(0);
+  const audioSeqRef = useRef(0);
 
   const clearFallbackTimer = useCallback(() => {
     if (fallbackTimerRef.current !== null) {
@@ -95,44 +108,62 @@ export function StoryPlayerScreen({
 
   const currentPage: StoryPage | null = story ? (story.pages[pageIndex] ?? null) : null;
 
-  const startNarrationForPage = useCallback(
-    (page: StoryPage, adoptGestureClip: boolean) => {
+  const startStageAudio = useCallback(
+    (page: StoryPage, activeStage: StoryPageStage, adoptGestureClip: boolean) => {
       clearFallbackTimer();
-      setAudioNoticeUz(null);
+      const seq = ++audioSeqRef.current;
+      setSpeakingControlId(null);
 
-      const action = resolveNarrationAudioAction(page.narrationAudio);
-      if (action === 'fallback_timer') {
-        setAudioLock('fallback_timer');
-        fallbackTimerRef.current = window.setTimeout(() => {
-          if (mountedRef.current) {
-            setAudioLock('unlocked');
-          }
-          fallbackTimerRef.current = null;
-        }, STORY_FALLBACK_UNLOCK_MS);
+      const stageAudio = resolveStageAudio(page, activeStage);
+      const isTaskLockStage =
+        activeStage === 'task' &&
+        (page.kind === 'choice_image' || page.kind === 'syllable_build');
+
+      const action = resolveNarrationAudioAction(stageAudio);
+      if (action === 'fallback_timer' || !stageAudio) {
+        setIsNarrationPlaying(false);
+        if (isTaskLockStage) {
+          setAudioLock('fallback_timer');
+          fallbackTimerRef.current = window.setTimeout(() => {
+            if (mountedRef.current && audioSeqRef.current === seq) {
+              setAudioLock('unlocked');
+            }
+            fallbackTimerRef.current = null;
+          }, STORY_FALLBACK_UNLOCK_MS);
+        } else {
+          setAudioLock('unlocked');
+        }
         return;
       }
 
-      setAudioLock('playing');
-      void playAudioClipWithStatus(page.narrationAudio.src, undefined, {
+      setIsNarrationPlaying(true);
+      setAudioLock(isTaskLockStage ? 'playing' : 'unlocked');
+
+      void playAudioClipWithStatus(stageAudio.src, undefined, {
         adoptGestureClip,
       }).then((status) => {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || audioSeqRef.current !== seq) return;
+        setIsNarrationPlaying(false);
         if (status === 'aborted') return;
         if (status === 'played') {
           setAudioLock('unlocked');
           return;
         }
         if (status === 'autoplay_blocked') {
-          setAudioLock('autoplay_blocked');
+          setAudioLock(isTaskLockStage ? 'autoplay_blocked' : 'unlocked');
           return;
         }
-        setAudioLock('fallback_timer');
-        fallbackTimerRef.current = window.setTimeout(() => {
-          if (mountedRef.current) {
-            setAudioLock('unlocked');
-          }
-          fallbackTimerRef.current = null;
-        }, STORY_FALLBACK_UNLOCK_MS);
+        if (isTaskLockStage) {
+          setAudioLock('fallback_timer');
+          fallbackTimerRef.current = window.setTimeout(() => {
+            if (mountedRef.current && audioSeqRef.current === seq) {
+              setAudioLock('unlocked');
+            }
+            fallbackTimerRef.current = null;
+          }, STORY_FALLBACK_UNLOCK_MS);
+        } else {
+          setAudioLock('unlocked');
+        }
       });
     },
     [clearFallbackTimer],
@@ -153,62 +184,106 @@ export function StoryPlayerScreen({
   // Reset state if story slug changes
   useEffect(() => {
     setPageIndex(0);
+    setStage('read');
     setChoiceStates({});
     setSyllableStates({});
-    setSpeakingWord(false);
-    setAudioNoticeUz(null);
+    setSpeakingControlId(null);
+    setIsNarrationPlaying(false);
   }, [slug]);
 
-  // Run audio-lock whenever page changes
+  // Play narration or question audio whenever page or stage changes
   useEffect(() => {
     if (!currentPage) return;
-    startNarrationForPage(currentPage, true);
+    startStageAudio(currentPage, stage, true);
     return () => {
       clearFallbackTimer();
       stopActiveAudio();
     };
-  }, [currentPage, startNarrationForPage, clearFallbackTimer]);
+  }, [currentPage, stage, startStageAudio, clearFallbackTimer]);
+
+  const handleToggleNarrationPlayPause = useCallback(() => {
+    if (!currentPage) return;
+    if (isNarrationPlaying) {
+      playFeedbackChime('pop');
+      audioSeqRef.current += 1;
+      clearFallbackTimer();
+      stopActiveAudio();
+      setIsNarrationPlaying(false);
+      setAudioLock('unlocked');
+      return;
+    }
+    playFeedbackChime('pop');
+    startStageAudio(currentPage, stage, false);
+  }, [currentPage, isNarrationPlaying, stage, clearFallbackTimer, startStageAudio]);
 
   const handleUnlockManually = useCallback(() => {
     playFeedbackChime('pop');
+    audioSeqRef.current += 1;
     clearFallbackTimer();
     stopActiveAudio();
+    setIsNarrationPlaying(false);
     setAudioLock('unlocked');
   }, [clearFallbackTimer]);
 
-  const handleReplayNarration = useCallback(() => {
-    if (!currentPage) return;
-    playFeedbackChime('pop');
-    if (resolveNarrationAudioAction(currentPage.narrationAudio) === 'play_static') {
-      startNarrationForPage(currentPage, false);
-      return;
-    }
-    clearFallbackTimer();
-    setAudioLock('unlocked');
-    setAudioNoticeUz('Bu sahifa ovozi tez kunda qo‘shiladi — hozir birga o‘qib ko‘ring!');
-  }, [currentPage, clearFallbackTimer, startNarrationForPage]);
+  const playClipForControl = useCallback(
+    async (controlId: string, audio: StoryAudioAsset | undefined, fallbackText: string) => {
+      const seq = ++audioSeqRef.current;
+      clearFallbackTimer();
+      setIsNarrationPlaying(false);
+      setSpeakingControlId(controlId);
 
-  const handleTapHighlightWord = useCallback(async () => {
+      const action = resolveWordTapAudioAction(audio, fallbackText);
+      try {
+        if (action.mode === 'static_then_tts') {
+          await playAudioClip(action.staticUrl, action.ttsText);
+        } else if (action.ttsText) {
+          await speakUzbekText(action.ttsText);
+        }
+      } finally {
+        if (mountedRef.current && audioSeqRef.current === seq) {
+          setSpeakingControlId(null);
+        }
+      }
+    },
+    [clearFallbackTimer],
+  );
+
+  const handleTapHighlightWord = useCallback(() => {
     if (!currentPage) return;
     playFeedbackChime('pop');
-    const seq = ++wordSeqRef.current;
-    setSpeakingWord(true);
-    const wordAction = resolveWordTapAudioAction(
+    void playClipForControl(
+      `highlight-${currentPage.id}`,
       currentPage.highlightWord.audio,
       currentPage.highlightWord.word.toLowerCase(),
     );
-    try {
-      if (wordAction.mode === 'static_then_tts') {
-        await playAudioClip(wordAction.staticUrl, wordAction.ttsText);
-      } else {
-        await speakUzbekText(wordAction.ttsText);
-      }
-    } finally {
-      if (mountedRef.current && wordSeqRef.current === seq) {
-        setSpeakingWord(false);
-      }
+  }, [currentPage, playClipForControl]);
+
+  const handleSpeakQuestionPrompt = useCallback(() => {
+    if (!currentPage) return;
+    playFeedbackChime('pop');
+    const promptAudio = resolveStageAudio(currentPage, 'task');
+    if (promptAudio && resolveNarrationAudioAction(promptAudio) === 'play_static') {
+      startStageAudio(currentPage, 'task', false);
     }
-  }, [currentPage]);
+  }, [currentPage, startStageAudio]);
+
+  const handleSpeakOption = useCallback(
+    (option: StoryChoiceOption) => {
+      playFeedbackChime('pop');
+      void playClipForControl(`opt-${option.id}`, option.audio, option.labelUz);
+    },
+    [playClipForControl],
+  );
+
+  const handleSpeakHint = useCallback(() => {
+    if (!currentPage?.question?.hintAudio) return;
+    playFeedbackChime('pop');
+    void playClipForControl(
+      `hint-${currentPage.id}`,
+      currentPage.question.hintAudio,
+      currentPage.question.hintReferenceCaptionUz ?? '',
+    );
+  }, [currentPage, playClipForControl]);
 
   const handleSelectChoice = useCallback(
     (optionId: string) => {
@@ -229,12 +304,28 @@ export function StoryPlayerScreen({
         void playPraiseAudio();
       } else if (result.outcome === 'soft_reveal') {
         playFeedbackChime('pop');
+        if (currentPage.question.hintAudio?.ready) {
+          void playClipForControl(
+            `hint-${currentPage.id}`,
+            currentPage.question.hintAudio,
+            currentPage.question.softRevealHintUz,
+          );
+        }
       } else {
         playFeedbackChime('pop');
         triggerWobble(optionId);
+        const picked = currentPage.question.options.find((opt) => opt.id === optionId);
+        const hintAudio = picked?.wrongHintAudio ?? currentPage.question.hintAudio;
+        if (hintAudio?.ready) {
+          void playClipForControl(
+            `hint-${currentPage.id}`,
+            hintAudio,
+            picked?.wrongHintUz ?? currentPage.question.hintReferenceCaptionUz ?? '',
+          );
+        }
       }
     },
-    [currentPage, audioLock, choiceStates, triggerWobble],
+    [currentPage, audioLock, choiceStates, triggerWobble, playClipForControl],
   );
 
   const handleTapSyllableBubble = useCallback(
@@ -249,53 +340,62 @@ export function StoryPlayerScreen({
 
       setSyllableStates((map) => ({ ...map, [currentPage.id]: result.nextState }));
 
-      const bubbleAudio = resolveWordTapAudioAction(bubble.audio, bubble.text.toLowerCase());
-      const playBubbleVoice = () => {
-        if (bubbleAudio.mode === 'static_then_tts') {
-          void playAudioClip(bubbleAudio.staticUrl, bubbleAudio.ttsText);
-        } else {
-          void speakUzbekText(bubbleAudio.ttsText);
-        }
-      };
-
       if (result.outcome === 'completed') {
         playFeedbackChime('success');
         void playPraiseAudio();
       } else if (result.outcome === 'matched_part') {
         playFeedbackChime('pop');
-        playBubbleVoice();
+        void playClipForControl(`bub-${bubble.id}`, bubble.audio, bubble.text.toLowerCase());
       } else {
         playFeedbackChime('pop');
         triggerWobble(bubbleId);
-        playBubbleVoice();
+        void playClipForControl(`bub-${bubble.id}`, bubble.audio, bubble.text.toLowerCase());
       }
     },
-    [currentPage, audioLock, syllableStates, triggerWobble],
+    [currentPage, audioLock, syllableStates, triggerWobble, playClipForControl],
   );
 
-  const goToPage = useCallback(
-    (nextIndex: number) => {
+  const applyTransition = useCallback(
+    (nextPageIndex: number, nextStage: StoryPageStage) => {
       if (!story) return;
-      const targetPage = story.pages[nextIndex];
+      const targetPage = story.pages[nextPageIndex];
       if (!targetPage) return;
+
       playFeedbackChime('pop');
-      if (resolveNarrationAudioAction(targetPage.narrationAudio) === 'play_static') {
-        startGestureAudioClip(targetPage.narrationAudio.src);
+      const targetAudio = resolveStageAudio(targetPage, nextStage);
+      if (targetAudio && resolveNarrationAudioAction(targetAudio) === 'play_static') {
+        startGestureAudioClip(targetAudio.src);
+      } else {
+        stopActiveAudio();
       }
-      setPageIndex(nextIndex);
+      setPageIndex(nextPageIndex);
+      setStage(nextStage);
       if (typeof window !== 'undefined') {
         window.scrollTo?.(0, 0);
       }
     },
-    [story, startGestureAudioClip],
+    [story],
   );
+
+  const handleNextStep = useCallback(() => {
+    if (!story) return;
+    const step = resolveStoryNextStep(story.pages, pageIndex, stage);
+    if (step.kind === 'stay') return;
+    applyTransition(step.pageIndex, step.stage);
+  }, [story, pageIndex, stage, applyTransition]);
+
+  const handlePrevStep = useCallback(() => {
+    if (!story) return;
+    const step = resolveStoryPrevStep(story.pages, pageIndex, stage);
+    if (step.kind === 'stay') return;
+    applyTransition(step.pageIndex, step.stage);
+  }, [story, pageIndex, stage, applyTransition]);
 
   const handleRestart = useCallback(() => {
     setChoiceStates({});
     setSyllableStates({});
-    setAudioNoticeUz(null);
-    goToPage(0);
-  }, [goToPage]);
+    applyTransition(0, 'read');
+  }, [applyTransition]);
 
   if (!story || !currentPage) {
     return (
@@ -324,38 +424,44 @@ export function StoryPlayerScreen({
   }
 
   const totalPages = story.pages.length;
-  const isLocked = audioLock !== 'unlocked';
+  const isLocked = stage === 'task' && audioLock !== 'unlocked';
   const choiceState = choiceStates[currentPage.id] ?? createInitialStoryChoiceState();
   const syllableState = syllableStates[currentPage.id] ?? createInitialSyllableBuildState();
   const canAdvance = isStoryPageReadyToAdvance(currentPage, {
+    stage,
     audioLock,
     choiceState,
     syllableState,
   });
   const isLastPage = pageIndex === totalPages - 1;
-  const isTextHeavyChoice =
-    currentPage.kind === 'choice_image' &&
-    Boolean(currentPage.question?.options.some((opt) => opt.labelUz.length > 14));
+  const hasTask = pageHasTaskStage(currentPage);
+  const nextStepLabel =
+    stage === 'read' && hasTask
+      ? currentPage.kind === 'ending_moral'
+        ? 'Xulosa'
+        : 'Savolga o‘tish'
+      : 'Keyingi sahifa';
 
-  return (
-    <div className="stories-page-shell story-player-shell">
-      <StorybookBackdrop />
+  /* ===== STAGE 1: SOOPER BOOKS CLEAN READING PAGE (`read`) ===== */
+  if (stage === 'read') {
+    const isHighlightSpeaking = speakingControlId === `highlight-${currentPage.id}`;
+    return (
+      <div className="stories-page-shell story-book-shell">
+        <header className="story-book-topbar">
+          <button
+            type="button"
+            className="story-close-circle-btn"
+            onClick={() => {
+              playFeedbackChime('pop');
+              stopActiveAudio();
+              onBackToCatalog();
+            }}
+            aria-label="Ertaklar ro‘yxatiga qaytish"
+            title="Chiqish"
+          >
+            <CloseIcon size={20} />
+          </button>
 
-      <header className="story-player-topbar">
-        <button
-          type="button"
-          className="btn-3d-cream stories-back-btn"
-          onClick={() => {
-            playFeedbackChime('pop');
-            onBackToCatalog();
-          }}
-        >
-          <ArrowLeft size={18} strokeWidth={2.5} aria-hidden="true" />
-          <span>Chiqish</span>
-        </button>
-
-        <div className="story-progress-center">
-          <h1 className="story-player-title">{formatReadingText(story.titleUz, scriptMode)}</h1>
           <div
             className="story-progress-dots"
             role="progressbar"
@@ -377,327 +483,473 @@ export function StoryPlayerScreen({
               />
             ))}
           </div>
-        </div>
 
-        <button
-          type="button"
-          className="story-audio-replay-btn"
-          onClick={handleReplayNarration}
-          aria-label="Sahifa ovozini qayta eshitish"
-          title="Qayta eshitish"
-        >
-          <Volume2 size={22} strokeWidth={2.5} aria-hidden="true" />
-        </button>
-      </header>
+          <span className="story-page-counter" aria-hidden="true">
+            {currentPage.pageNumber}/{totalPages}
+          </span>
+        </header>
 
-      <main className="story-player-card">
-        <div className="story-media-panel">
-          <StoryIllustration asset={currentPage.illustration} scriptMode={scriptMode} />
-        </div>
+        <main className="story-book-spread">
+          <div className="story-book-art-wrap">
+            <StoryIllustration
+              asset={currentPage.illustration}
+              scriptMode={scriptMode}
+              variant="seamless"
+            />
+          </div>
 
-        <div className="story-text-panel">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <span className="story-chapter-label">
-              {currentPage.pageNumber}/{totalPages} ·{' '}
-              {formatReadingText(currentPage.chapterTitleUz, scriptMode)}
-            </span>
-
-            <div className="story-paragraphs">
+          <div className="story-book-copy-wrap">
+            <div className="story-book-paragraphs">
               {currentPage.paragraphsUz.map((para, idx) => (
-                <p key={idx} className="story-paragraph">
+                <p key={idx} className="story-book-paragraph">
                   {formatReadingText(para, scriptMode)}
                 </p>
               ))}
             </div>
 
-            <div className="story-highlight-row">
+            <div className="story-highlight-row story-highlight-row-book">
               <span className="story-highlight-caption">O‘zing o‘qib ko‘r:</span>
               <button
                 type="button"
                 className={`story-highlight-word-btn ${
-                  speakingWord ? 'story-highlight-word-speaking' : ''
+                  isHighlightSpeaking ? 'story-highlight-word-speaking' : ''
                 }`}
-                onClick={() => void handleTapHighlightWord()}
+                onClick={handleTapHighlightWord}
                 aria-label={`${currentPage.highlightWord.word} so‘zini eshitish`}
               >
                 <span>{formatReadingText(currentPage.highlightWord.word, scriptMode)}</span>
                 <Volume2 size={20} strokeWidth={2.5} aria-hidden="true" />
               </button>
             </div>
+          </div>
+        </main>
 
-            {isLocked && (
-              <div className="story-lock-bar" role="status" aria-live="polite">
-                <span>
-                  {audioLock === 'playing'
-                    ? 'Ertak o‘qilyapti — diqqat bilan tingla...'
-                    : audioLock === 'autoplay_blocked'
-                      ? 'Tinglash uchun tugmani bos!'
-                      : 'Tayyorlanamiz — sahifani o‘qib ko‘r!'}
-                </span>
-                <div className="story-lock-actions">
-                  {audioLock === 'autoplay_blocked' && (
+        {/* Floating Sooper Books Capsule Controls */}
+        <nav className="story-capsule-dock" aria-label="Sahifa boshqaruvi">
+          <div className="story-capsule-pill">
+            <button
+              type="button"
+              className="story-capsule-btn story-capsule-btn-nav"
+              disabled={pageIndex === 0}
+              onClick={handlePrevStep}
+              aria-label="Oldingi sahifa"
+            >
+              <ArrowLeft size={22} strokeWidth={2.6} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              className={`story-capsule-btn story-capsule-btn-play ${
+                isNarrationPlaying ? 'story-capsule-btn-playing' : ''
+              }`}
+              onClick={handleToggleNarrationPlayPause}
+              aria-label={isNarrationPlaying ? 'Ovozni to‘xtatish' : 'Sahifani tinglash'}
+              aria-pressed={isNarrationPlaying}
+            >
+              {isNarrationPlaying ? (
+                <Pause size={24} fill="currentColor" aria-hidden="true" />
+              ) : (
+                <Play size={24} fill="currentColor" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="story-capsule-btn story-capsule-btn-next"
+              onClick={handleNextStep}
+              aria-label={nextStepLabel}
+            >
+              <ArrowRight size={22} strokeWidth={2.6} aria-hidden="true" />
+            </button>
+          </div>
+        </nav>
+      </div>
+    );
+  }
+
+  /* ===== STAGE 2: CLEAN FOCUSED ACTIVITY / ENDING (`task`) ===== */
+  return (
+    <div className="stories-page-shell story-task-shell">
+      <StorybookBackdrop />
+
+      <header className="story-task-topbar">
+        <button
+          type="button"
+          className="btn-3d-cream story-return-book-btn"
+          onClick={handlePrevStep}
+        >
+          <ArrowLeft size={18} strokeWidth={2.5} aria-hidden="true" />
+          <span>Ertakka qaytish</span>
+        </button>
+
+        <div
+          className="story-progress-dots"
+          role="progressbar"
+          aria-valuemin={1}
+          aria-valuemax={totalPages}
+          aria-valuenow={pageIndex + 1}
+          aria-label={`${pageIndex + 1}-sahifa topshirig‘i`}
+        >
+          {story.pages.map((p, idx) => (
+            <span
+              key={p.id}
+              className={[
+                'story-progress-dot',
+                idx < pageIndex ? 'story-progress-dot-done' : '',
+                idx === pageIndex ? 'story-progress-dot-active' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            />
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="story-close-circle-btn"
+          onClick={() => {
+            playFeedbackChime('pop');
+            stopActiveAudio();
+            onBackToCatalog();
+          }}
+          aria-label="Ertaklar ro‘yxatiga qaytish"
+          title="Chiqish"
+        >
+          <CloseIcon size={20} />
+        </button>
+      </header>
+
+      <main className="story-task-card">
+        {isLocked && (
+          <div className="story-lock-bar" role="status" aria-live="polite">
+            <span>
+              {audioLock === 'playing'
+                ? 'Savol o‘qilyapti — diqqat bilan tingla...'
+                : audioLock === 'autoplay_blocked'
+                  ? 'Savolni tinglash uchun tugmani bos!'
+                  : 'Tayyorlanamiz...'}
+            </span>
+            <div className="story-lock-actions">
+              {audioLock === 'autoplay_blocked' && (
+                <button
+                  type="button"
+                  className="story-lock-btn story-lock-btn-primary"
+                  onClick={handleSpeakQuestionPrompt}
+                >
+                  <Play size={16} fill="currentColor" aria-hidden="true" />
+                  <span>Tinglash</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="story-lock-btn"
+                onClick={handleUnlockManually}
+              >
+                <CheckIcon size={16} />
+                <span>Tingladim</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Page 2 & 4: Simplified voiced 3-option question */}
+        {currentPage.kind === 'choice_image' && currentPage.question && (
+          <div className="story-task-body">
+            <div className="story-task-prompt-row">
+              <h1 className="story-task-prompt">
+                {formatReadingText(currentPage.question.promptUz, scriptMode)}
+              </h1>
+              <button
+                type="button"
+                className={`story-voice-btn ${isNarrationPlaying ? 'story-voice-btn-playing' : ''}`}
+                onClick={handleSpeakQuestionPrompt}
+                aria-label="Savolni qayta eshitish"
+                title="Eshitish"
+              >
+                <Volume2 size={22} strokeWidth={2.5} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div
+              className={`story-choice-cards-grid ${isLocked ? 'story-interactive-locked' : ''}`}
+              aria-disabled={isLocked}
+            >
+              {currentPage.question.options.map((opt) => {
+                const isSelectedCorrect = choiceState.solved && opt.isCorrect;
+                const isSoftWrong =
+                  !choiceState.solved && choiceState.wrongOptionIds.includes(opt.id);
+                const isWobbling = wobbleTargetId === opt.id;
+                const isOptSpeaking = speakingControlId === `opt-${opt.id}`;
+
+                return (
+                  <div
+                    key={opt.id}
+                    className={[
+                      'story-choice-card-shell',
+                      isSelectedCorrect ? 'story-choice-card-correct' : '',
+                      isSoftWrong ? 'story-choice-card-soft-wrong' : '',
+                      isWobbling ? 'story-option-btn-wobble' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
                     <button
                       type="button"
-                      className="story-lock-btn story-lock-btn-primary"
-                      onClick={handleReplayNarration}
+                      className="story-choice-card-select"
+                      disabled={isLocked || choiceState.solved}
+                      onClick={() => handleSelectChoice(opt.id)}
                     >
-                      <Play size={16} fill="currentColor" aria-hidden="true" />
-                      <span>Tinglash</span>
+                      <div className="story-choice-card-visual">
+                        <StoryIllustration
+                          asset={opt.image}
+                          scriptMode={scriptMode}
+                          variant="compact"
+                        />
+                      </div>
+                      <span className="story-choice-card-label">
+                        {formatReadingText(opt.labelUz, scriptMode)}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`story-option-audio-btn ${
+                        isOptSpeaking ? 'story-voice-btn-playing' : ''
+                      }`}
+                      aria-label={`${opt.labelUz} javobini eshitish`}
+                      title="Eshitish"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSpeakOption(opt);
+                      }}
+                    >
+                      <Volume2 size={18} strokeWidth={2.5} aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {choiceState.feedbackUz && (
+              <div
+                className={`story-feedback-box ${
+                  choiceState.solved ? 'story-feedback-success' : 'story-feedback-hint'
+                }`}
+                role="status"
+                aria-live="polite"
+              >
+                <div className="story-feedback-header-row">
+                  <span>{formatReadingText(choiceState.feedbackUz, scriptMode)}</span>
+                  {currentPage.question.hintAudio && !choiceState.solved && (
+                    <button
+                      type="button"
+                      className={`story-voice-btn story-voice-btn-sm ${
+                        speakingControlId === `hint-${currentPage.id}`
+                          ? 'story-voice-btn-playing'
+                          : ''
+                      }`}
+                      onClick={handleSpeakHint}
+                      aria-label="Ishorani qayta eshitish"
+                      title="Eshitish"
+                    >
+                      <Volume2 size={18} strokeWidth={2.5} aria-hidden="true" />
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="story-lock-btn"
-                    onClick={handleUnlockManually}
-                  >
-                    <CheckIcon size={16} />
-                    <span>Tingladim</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {audioNoticeUz && <p className="story-audio-note">{audioNoticeUz}</p>}
-
-            {/* Page 2 & 4: 3-option non-punitive question */}
-            {currentPage.kind === 'choice_image' && currentPage.question && (
-              <div
-                className={`story-interactive-zone ${
-                  isLocked ? 'story-interactive-locked' : ''
-                }`}
-                aria-disabled={isLocked}
-              >
-                <h2 className="story-question-prompt">
-                  {formatReadingText(currentPage.question.promptUz, scriptMode)}
-                </h2>
-
-                <div
-                  className={`story-options-grid ${
-                    isTextHeavyChoice ? 'story-options-grid-text-heavy' : ''
-                  }`}
-                >
-                  {currentPage.question.options.map((opt) => {
-                    const isSelectedCorrect =
-                      choiceState.solved && opt.isCorrect;
-                    const isSoftWrong =
-                      !choiceState.solved && choiceState.wrongOptionIds.includes(opt.id);
-                    const isWobbling = wobbleTargetId === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={isLocked || choiceState.solved}
-                        className={[
-                          'story-option-btn',
-                          isSelectedCorrect ? 'story-option-btn-correct' : '',
-                          isSoftWrong ? 'story-option-btn-soft-wrong' : '',
-                          isWobbling ? 'story-option-btn-wobble' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        onClick={() => handleSelectChoice(opt.id)}
-                      >
-                        <div className="story-option-thumb">
-                          <StoryIllustration
-                            asset={opt.image}
-                            scriptMode={scriptMode}
-                            variant="compact"
-                          />
-                        </div>
-                        <span>{formatReadingText(opt.labelUz, scriptMode)}</span>
-                      </button>
-                    );
-                  })}
                 </div>
 
-                {choiceState.feedbackUz && (
-                  <div
-                    className={`story-feedback-box ${
-                      choiceState.solved ? 'story-feedback-success' : 'story-feedback-hint'
-                    }`}
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <span>{formatReadingText(choiceState.feedbackUz, scriptMode)}</span>
-
-                    {choiceState.showReferenceHint &&
-                      currentPage.question.hintReferenceImage && (
-                        <div className="story-hint-ref-row">
-                          <div className="story-hint-ref-thumb">
-                            <StoryIllustration
-                              asset={currentPage.question.hintReferenceImage}
-                              scriptMode={scriptMode}
-                              variant="compact"
-                            />
-                          </div>
-                          {currentPage.question.hintReferenceCaptionUz && (
-                            <p className="story-hint-ref-caption">
-                              {formatReadingText(
-                                currentPage.question.hintReferenceCaptionUz,
-                                scriptMode,
-                              )}
-                            </p>
-                          )}
-                        </div>
-                      )}
+                {choiceState.showReferenceHint && currentPage.question.hintReferenceImage && (
+                  <div className="story-hint-ref-row">
+                    <div className="story-hint-ref-thumb">
+                      <StoryIllustration
+                        asset={currentPage.question.hintReferenceImage}
+                        scriptMode={scriptMode}
+                        variant="compact"
+                      />
+                    </div>
+                    {currentPage.question.hintReferenceCaptionUz && (
+                      <p className="story-hint-ref-caption">
+                        {formatReadingText(currentPage.question.hintReferenceCaptionUz, scriptMode)}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
             )}
+          </div>
+        )}
 
-            {/* Page 3: Syllable assembly (KO‘ + ZA = KO‘ZA) */}
-            {currentPage.kind === 'syllable_build' && currentPage.syllableBuild && (
-              <div
-                className={`story-interactive-zone ${
-                  isLocked ? 'story-interactive-locked' : ''
-                }`}
-                aria-disabled={isLocked}
+        {/* Page 3: Syllable assembly (KO‘ + ZA = KO‘ZA) */}
+        {currentPage.kind === 'syllable_build' && currentPage.syllableBuild && (
+          <div className="story-task-body">
+            <div className="story-task-prompt-row">
+              <h1 className="story-task-prompt">
+                {formatReadingText(currentPage.syllableBuild.promptUz, scriptMode)}
+              </h1>
+              <button
+                type="button"
+                className={`story-voice-btn ${isNarrationPlaying ? 'story-voice-btn-playing' : ''}`}
+                onClick={handleSpeakQuestionPrompt}
+                aria-label="Topshiriqni qayta eshitish"
+                title="Eshitish"
               >
-                <h2 className="story-question-prompt">
-                  {formatReadingText(currentPage.syllableBuild.promptUz, scriptMode)}
-                </h2>
+                <Volume2 size={22} strokeWidth={2.5} aria-hidden="true" />
+              </button>
+            </div>
 
-                <div className="story-syllable-slots" aria-label="Yig‘ilayotgan so‘z">
-                  {currentPage.syllableBuild.targetSyllables.map((_, idx) => {
-                    const filled = syllableState.assembledSyllables[idx];
-                    return (
-                      <div key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                        {idx > 0 && (
-                          <span className="story-syllable-plus" aria-hidden="true">
-                            +
-                          </span>
-                        )}
-                        <span
-                          className={`story-syllable-slot ${
-                            filled ? 'story-syllable-slot-filled' : ''
-                          }`}
-                        >
-                          {filled ? formatReadingText(filled, scriptMode) : '___'}
+            <div
+              className={`story-interactive-zone ${isLocked ? 'story-interactive-locked' : ''}`}
+              aria-disabled={isLocked}
+            >
+              <div className="story-syllable-slots" aria-label="Yig‘ilayotgan so‘z">
+                {currentPage.syllableBuild.targetSyllables.map((_, idx) => {
+                  const filled = syllableState.assembledSyllables[idx];
+                  return (
+                    <div
+                      key={idx}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}
+                    >
+                      {idx > 0 && (
+                        <span className="story-syllable-plus" aria-hidden="true">
+                          +
                         </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="story-bubbles-row">
-                  {currentPage.syllableBuild.bubbles.map((bubble) => {
-                    const isUsed = syllableState.selectedBubbleIds.includes(bubble.id);
-                    const isGuided = syllableState.guidedBubbleId === bubble.id;
-                    const isWobbling = wobbleTargetId === bubble.id;
-                    return (
-                      <button
-                        key={bubble.id}
-                        type="button"
-                        disabled={isLocked || isUsed || syllableState.completed}
-                        className={[
-                          'story-bubble-btn',
-                          isUsed ? 'story-bubble-btn-used' : '',
-                          isGuided ? 'story-bubble-btn-guided' : '',
-                          isWobbling ? 'story-option-btn-wobble' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        onClick={() => handleTapSyllableBubble(bubble.id)}
+                      )}
+                      <span
+                        className={`story-syllable-slot ${
+                          filled ? 'story-syllable-slot-filled' : ''
+                        }`}
                       >
-                        {formatReadingText(bubble.text, scriptMode)}
-                      </button>
-                    );
-                  })}
+                        {filled ? formatReadingText(filled, scriptMode) : '___'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="story-bubbles-row">
+                {currentPage.syllableBuild.bubbles.map((bubble) => {
+                  const isUsed = syllableState.selectedBubbleIds.includes(bubble.id);
+                  const isGuided = syllableState.guidedBubbleId === bubble.id;
+                  const isWobbling = wobbleTargetId === bubble.id;
+                  return (
+                    <button
+                      key={bubble.id}
+                      type="button"
+                      disabled={isLocked || isUsed || syllableState.completed}
+                      className={[
+                        'story-bubble-btn',
+                        isUsed ? 'story-bubble-btn-used' : '',
+                        isGuided ? 'story-bubble-btn-guided' : '',
+                        isWobbling ? 'story-option-btn-wobble' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={() => handleTapSyllableBubble(bubble.id)}
+                    >
+                      {formatReadingText(bubble.text, scriptMode)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {syllableState.feedbackUz && (
+                <div
+                  className={`story-feedback-box ${
+                    syllableState.completed ? 'story-feedback-success' : 'story-feedback-hint'
+                  }`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span>{formatReadingText(syllableState.feedbackUz, scriptMode)}</span>
                 </div>
-
-                {syllableState.feedbackUz && (
-                  <div
-                    className={`story-feedback-box ${
-                      syllableState.completed ? 'story-feedback-success' : 'story-feedback-hint'
-                    }`}
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <span>{formatReadingText(syllableState.feedbackUz, scriptMode)}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Page 5: Ending moral + Parent prompt */}
-            {currentPage.kind === 'ending_moral' && currentPage.ending && (
-              <div className="story-ending-cards">
-                <section className="story-moral-card">
-                  <h2 className="story-moral-title">
-                    <Sparkles size={18} strokeWidth={2.5} aria-hidden="true" />
-                    <span>{formatReadingText(currentPage.ending.moralTitleUz, scriptMode)}</span>
-                  </h2>
-                  <p className="story-moral-text">
-                    {formatReadingText(currentPage.ending.moralTextUz, scriptMode)}
-                  </p>
-                  <p className="story-proverb-pill">
-                    {formatReadingText(currentPage.ending.proverbUz, scriptMode)}
-                  </p>
-                </section>
-
-                <section className="story-parent-card">
-                  <h2 className="story-parent-title">
-                    <MessageCircle size={18} strokeWidth={2.5} aria-hidden="true" />
-                    <span>
-                      {formatReadingText(currentPage.ending.parentPromptTitleUz, scriptMode)}
-                    </span>
-                  </h2>
-                  <p className="story-parent-text">
-                    {formatReadingText(currentPage.ending.parentQuestionUz, scriptMode)}
-                  </p>
-                </section>
-              </div>
-            )}
+              )}
+            </div>
           </div>
+        )}
 
-          <div className="story-nav-row">
-            {isLastPage ? (
-              <>
-                <button
-                  type="button"
-                  className="btn-3d-emerald story-nav-btn"
-                  onClick={handleRestart}
-                >
-                  <RotateCcw size={19} strokeWidth={2.5} aria-hidden="true" />
-                  <span>Yana o‘qish</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn-3d-cream story-nav-btn"
-                  onClick={() => {
-                    playFeedbackChime('pop');
-                    onExitToApp();
-                  }}
-                >
-                  <ArrowLeft size={19} strokeWidth={2.5} aria-hidden="true" />
-                  <span>Chiqish</span>
-                </button>
-              </>
-            ) : (
-              <>
-                {pageIndex > 0 && (
+        {/* Page 5: Ending moral + Parent prompt */}
+        {currentPage.kind === 'ending_moral' && currentPage.ending && (
+          <div className="story-ending-cards">
+            <section className="story-moral-card">
+              <div className="story-feedback-header-row">
+                <h1 className="story-moral-title">
+                  <Sparkles size={20} strokeWidth={2.5} aria-hidden="true" />
+                  <span>{formatReadingText(currentPage.ending.moralTitleUz, scriptMode)}</span>
+                </h1>
+                {currentPage.ending.audio && (
                   <button
                     type="button"
-                    className="btn-3d-cream story-nav-btn"
-                    style={{ flex: '0 0 auto', minWidth: 56, padding: '0 16px' }}
-                    aria-label="Oldingi sahifa"
-                    onClick={() => goToPage(pageIndex - 1)}
+                    className={`story-voice-btn story-voice-btn-sm ${
+                      isNarrationPlaying ? 'story-voice-btn-playing' : ''
+                    }`}
+                    onClick={handleToggleNarrationPlayPause}
+                    aria-label={isNarrationPlaying ? 'Ovozni to‘xtatish' : 'Xulosani tinglash'}
+                    title="Tinglash"
                   >
-                    <ArrowLeft size={20} strokeWidth={2.5} aria-hidden="true" />
+                    {isNarrationPlaying ? (
+                      <Pause size={18} fill="currentColor" aria-hidden="true" />
+                    ) : (
+                      <Volume2 size={18} strokeWidth={2.5} aria-hidden="true" />
+                    )}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="btn-3d-emerald story-nav-btn"
-                  disabled={!canAdvance}
-                  onClick={() => goToPage(pageIndex + 1)}
-                >
-                  <span>Keyingi sahifa</span>
-                  <ArrowRight size={20} strokeWidth={2.5} aria-hidden="true" />
-                </button>
-              </>
-            )}
+              </div>
+              <p className="story-moral-text">
+                {formatReadingText(currentPage.ending.moralTextUz, scriptMode)}
+              </p>
+              <p className="story-proverb-pill">
+                {formatReadingText(currentPage.ending.proverbUz, scriptMode)}
+              </p>
+            </section>
+
+            <section className="story-parent-card">
+              <h2 className="story-parent-title">
+                <MessageCircle size={18} strokeWidth={2.5} aria-hidden="true" />
+                <span>
+                  {formatReadingText(currentPage.ending.parentPromptTitleUz, scriptMode)}
+                </span>
+              </h2>
+              <p className="story-parent-text">
+                {formatReadingText(currentPage.ending.parentQuestionUz, scriptMode)}
+              </p>
+            </section>
           </div>
+        )}
+
+        <div className="story-nav-row">
+          {isLastPage ? (
+            <>
+              <button
+                type="button"
+                className="btn-3d-emerald story-nav-btn"
+                onClick={handleRestart}
+              >
+                <RotateCcw size={19} strokeWidth={2.5} aria-hidden="true" />
+                <span>Yana o‘qish</span>
+              </button>
+              <button
+                type="button"
+                className="btn-3d-cream story-nav-btn"
+                onClick={() => {
+                  playFeedbackChime('pop');
+                  stopActiveAudio();
+                  onExitToApp();
+                }}
+              >
+                <ArrowLeft size={19} strokeWidth={2.5} aria-hidden="true" />
+                <span>Chiqish</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn-3d-emerald story-nav-btn"
+              disabled={!canAdvance}
+              onClick={handleNextStep}
+            >
+              <span>Keyingi sahifa</span>
+              <ArrowRight size={20} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </main>
     </div>

@@ -8,6 +8,8 @@ import type {
 export const STORY_FALLBACK_UNLOCK_MS = 1800;
 export const STORY_SOFT_REVEAL_ATTEMPT = 3;
 
+export type StoryPageStage = 'read' | 'task';
+
 export type StoryAudioLockState =
   | 'playing'
   | 'autoplay_blocked'
@@ -33,6 +35,74 @@ export function normalizeStoryToken(value: string): string {
 }
 
 /**
+ * Pages with a question, syllable build, or ending moral use a 2-step `read` -> `task` flow.
+ * Pure listening pages (`listen_repeat`, e.g., Page 1) advance straight to the next page.
+ */
+export function pageHasTaskStage(page: StoryPage): boolean {
+  return page.kind !== 'listen_repeat';
+}
+
+export interface StoryStepTransition {
+  kind: 'enter_task' | 'back_to_read' | 'go_page' | 'stay';
+  pageIndex: number;
+  stage: StoryPageStage;
+}
+
+export function resolveStoryNextStep(
+  pages: readonly StoryPage[],
+  pageIndex: number,
+  stage: StoryPageStage,
+): StoryStepTransition {
+  const current = pages[pageIndex];
+  if (!current) {
+    return { kind: 'stay', pageIndex, stage };
+  }
+  if (stage === 'read' && pageHasTaskStage(current)) {
+    return { kind: 'enter_task', pageIndex, stage: 'task' };
+  }
+  if (pageIndex + 1 < pages.length) {
+    return { kind: 'go_page', pageIndex: pageIndex + 1, stage: 'read' };
+  }
+  return { kind: 'stay', pageIndex, stage };
+}
+
+export function resolveStoryPrevStep(
+  pages: readonly StoryPage[],
+  pageIndex: number,
+  stage: StoryPageStage,
+): StoryStepTransition {
+  if (!pages[pageIndex]) {
+    return { kind: 'stay', pageIndex, stage };
+  }
+  if (stage === 'task') {
+    return { kind: 'back_to_read', pageIndex, stage: 'read' };
+  }
+  if (pageIndex > 0) {
+    return { kind: 'go_page', pageIndex: pageIndex - 1, stage: 'read' };
+  }
+  return { kind: 'stay', pageIndex, stage };
+}
+
+export function resolveStageAudio(
+  page: StoryPage,
+  stage: StoryPageStage,
+): StoryAudioAsset | undefined {
+  if (stage === 'read') {
+    return page.narrationAudio;
+  }
+  if (page.kind === 'choice_image') {
+    return page.question?.promptAudio;
+  }
+  if (page.kind === 'syllable_build') {
+    return page.syllableBuild?.promptAudio;
+  }
+  if (page.kind === 'ending_moral') {
+    return page.ending?.audio;
+  }
+  return undefined;
+}
+
+/**
  * Long story narration and question prompts must NEVER fall back to `/api/tts`
  * while static `.mp3` files are absent. When `ready !== true`, unlock cleanly via timer.
  */
@@ -44,7 +114,7 @@ export function resolveNarrationAudioAction(audio?: StoryAudioAsset): NarrationA
 }
 
 /**
- * Short highlight words and syllable bubbles play static MP3 first only when `ready === true`,
+ * Short highlight words, options, and syllable bubbles play static MP3 first only when `ready === true`,
  * otherwise go straight to cached `/api/tts` without triggering a 404 request.
  */
 export function resolveWordTapAudioAction(
@@ -263,13 +333,14 @@ export function stepSyllableBuild(
 export function isStoryPageReadyToAdvance(
   page: StoryPage,
   runtime: {
+    stage: StoryPageStage;
     audioLock: StoryAudioLockState;
     choiceState?: StoryChoiceState;
     syllableState?: StorySyllableBuildState;
   },
 ): boolean {
-  if (page.kind === 'listen_repeat') {
-    return runtime.audioLock === 'unlocked';
+  if (runtime.stage === 'read') {
+    return true;
   }
   if (page.kind === 'choice_image') {
     return Boolean(runtime.choiceState?.solved);

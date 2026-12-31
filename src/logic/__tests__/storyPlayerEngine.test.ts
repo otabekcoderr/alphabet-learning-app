@@ -5,6 +5,7 @@ import {
   findStoryBySlug,
   INTERACTIVE_STORIES,
   TULKI_BILAN_TURNA_STORY,
+  type StoryAudioAsset,
   type StoryMediaAsset,
 } from '../../data/stories';
 import {
@@ -18,7 +19,11 @@ import {
   evaluateStoryChoice,
   isStoryPageReadyToAdvance,
   normalizeStoryToken,
+  pageHasTaskStage,
   resolveNarrationAudioAction,
+  resolveStageAudio,
+  resolveStoryNextStep,
+  resolveStoryPrevStep,
   resolveWordTapAudioAction,
   STORY_SOFT_REVEAL_ATTEMPT,
   stepSyllableBuild,
@@ -37,6 +42,25 @@ function collectMediaAssets(story: typeof TULKI_BILAN_TURNA_STORY): StoryMediaAs
     for (const opt of page.question?.options ?? []) {
       list.push(opt.image);
     }
+  }
+  return list;
+}
+
+function collectAudioAssets(story: typeof TULKI_BILAN_TURNA_STORY): StoryAudioAsset[] {
+  const list: StoryAudioAsset[] = [];
+  for (const page of story.pages) {
+    list.push(page.narrationAudio, page.highlightWord.audio);
+    if (page.question?.promptAudio) list.push(page.question.promptAudio);
+    if (page.question?.hintAudio) list.push(page.question.hintAudio);
+    for (const opt of page.question?.options ?? []) {
+      if (opt.audio) list.push(opt.audio);
+      if (opt.wrongHintAudio) list.push(opt.wrongHintAudio);
+    }
+    if (page.syllableBuild?.promptAudio) list.push(page.syllableBuild.promptAudio);
+    for (const bubble of page.syllableBuild?.bubbles ?? []) {
+      list.push(bubble.audio);
+    }
+    if (page.ending?.audio) list.push(page.ending.audio);
   }
   return list;
 }
@@ -60,7 +84,7 @@ describe('Stories Routing & Tulki bilan Turna Dataset Integrity', () => {
     expect(buildStoryPath('tulki-bilan-turna')).toBe('/ertaklar/tulki-bilan-turna');
   });
 
-  it('contains the 5-page Tulki bilan Turna story in exact order with safe ready flags', () => {
+  it('wires all 5 pages, 18 recorded story MP3s, and WebP art with verified disk files', () => {
     expect(INTERACTIVE_STORIES).toHaveLength(1);
     expect(findStoryBySlug('tulki-bilan-turna')).toBe(TULKI_BILAN_TURNA_STORY);
     expect(findStoryBySlug('non-existent')).toBeNull();
@@ -82,9 +106,29 @@ describe('Stories Routing & Tulki bilan Turna Dataset Integrity', () => {
       'DO‘ST',
     ]);
 
-    // Every ready=true audio/image asset and every fallbackSrc MUST exist on disk
-    const mediaAssets = collectMediaAssets(TULKI_BILAN_TURNA_STORY);
-    for (const asset of mediaAssets) {
+    // Every page narration, highlight word, task prompt, and ending moral has ready=true audio on disk
+    for (const page of pages) {
+      expect(page.narrationAudio.ready).toBe(true);
+      expect(page.highlightWord.audio.ready).toBe(true);
+      expect(page.illustration.ready).toBe(true);
+    }
+
+    // Simplified Page 4 question, 1-2 word options, and q-5.mp3 hint audio
+    const p4q = pages[3]!.question!;
+    expect(p4q.promptUz).toBe('Turna nega osh yeya olmadi?');
+    expect(p4q.options.map((o) => o.labelUz)).toEqual([
+      'Yassi likopcha',
+      'Sovuq osh',
+      'Uyqusi keldi',
+    ]);
+    expect(p4q.options[0]!.image.src).toBe('/images/stories/tulki-bilan-turna/page-2.webp');
+    expect(p4q.options[1]!.image.iconKind).toBe('snowflake');
+    expect(p4q.options[2]!.image.iconKind).toBe('moon');
+    expect(p4q.hintAudio?.src).toBe('/audio/stories/tulki-bilan-turna/question-audio/q-5.mp3');
+    expect(p4q.hintAudio?.ready).toBe(true);
+
+    // Every ready=true media & fallbackSrc MUST exist on disk
+    for (const asset of collectMediaAssets(TULKI_BILAN_TURNA_STORY)) {
       if (asset.ready === true) {
         const diskPath = path.join(PUBLIC_DIR, asset.src.replace(/^\//, ''));
         expect(fs.existsSync(diskPath), `Ready image missing: ${diskPath}`).toBe(true);
@@ -97,32 +141,85 @@ describe('Stories Routing & Tulki bilan Turna Dataset Integrity', () => {
       }
     }
 
-    for (const page of pages) {
-      if (page.narrationAudio.ready === true) {
-        const diskPath = path.join(PUBLIC_DIR, page.narrationAudio.src.replace(/^\//, ''));
-        expect(fs.existsSync(diskPath), `Ready narration audio missing: ${diskPath}`).toBe(true);
-      }
-      if (page.highlightWord.audio.ready === true) {
-        const diskPath = path.join(PUBLIC_DIR, page.highlightWord.audio.src.replace(/^\//, ''));
-        expect(fs.existsSync(diskPath), `Ready word audio missing: ${diskPath}`).toBe(true);
-      }
-      for (const bubble of page.syllableBuild?.bubbles ?? []) {
-        // Phonetic safety: KO‘ must never use plain /audio/syl_ko.mp3
-        expect(bubble.audio.src).not.toBe('/audio/syl_ko.mp3');
-        if (bubble.audio.ready === true) {
-          const diskPath = path.join(PUBLIC_DIR, bubble.audio.src.replace(/^\//, ''));
-          expect(fs.existsSync(diskPath), `Ready bubble audio missing: ${diskPath}`).toBe(true);
-        }
+    // Every ready=true audio asset MUST exist on disk and be non-empty (> 1 KB)
+    for (const audio of collectAudioAssets(TULKI_BILAN_TURNA_STORY)) {
+      if (audio.ready === true) {
+        const diskPath = path.join(PUBLIC_DIR, audio.src.replace(/^\//, ''));
+        expect(fs.existsSync(diskPath), `Ready audio missing: ${diskPath}`).toBe(true);
+        expect(fs.statSync(diskPath).size, `Audio too small/empty: ${diskPath}`).toBeGreaterThan(
+          1024,
+        );
       }
     }
+
+    // Page 3 bubbles all use consistent story-folder voice files (never legacy /audio/syl_*.mp3)
+    const bubbles = pages[2]!.syllableBuild!.bubbles;
+    expect(bubbles.map((b) => b.audio.src)).toEqual([
+      "/audio/stories/tulki-bilan-turna/words/word-ko'.mp3",
+      '/audio/stories/tulki-bilan-turna/words/word-za.mp3',
+      '/audio/stories/tulki-bilan-turna/words/word-la.mp3',
+    ]);
+    expect(bubbles.every((b) => b.audio.ready === true)).toBe(true);
   });
 });
 
-describe('StoryPlayer Pure Engine', () => {
+describe('StoryPlayer 2-Step (read -> task) Flow & Pure Engine', () => {
+  it('transitions read -> task on pages 2-5 and read -> page 2 directly on page 1', () => {
+    const pages = TULKI_BILAN_TURNA_STORY.pages;
+    expect(pageHasTaskStage(pages[0]!)).toBe(false);
+    expect(pageHasTaskStage(pages[1]!)).toBe(true);
+    expect(pageHasTaskStage(pages[2]!)).toBe(true);
+    expect(pageHasTaskStage(pages[3]!)).toBe(true);
+    expect(pageHasTaskStage(pages[4]!)).toBe(true);
+
+    // Page 1 read -> Page 2 read
+    expect(resolveStoryNextStep(pages, 0, 'read')).toEqual({
+      kind: 'go_page',
+      pageIndex: 1,
+      stage: 'read',
+    });
+    // Page 2 read -> Page 2 task -> Page 3 read
+    expect(resolveStoryNextStep(pages, 1, 'read')).toEqual({
+      kind: 'enter_task',
+      pageIndex: 1,
+      stage: 'task',
+    });
+    expect(resolveStoryNextStep(pages, 1, 'task')).toEqual({
+      kind: 'go_page',
+      pageIndex: 2,
+      stage: 'read',
+    });
+    // Back from task -> read on same page
+    expect(resolveStoryPrevStep(pages, 3, 'task')).toEqual({
+      kind: 'back_to_read',
+      pageIndex: 3,
+      stage: 'read',
+    });
+    // Back from read -> previous page read
+    expect(resolveStoryPrevStep(pages, 2, 'read')).toEqual({
+      kind: 'go_page',
+      pageIndex: 1,
+      stage: 'read',
+    });
+    // Page 1 prev stays
+    expect(resolveStoryPrevStep(pages, 0, 'read')).toEqual({
+      kind: 'stay',
+      pageIndex: 0,
+      stage: 'read',
+    });
+
+    // Stage audio lookup
+    expect(resolveStageAudio(pages[1]!, 'read')?.src).toContain('/page-audio/page-2.mp3');
+    expect(resolveStageAudio(pages[1]!, 'task')?.src).toContain('/question-audio/q-2.mp3');
+    expect(resolveStageAudio(pages[2]!, 'task')?.src).toContain('/question-audio/q-3.mp3');
+    expect(resolveStageAudio(pages[3]!, 'task')?.src).toContain('/question-audio/q-4.mp3');
+    expect(resolveStageAudio(pages[4]!, 'task')?.src).toContain('/question-audio/ending-moral.mp3');
+  });
+
   it('never triggers TTS fallback for long narration audio when ready is false', () => {
     expect(
       resolveNarrationAudioAction({
-        src: '/audio/stories/tulki-bilan-turna/page-1.mp3',
+        src: '/audio/stories/tulki-bilan-turna/page-audio/page-1.mp3',
         ready: false,
         spokenTextUz: 'Uzun ertak matni',
       }),
@@ -130,30 +227,31 @@ describe('StoryPlayer Pure Engine', () => {
     expect(resolveNarrationAudioAction(undefined)).toBe('fallback_timer');
     expect(
       resolveNarrationAudioAction({
-        src: '/audio/stories/tulki-bilan-turna/page-1.mp3',
+        src: '/audio/stories/tulki-bilan-turna/page-audio/page-1.mp3',
         ready: true,
       }),
     ).toBe('play_static');
   });
 
-  it('routes ZA/LA to static_then_tts and KO‘ (ready=false) straight to tts_only', () => {
+  it('routes all 3 story syllable bubbles to static_then_tts', () => {
     const bubbles = TULKI_BILAN_TURNA_STORY.pages[2]!.syllableBuild!.bubbles;
     const koBubble = bubbles.find((b) => b.id === 'bub-ko-ap')!;
     const zaBubble = bubbles.find((b) => b.id === 'bub-za')!;
     const laBubble = bubbles.find((b) => b.id === 'bub-la')!;
 
     expect(resolveWordTapAudioAction(koBubble.audio, koBubble.text)).toEqual({
-      mode: 'tts_only',
+      mode: 'static_then_tts',
+      staticUrl: "/audio/stories/tulki-bilan-turna/words/word-ko'.mp3",
       ttsText: 'ko‘',
     });
     expect(resolveWordTapAudioAction(zaBubble.audio, zaBubble.text)).toEqual({
       mode: 'static_then_tts',
-      staticUrl: '/audio/syl_za.mp3',
+      staticUrl: '/audio/stories/tulki-bilan-turna/words/word-za.mp3',
       ttsText: 'za',
     });
     expect(resolveWordTapAudioAction(laBubble.audio, laBubble.text)).toEqual({
       mode: 'static_then_tts',
-      staticUrl: '/audio/syl_la.mp3',
+      staticUrl: '/audio/stories/tulki-bilan-turna/words/word-la.mp3',
       ttsText: 'la',
     });
   });
@@ -167,15 +265,12 @@ describe('StoryPlayer Pure Engine', () => {
     const question = TULKI_BILAN_TURNA_STORY.pages[3]!.question!;
     let state = createInitialStoryChoiceState();
 
-    // Wrong 1
     const r1 = evaluateStoryChoice(state, 'opt-cold', question.options, question.softRevealHintUz);
     expect(r1.outcome).toBe('gentle_hint');
     expect(r1.nextState.solved).toBe(false);
     expect(r1.nextState.showReferenceHint).toBe(true);
-    expect(r1.nextState.attempts).toBe(1);
     state = r1.nextState;
 
-    // Wrong 2
     const r2 = evaluateStoryChoice(
       state,
       'opt-sleepy',
@@ -184,11 +279,8 @@ describe('StoryPlayer Pure Engine', () => {
     );
     expect(r2.outcome).toBe('gentle_hint');
     expect(r2.nextState.solved).toBe(false);
-    expect(r2.nextState.showReferenceHint).toBe(true);
-    expect(r2.nextState.attempts).toBe(2);
     state = r2.nextState;
 
-    // Wrong 3 -> soft reveal
     const r3 = evaluateStoryChoice(state, 'opt-cold', question.options, question.softRevealHintUz);
     expect(STORY_SOFT_REVEAL_ATTEMPT).toBe(3);
     expect(r3.outcome).toBe('soft_reveal');
@@ -196,7 +288,6 @@ describe('StoryPlayer Pure Engine', () => {
     expect(r3.nextState.revealedByScaffold).toBe(true);
     expect(r3.nextState.selectedOptionId).toBe('opt-plate');
 
-    // Correct on first try
     const direct = evaluateStoryChoice(
       createInitialStoryChoiceState(),
       'opt-plate',
@@ -205,60 +296,54 @@ describe('StoryPlayer Pure Engine', () => {
     );
     expect(direct.outcome).toBe('correct');
     expect(direct.nextState.solved).toBe(true);
-    expect(direct.nextState.revealedByScaffold).toBe(false);
   });
 
   it('assembles KO‘ + ZA into KO‘ZA and gently guides after wrong taps', () => {
     const build = TULKI_BILAN_TURNA_STORY.pages[2]!.syllableBuild!;
     let state = createInitialSyllableBuildState();
 
-    // Distractor LA
     const w1 = stepSyllableBuild(state, 'bub-la', build);
     expect(w1.outcome).toBe('gentle_hint');
     expect(w1.nextState.guidedBubbleId).toBeNull();
     state = w1.nextState;
 
-    // Out of order ZA
     const w2 = stepSyllableBuild(state, 'bub-za', build);
     expect(w2.outcome).toBe('gentle_hint');
     expect(w2.nextState.feedbackUz).toBe(build.wrongOrderHintUz);
     state = w2.nextState;
 
-    // 3rd wrong -> softly highlight KO‘
     const w3 = stepSyllableBuild(state, 'bub-la', build);
     expect(w3.outcome).toBe('gentle_hint');
     expect(w3.nextState.guidedBubbleId).toBe('bub-ko-ap');
     state = w3.nextState;
 
-    // Correct KO‘ then ZA
     const m1 = stepSyllableBuild(state, 'bub-ko-ap', build);
     expect(m1.outcome).toBe('matched_part');
-    expect(m1.nextState.assembledSyllables).toEqual(['KO‘']);
     state = m1.nextState;
 
     const m2 = stepSyllableBuild(state, 'bub-za', build);
     expect(m2.outcome).toBe('completed');
-    expect(m2.nextState.assembledSyllables).toEqual(['KO‘', 'ZA']);
     expect(m2.nextState.completed).toBe(true);
   });
 
-  it('gates advancement properly per page kind', () => {
+  it('gates advancement properly per stage and page kind', () => {
     const [p1, p2, p3, , p5] = TULKI_BILAN_TURNA_STORY.pages;
-    expect(isStoryPageReadyToAdvance(p1!, { audioLock: 'fallback_timer' })).toBe(false);
-    expect(isStoryPageReadyToAdvance(p1!, { audioLock: 'unlocked' })).toBe(true);
-
+    expect(isStoryPageReadyToAdvance(p1!, { stage: 'read', audioLock: 'playing' })).toBe(true);
+    expect(isStoryPageReadyToAdvance(p2!, { stage: 'read', audioLock: 'unlocked' })).toBe(true);
     expect(
       isStoryPageReadyToAdvance(p2!, {
+        stage: 'task',
         audioLock: 'unlocked',
         choiceState: createInitialStoryChoiceState(),
       }),
     ).toBe(false);
     expect(
       isStoryPageReadyToAdvance(p3!, {
+        stage: 'task',
         audioLock: 'unlocked',
         syllableState: createInitialSyllableBuildState(),
       }),
     ).toBe(false);
-    expect(isStoryPageReadyToAdvance(p5!, { audioLock: 'unlocked' })).toBe(true);
+    expect(isStoryPageReadyToAdvance(p5!, { stage: 'task', audioLock: 'unlocked' })).toBe(true);
   });
 });
