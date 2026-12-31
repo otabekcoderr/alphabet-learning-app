@@ -435,11 +435,11 @@
 .story-book-shell {
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(104px + var(--safe-bottom));
+  padding-bottom: calc(110px + var(--safe-bottom));
 }
 
 .story-book-topbar {
-  max-width: 980px;
+  max-width: 1020px;
   width: 100%;
   margin: 0 auto 10px;
   display: grid;
@@ -449,27 +449,27 @@
 }
 
 .story-book-spread {
-  max-width: 980px;
+  max-width: 1020px;
   width: 100%;
   margin: 0 auto;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .story-book-art-wrap {
   width: 100%;
-  max-width: 540px;
+  max-width: 520px;
 }
 
 .story-book-copy-wrap {
   width: 100%;
-  max-width: 560px;
+  max-width: 580px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   padding: 0 4px;
   box-sizing: border-box;
 }
@@ -477,16 +477,33 @@
 .story-book-paragraphs {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .story-book-paragraph {
   margin: 0;
   font-family: var(--font-body, 'Nunito', sans-serif);
-  font-size: clamp(18px, 2.5vw, 22px);
-  line-height: 1.62;
-  font-weight: 700;
-  color: var(--text-teal, #134E4A);
+  font-size: clamp(1.3rem, 5.6vw, 1.5rem);
+  line-height: 1.64;
+  font-weight: 600;
+  color: #183534;
+}
+
+/* Read-Along word span (zero layout shift between idle & active) */
+.story-word {
+  display: inline;
+  border-radius: 8px;
+  padding: 2px 4px;
+  margin: 0 -2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background-color: transparent;
+  transition: background-color 0.12s ease;
+}
+
+.story-word--active {
+  background-color: #FFE57F;
+  color: #134E4A;
 }
 
 .story-highlight-row {
@@ -536,20 +553,20 @@
   color: #FFFFFF;
 }
 
-/* Desktop 1366x768 book spread: fits cleanly in 100dvh with 0 vertical scroll */
+/* Desktop 1366x768 book spread: fits cleanly in 100dvh with airy Sooper Books typography */
 @media (min-width: 900px) {
   .story-book-shell {
     height: 100dvh;
     max-height: 100dvh;
-    overflow: hidden;
+    overflow-y: auto;
     padding-bottom: calc(96px + var(--safe-bottom));
   }
 
   .story-book-spread {
     display: grid;
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.08fr);
     align-items: center;
-    gap: 32px;
+    gap: 28px;
   }
 
   .story-book-art-wrap {
@@ -562,6 +579,16 @@
 
   .story-book-copy-wrap {
     max-width: none;
+    gap: 16px;
+  }
+
+  .story-book-paragraphs {
+    gap: 16px;
+  }
+
+  .story-book-paragraph {
+    font-size: clamp(1.35rem, 1.75vw, 1.6rem);
+    line-height: 1.65;
   }
 
   .story-highlight-row-book {
@@ -644,6 +671,44 @@
   border: 2px solid #047857;
   border-bottom: 4px solid #065F46;
   color: #FFFFFF;
+}
+
+/* Soft double emerald ripple wave on Next button when audio ends or task is solved */
+.story-next-pulse {
+  position: relative;
+  overflow: visible;
+  z-index: 1;
+}
+
+.story-next-pulse::before,
+.story-next-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 3px solid rgba(5, 150, 105, 0.65);
+  pointer-events: none;
+  animation: story-emerald-ripple 1.8s ease-out infinite;
+}
+
+.story-next-pulse::after {
+  animation-delay: 0.9s;
+}
+
+.story-next-pulse-rect::before,
+.story-next-pulse-rect::after {
+  border-radius: 20px;
+}
+
+@keyframes story-emerald-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
 }
 
 /* ===== STAGE 2: CLEAN FOCUSED TASK / ENDING (`task`) ===== */
@@ -1184,6 +1249,17 @@
     animation: none;
   }
 
+  .story-next-pulse::before,
+  .story-next-pulse::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  .story-next-pulse {
+    box-shadow: 0 0 0 5px rgba(5, 150, 105, 0.38);
+  }
+
+  .story-word,
   .story-progress-dot,
   .story-bubble-btn,
   .story-choice-card-shell,

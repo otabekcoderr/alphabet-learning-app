@@ -3,6 +3,7 @@ import type {
   StoryChoiceOption,
   StoryPage,
   StorySyllableBuild,
+  StoryWordTiming,
 } from '../data/stories/types';
 
 export const STORY_FALLBACK_UNLOCK_MS = 1800;
@@ -328,6 +329,68 @@ export function stepSyllableBuild(
           : config.wrongHintUz,
     },
   };
+}
+
+export interface StoryParagraphToken {
+  text: string;
+  globalIndex: number;
+}
+
+/**
+ * Tokenize canonical story paragraphs into word tokens with sequential global indices.
+ * Indices remain 1:1 identical across `legacy_1995` and `new_2027` script modes because
+ * `formatReadingText(token.text, scriptMode)` runs per token without changing word count.
+ */
+export function tokenizeStoryParagraphs(
+  paragraphs: readonly string[],
+): StoryParagraphToken[][] {
+  let cursor = 0;
+  return paragraphs.map((paragraph) => {
+    const rawWords = paragraph.trim().split(/\s+/).filter(Boolean);
+    return rawWords.map((text) => {
+      const token: StoryParagraphToken = { text, globalIndex: cursor };
+      cursor += 1;
+      return token;
+    });
+  });
+}
+
+export function countStoryWords(paragraphs: readonly string[]): number {
+  let total = 0;
+  for (const paragraph of paragraphs) {
+    const trimmed = paragraph.trim();
+    if (!trimmed) continue;
+    total += trimmed.split(/\s+/).length;
+  }
+  return total;
+}
+
+/**
+ * Resolve the currently spoken word index from real `<audio>.currentTime`.
+ * Returns `null` before speech starts, during inter-sentence pauses, or after speech ends.
+ */
+export function resolveActiveWordIndex(
+  timings: readonly StoryWordTiming[] | undefined,
+  currentTimeSec: number,
+): number | null {
+  if (!timings || timings.length === 0 || !Number.isFinite(currentTimeSec) || currentTimeSec < 0) {
+    return null;
+  }
+  let lo = 0;
+  let hi = timings.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const entry = timings[mid]!;
+    const isLast = mid === timings.length - 1;
+    if (currentTimeSec < entry.startSec) {
+      hi = mid - 1;
+    } else if (isLast ? currentTimeSec > entry.endSec : currentTimeSec >= entry.endSec) {
+      lo = mid + 1;
+    } else {
+      return mid;
+    }
+  }
+  return null;
 }
 
 export function isStoryPageReadyToAdvance(

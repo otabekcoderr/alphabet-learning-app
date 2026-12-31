@@ -14,6 +14,7 @@ export type {
   StoryPageKind,
   StorySyllableBubble,
   StorySyllableBuild,
+  StoryWordTiming,
 } from './types';
 
 export { TULKI_BILAN_TURNA_STORY };

@@ -14,12 +14,14 @@ import {
   STORIES_BASE_PATH,
 } from '../stories';
 import {
+  countStoryWords,
   createInitialStoryChoiceState,
   createInitialSyllableBuildState,
   evaluateStoryChoice,
   isStoryPageReadyToAdvance,
   normalizeStoryToken,
   pageHasTaskStage,
+  resolveActiveWordIndex,
   resolveNarrationAudioAction,
   resolveStageAudio,
   resolveStoryNextStep,
@@ -27,7 +29,9 @@ import {
   resolveWordTapAudioAction,
   STORY_SOFT_REVEAL_ATTEMPT,
   stepSyllableBuild,
+  tokenizeStoryParagraphs,
 } from '../storyPlayerEngine';
+import { formatReadingText } from '../../utils/uzbekScript';
 
 const ROOT = path.resolve(__dirname, '../../..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -345,5 +349,48 @@ describe('StoryPlayer 2-Step (read -> task) Flow & Pure Engine', () => {
       }),
     ).toBe(false);
     expect(isStoryPageReadyToAdvance(p5!, { stage: 'task', audioLock: 'unlocked' })).toBe(true);
+  });
+
+  it('tokenizes story paragraphs identically across legacy_1995 and new_2027 and validates all 5 pages wordTimings', () => {
+    for (const page of TULKI_BILAN_TURNA_STORY.pages) {
+      const tokenized = tokenizeStoryParagraphs(page.paragraphsUz);
+      const flatTokens = tokenized.flat();
+      const wordCount = countStoryWords(page.paragraphsUz);
+      expect(flatTokens).toHaveLength(wordCount);
+      expect(flatTokens.map((t) => t.globalIndex)).toEqual(
+        Array.from({ length: wordCount }, (_, i) => i),
+      );
+
+      // Script mode formatting preserves exact 1:1 token count (no word splits or drops)
+      const legacyWords = flatTokens.map((t) => formatReadingText(t.text, 'legacy_1995'));
+      const new2027Words = flatTokens.map((t) => formatReadingText(t.text, 'new_2027'));
+      expect(new2027Words).toHaveLength(legacyWords.length);
+      expect(new2027Words.every((w) => !/\s/.test(w))).toBe(true);
+
+      // wordTimings strict contract
+      expect(page.wordTimings).toBeDefined();
+      const timings = page.wordTimings!;
+      expect(timings).toHaveLength(wordCount);
+      expect(page.narrationDurationSec).toBeGreaterThan(0);
+
+      for (let i = 0; i < timings.length; i++) {
+        const cur = timings[i]!;
+        expect(cur.startSec).toBeGreaterThanOrEqual(0);
+        expect(cur.startSec).toBeLessThan(cur.endSec);
+        expect(cur.endSec).toBeLessThanOrEqual(page.narrationDurationSec!);
+        if (i > 0) {
+          expect(timings[i - 1]!.endSec).toBeLessThanOrEqual(cur.startSec);
+        }
+      }
+    }
+
+    // Active word index lookup (before start, mid-word, pause gap, after end)
+    const p1Timings = TULKI_BILAN_TURNA_STORY.pages[0]!.wordTimings!;
+    expect(resolveActiveWordIndex(p1Timings, 0.05)).toBeNull();
+    expect(resolveActiveWordIndex(p1Timings, 0.3)).toBe(0);
+    expect(resolveActiveWordIndex(p1Timings, 2.7)).toBeNull(); // natural pause after 'ekan.'
+    expect(resolveActiveWordIndex(p1Timings, 3.2)).toBe(6); // 'O‘rmonda'
+    expect(resolveActiveWordIndex(p1Timings, 16.18)).toBeNull(); // after last word
+    expect(resolveActiveWordIndex(undefined, 1.0)).toBeNull();
   });
 });

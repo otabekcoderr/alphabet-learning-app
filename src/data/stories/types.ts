@@ -94,6 +94,11 @@ export interface StoryEndingContent {
   audio?: StoryAudioAsset;
 }
 
+export interface StoryWordTiming {
+  startSec: number;
+  endSec: number;
+}
+
 export interface StoryPage {
   id: string;
   pageNumber: number;
@@ -102,6 +107,10 @@ export interface StoryPage {
   illustration: StoryMediaAsset;
   paragraphsUz: readonly string[];
   narrationAudio: StoryAudioAsset;
+  /** Audio duration in seconds (verified against disk MP3). */
+  narrationDurationSec?: number;
+  /** Per-word read-along timestamps aligned 1:1 to tokenized `paragraphsUz`. */
+  wordTimings?: readonly StoryWordTiming[];
   highlightWord: StoryHighlightWord;
   question?: StoryChoiceQuestion;
   syllableBuild?: StorySyllableBuild;

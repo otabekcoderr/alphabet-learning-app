@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   findStoryBySlug,
   type StoryAudioAsset,
@@ -13,6 +13,7 @@ import {
   evaluateStoryChoice,
   isStoryPageReadyToAdvance,
   pageHasTaskStage,
+  resolveActiveWordIndex,
   resolveNarrationAudioAction,
   resolveStageAudio,
   resolveStoryNextStep,
@@ -20,16 +21,20 @@ import {
   resolveWordTapAudioAction,
   stepSyllableBuild,
   STORY_FALLBACK_UNLOCK_MS,
+  tokenizeStoryParagraphs,
   type StoryAudioLockState,
   type StoryChoiceState,
   type StoryPageStage,
   type StorySyllableBuildState,
 } from '../../logic/storyPlayerEngine';
 import {
+  getActiveAudioPlaybackSnapshot,
+  pauseActiveAudio,
   playAudioClip,
   playAudioClipWithStatus,
   playFeedbackChime,
   playPraiseAudio,
+  resumeActiveAudio,
   speakUzbekText,
   startGestureAudioClip,
   stopActiveAudio,
@@ -78,6 +83,9 @@ export function StoryPlayerScreen({
   const [stage, setStage] = useState<StoryPageStage>('read');
   const [audioLock, setAudioLock] = useState<StoryAudioLockState>('unlocked');
   const [isNarrationPlaying, setIsNarrationPlaying] = useState(false);
+  const [isNarrationPaused, setIsNarrationPaused] = useState(false);
+  const [nextPulseActive, setNextPulseActive] = useState(false);
+  const [activeWordIndex, setActiveWordIndex] = useState<number | null>(null);
   const [speakingControlId, setSpeakingControlId] = useState<string | null>(null);
   const [choiceStates, setChoiceStates] = useState<Record<string, StoryChoiceState>>({});
   const [syllableStates, setSyllableStates] = useState<Record<string, StorySyllableBuildState>>({});
@@ -108,11 +116,19 @@ export function StoryPlayerScreen({
 
   const currentPage: StoryPage | null = story ? (story.pages[pageIndex] ?? null) : null;
 
+  const tokenizedParagraphs = useMemo(
+    () => (currentPage ? tokenizeStoryParagraphs(currentPage.paragraphsUz) : []),
+    [currentPage],
+  );
+
   const startStageAudio = useCallback(
     (page: StoryPage, activeStage: StoryPageStage, adoptGestureClip: boolean) => {
       clearFallbackTimer();
       const seq = ++audioSeqRef.current;
       setSpeakingControlId(null);
+      setIsNarrationPaused(false);
+      setActiveWordIndex(null);
+      setNextPulseActive(false);
 
       const stageAudio = resolveStageAudio(page, activeStage);
       const isTaskLockStage =
@@ -144,9 +160,14 @@ export function StoryPlayerScreen({
       }).then((status) => {
         if (!mountedRef.current || audioSeqRef.current !== seq) return;
         setIsNarrationPlaying(false);
+        setIsNarrationPaused(false);
+        setActiveWordIndex(null);
         if (status === 'aborted') return;
         if (status === 'played') {
           setAudioLock('unlocked');
+          if (activeStage === 'read') {
+            setNextPulseActive(true);
+          }
           return;
         }
         if (status === 'autoplay_blocked') {
@@ -189,6 +210,9 @@ export function StoryPlayerScreen({
     setSyllableStates({});
     setSpeakingControlId(null);
     setIsNarrationPlaying(false);
+    setIsNarrationPaused(false);
+    setActiveWordIndex(null);
+    setNextPulseActive(false);
   }, [slug]);
 
   // Play narration or question audio whenever page or stage changes
@@ -201,20 +225,76 @@ export function StoryPlayerScreen({
     };
   }, [currentPage, stage, startStageAudio, clearFallbackTimer]);
 
+  // Real-time Read-Along word synchronization via active <audio>.currentTime
+  useEffect(() => {
+    if (stage !== 'read' || !isNarrationPlaying || !currentPage?.wordTimings?.length) {
+      return;
+    }
+    const timings = currentPage.wordTimings;
+    let rafId = 0;
+    let cancelled = false;
+
+    const tick = () => {
+      if (cancelled) return;
+      const snap = getActiveAudioPlaybackSnapshot();
+      if (snap.active && !snap.paused) {
+        const nextIdx = resolveActiveWordIndex(timings, snap.currentTime);
+        setActiveWordIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [stage, isNarrationPlaying, currentPage]);
+
   const handleToggleNarrationPlayPause = useCallback(() => {
     if (!currentPage) return;
+    playFeedbackChime('pop');
+
     if (isNarrationPlaying) {
-      playFeedbackChime('pop');
+      if (stage === 'read') {
+        // Pause in place so the last active Read-Along word stays highlighted
+        const snap = getActiveAudioPlaybackSnapshot();
+        const frozenWord = resolveActiveWordIndex(currentPage.wordTimings, snap.currentTime);
+        if (pauseActiveAudio()) {
+          setIsNarrationPlaying(false);
+          setIsNarrationPaused(true);
+          if (frozenWord !== null) {
+            setActiveWordIndex(frozenWord);
+          }
+          return;
+        }
+      }
       audioSeqRef.current += 1;
       clearFallbackTimer();
       stopActiveAudio();
       setIsNarrationPlaying(false);
+      setIsNarrationPaused(false);
+      setActiveWordIndex(null);
       setAudioLock('unlocked');
       return;
     }
-    playFeedbackChime('pop');
+
+    if (stage === 'read' && isNarrationPaused) {
+      setNextPulseActive(false);
+      void resumeActiveAudio().then((resumed) => {
+        if (!mountedRef.current) return;
+        if (resumed) {
+          setIsNarrationPlaying(true);
+          setIsNarrationPaused(false);
+        } else {
+          startStageAudio(currentPage, stage, false);
+        }
+      });
+      return;
+    }
+
     startStageAudio(currentPage, stage, false);
-  }, [currentPage, isNarrationPlaying, stage, clearFallbackTimer, startStageAudio]);
+  }, [currentPage, isNarrationPlaying, isNarrationPaused, stage, clearFallbackTimer, startStageAudio]);
 
   const handleUnlockManually = useCallback(() => {
     playFeedbackChime('pop');
@@ -222,6 +302,8 @@ export function StoryPlayerScreen({
     clearFallbackTimer();
     stopActiveAudio();
     setIsNarrationPlaying(false);
+    setIsNarrationPaused(false);
+    setActiveWordIndex(null);
     setAudioLock('unlocked');
   }, [clearFallbackTimer]);
 
@@ -230,6 +312,8 @@ export function StoryPlayerScreen({
       const seq = ++audioSeqRef.current;
       clearFallbackTimer();
       setIsNarrationPlaying(false);
+      setIsNarrationPaused(false);
+      setActiveWordIndex(null);
       setSpeakingControlId(controlId);
 
       const action = resolveWordTapAudioAction(audio, fallbackText);
@@ -362,6 +446,9 @@ export function StoryPlayerScreen({
       if (!targetPage) return;
 
       playFeedbackChime('pop');
+      setNextPulseActive(false);
+      setActiveWordIndex(null);
+      setIsNarrationPaused(false);
       const targetAudio = resolveStageAudio(targetPage, nextStage);
       if (targetAudio && resolveNarrationAudioAction(targetAudio) === 'play_static') {
         startGestureAudioClip(targetAudio.src);
@@ -441,6 +528,11 @@ export function StoryPlayerScreen({
         ? 'Xulosa'
         : 'Savolga o‘tish'
       : 'Keyingi sahifa';
+  const shouldPulseTaskNext =
+    stage === 'task' &&
+    !isLastPage &&
+    ((currentPage.kind === 'choice_image' && choiceState.solved) ||
+      (currentPage.kind === 'syllable_build' && syllableState.completed));
 
   /* ===== STAGE 1: SOOPER BOOKS CLEAN READING PAGE (`read`) ===== */
   if (stage === 'read') {
@@ -500,9 +592,22 @@ export function StoryPlayerScreen({
 
           <div className="story-book-copy-wrap">
             <div className="story-book-paragraphs">
-              {currentPage.paragraphsUz.map((para, idx) => (
-                <p key={idx} className="story-book-paragraph">
-                  {formatReadingText(para, scriptMode)}
+              {tokenizedParagraphs.map((tokens, pIdx) => (
+                <p key={pIdx} className="story-book-paragraph">
+                  {tokens.map((token, tIdx) => {
+                    const isActive = activeWordIndex === token.globalIndex;
+                    return (
+                      <Fragment key={token.globalIndex}>
+                        {tIdx > 0 && ' '}
+                        <span
+                          data-word-index={token.globalIndex}
+                          className={`story-word ${isActive ? 'story-word--active' : ''}`}
+                        >
+                          {formatReadingText(token.text, scriptMode)}
+                        </span>
+                      </Fragment>
+                    );
+                  })}
                 </p>
               ))}
             </div>
@@ -555,7 +660,9 @@ export function StoryPlayerScreen({
 
             <button
               type="button"
-              className="story-capsule-btn story-capsule-btn-next"
+              className={`story-capsule-btn story-capsule-btn-next ${
+                nextPulseActive ? 'story-next-pulse' : ''
+              }`}
               onClick={handleNextStep}
               aria-label={nextStepLabel}
             >
@@ -942,7 +1049,9 @@ export function StoryPlayerScreen({
           ) : (
             <button
               type="button"
-              className="btn-3d-emerald story-nav-btn"
+              className={`btn-3d-emerald story-nav-btn ${
+                shouldPulseTaskNext ? 'story-next-pulse story-next-pulse-rect' : ''
+              }`}
               disabled={!canAdvance}
               onClick={handleNextStep}
             >
