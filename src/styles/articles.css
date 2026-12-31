@@ -775,6 +775,52 @@
   gap: 6px;
 }
 
+/* Detail-only Article Share Controls */
+.article-meta-share-btn {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.article-share-bar {
+  margin-top: 8px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: #fffbf2;
+  border: 2px solid var(--border-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.article-share-label {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-teal);
+}
+
+.article-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.article-share-btn {
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 14px;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
 .articles-page-footer {
   justify-content: center;
   padding: 8px 0 4px;
@@ -836,6 +882,22 @@
   .fact-action-btn {
     width: 100%;
     padding: 8px 10px;
+  }
+
+  .article-meta-share-btn {
+    margin-left: 0;
+  }
+
+  .article-share-bar {
+    padding: 14px;
+  }
+
+  .article-share-actions {
+    flex-direction: column;
+  }
+
+  .article-share-btn {
+    width: 100%;
   }
 
   .articles-hero-actions {

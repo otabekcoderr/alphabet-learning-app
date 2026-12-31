@@ -168,6 +168,9 @@ export function ArticlesScreen({
   );
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [copiedArticleSlug, setCopiedArticleSlug] = useState<string | null>(null);
+  const supportsWebShare =
+    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   useEffect(() => {
     let active = true;
@@ -303,6 +306,68 @@ export function ArticlesScreen({
     await handleCopyFact(fact);
   };
 
+  const getArticleCanonicalUrl = (slug: string): string =>
+    `https://www.zukkokids.uz${buildArticlePath(slug)}`;
+
+  const buildTelegramShareHref = (article: ArticleRecord): string => {
+    const url = getArticleCanonicalUrl(article.slug);
+    const text = `${article.title} — ZukkoKids`;
+    return `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+  };
+
+  const markArticleCopied = (slug: string) => {
+    setCopiedArticleSlug(slug);
+    window.setTimeout(() => {
+      setCopiedArticleSlug((prev) => (prev === slug ? null : prev));
+    }, 2200);
+  };
+
+  const handleCopyArticleLink = async (article: ArticleRecord) => {
+    playFeedbackChime('pop');
+    const url = getArticleCanonicalUrl(article.slug);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        markArticleCopied(article.slug);
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      markArticleCopied(article.slug);
+    } catch {
+      // Ignore if clipboard unavailable
+    }
+  };
+
+  const handleNativeShareArticle = async (article: ArticleRecord) => {
+    playFeedbackChime('pop');
+    const url = getArticleCanonicalUrl(article.slug);
+    if (supportsWebShare) {
+      try {
+        await navigator.share({
+          title: article.title,
+          text: article.excerpt,
+          url,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+    await handleCopyArticleLink(article);
+  };
+
   useDocumentMeta(
     currentArticle
       ? {
@@ -424,6 +489,20 @@ export function ArticlesScreen({
                     {formatArticleDateUz(currentArticle.publishedAt || currentArticle.updatedAt)}
                   </span>
                 )}
+                <button
+                  type="button"
+                  className="btn-3d-emerald article-meta-share-btn"
+                  onClick={() => void handleNativeShareArticle(currentArticle)}
+                >
+                  {copiedArticleSlug === currentArticle.slug ? (
+                    <CheckIcon size={14} />
+                  ) : (
+                    <Send size={14} />
+                  )}
+                  <span>
+                    {copiedArticleSlug === currentArticle.slug ? 'Nusxalandi ✓' : 'Ulashish'}
+                  </span>
+                </button>
               </div>
 
               <h1 id="article-detail-title" className="article-detail-title">
@@ -455,6 +534,51 @@ export function ArticlesScreen({
               </div>
 
               <ArticleMarkdownBody body={currentArticle.body} />
+
+              {/* Compact detail-only share bar */}
+              <section className="article-share-bar" aria-label="Maqolani ulashish">
+                <span className="article-share-label">
+                  Foydali bo‘ldimi? Boshqa ota-onalar bilan ulashing:
+                </span>
+                <div className="article-share-actions">
+                  <a
+                    href={buildTelegramShareHref(currentArticle)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-3d-emerald article-share-btn"
+                    onClick={() => playFeedbackChime('pop')}
+                  >
+                    <Send size={15} />
+                    <span>Telegram’da ulashish</span>
+                  </a>
+                  {supportsWebShare && (
+                    <button
+                      type="button"
+                      className="btn-3d-emerald article-share-btn"
+                      onClick={() => void handleNativeShareArticle(currentArticle)}
+                    >
+                      <Send size={15} />
+                      <span>Ulashish</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-3d-cream article-share-btn"
+                    onClick={() => void handleCopyArticleLink(currentArticle)}
+                  >
+                    {copiedArticleSlug === currentArticle.slug ? (
+                      <CheckIcon size={15} />
+                    ) : (
+                      <CopyIcon size={15} />
+                    )}
+                    <span>
+                      {copiedArticleSlug === currentArticle.slug
+                        ? 'Nusxalandi ✓'
+                        : 'Havolani nusxalash'}
+                    </span>
+                  </button>
+                </div>
+              </section>
 
               {/* Soft, parent-respectful CTA at the end of every article */}
               <section className="article-soft-cta" aria-label="Bepul sinab ko‘rish">
@@ -692,7 +816,7 @@ export function ArticlesScreen({
                               </button>
                               <button
                                 type="button"
-                                className="btn-3d-cream fact-action-btn"
+                                className="btn-3d-emerald fact-action-btn"
                                 onClick={() => void handleShareFact(fact)}
                               >
                                 <Send size={15} />
