@@ -2,7 +2,7 @@ import type { InteractiveStory } from './types';
 
 const PAGE_2_ILLUSTRATION = {
   src: '/images/stories/tulki-bilan-turna/page-2.webp',
-  ready: false,
+  ready: true,
   altUz: 'Tulki oshni yassi likopchaga suzdi, Turna uzun tumshug‘i bilan yeya olmadi',
   sceneTitleUz: 'Yassi likopchadagi osh',
   sceneHintUz: 'Turnaning tumshug‘i uzun, likopcha esa juda yassi edi.',
@@ -17,7 +17,7 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
   durationUz: '3–4 daqiqa',
   cover: {
     src: '/images/stories/tulki-bilan-turna/cover.webp',
-    ready: false,
+    ready: true,
     fallbackSrc: '/images/words/tulki.webp',
     fallbackFit: 'contain',
     altUz: 'Tulki bilan Turna ertagi muqovasi',
@@ -33,7 +33,7 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
       chapterTitleUz: 'Mehmondorchilikka taklif',
       illustration: {
         src: '/images/stories/tulki-bilan-turna/page-1.webp',
-        ready: false,
+        ready: true,
         fallbackSrc: '/images/words/tulki.webp',
         fallbackFit: 'contain',
         altUz: 'Tulki Turnani uyiga mehmonga chaqiryapti',
@@ -150,7 +150,7 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
       chapterTitleUz: 'Turnaning javob taklifi',
       illustration: {
         src: '/images/stories/tulki-bilan-turna/page-3.webp',
-        ready: false,
+        ready: true,
         altUz: 'Turna ovqatni tor bo‘g‘izli ko‘zaga solib qo‘ydi',
         sceneTitleUz: 'Tor bo‘g‘izli ko‘za',
         sceneHintUz: 'Turna ovqatni baland ko‘zaga soldi.',
@@ -219,7 +219,7 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
       chapterTitleUz: 'Tulki xatosini tushundi',
       illustration: {
         src: '/images/stories/tulki-bilan-turna/page-4.webp',
-        ready: false,
+        ready: true,
         fallbackSrc: '/images/words/tulki.webp',
         fallbackFit: 'contain',
         altUz: 'Tulki tor ko‘zadan ovqat yeya olmay qoldi',
@@ -307,7 +307,7 @@ export const TULKI_BILAN_TURNA_STORY: InteractiveStory = {
       chapterTitleUz: 'Iliq yakun va do‘stlik',
       illustration: {
         src: '/images/stories/tulki-bilan-turna/page-5.webp',
-        ready: false,
+        ready: true,
         fallbackSrc: '/images/words/tulki.webp',
         fallbackFit: 'contain',
         altUz: 'Tulki bilan Turna kechirim so‘rab do‘stlashdi',
