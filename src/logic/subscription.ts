@@ -52,6 +52,46 @@ export const TARGET_RECEIPT_BYTES = 500 * 1024; // 500 KB target after compressi
 export const MAX_RECEIPT_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB hard upload cap
 export const MAX_RAW_RECEIPT_INPUT_BYTES = 15 * 1024 * 1024; // 15 MB phone photo input cap
 export const SUBSCRIPTION_ACTIVATED_SEEN_KEY = 'alifbo_sub_activated_seen_expires_v1';
+export const SUBSCRIPTION_CACHE_STORAGE_KEY = 'alifbo_subscription_cache_v1';
+const GUEST_TRIAL_USER_ID = 'guest_trial';
+
+export interface CachedSubscriptionRecord {
+  version: 1;
+  userId: string;
+  active: boolean;
+  plan: SubscriptionPlanId | null;
+  expiresAt: string | null;
+  pendingRequest: SubscriptionPendingRequest | null;
+  checkedAt: string;
+}
+
+export type SubscriptionStatusFetchResult =
+  | { kind: 'ok'; status: SubscriptionStatus }
+  | { kind: 'unauthorized' }
+  | { kind: 'transient_error'; httpStatus?: number; reason: string };
+
+function resolveStorage(storage?: Storage | null): Storage | null {
+  if (storage !== undefined) return storage;
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function isCacheableUserId(userId: string | null | undefined): userId is string {
+  return typeof userId === 'string' && userId.trim().length > 0 && userId !== GUEST_TRIAL_USER_ID;
+}
+
+export function isSubscriptionEffectivelyActive(
+  status: SubscriptionStatus,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!status.isActive || !status.expiresAt) return false;
+  const expiresMs = Date.parse(status.expiresAt);
+  return Number.isFinite(expiresMs) && expiresMs > nowMs;
+}
 
 export const ACTIVATED_SUBSCRIPTION_PERKS_UZ: readonly string[] = [
   'Barcha 5 ta o‘qish olami ochiq',
@@ -217,14 +257,17 @@ export function formatSubscriptionDateUz(isoString: string | null | undefined): 
   return `${dd}.${mm}.${yyyy}`;
 }
 
-export function normalizeSubscriptionStatus(raw: unknown): SubscriptionStatus {
+export function normalizeSubscriptionStatus(
+  raw: unknown,
+  nowMs: number = Date.now(),
+): SubscriptionStatus {
   if (!raw || typeof raw !== 'object') {
     return EMPTY_SUBSCRIPTION_STATUS;
   }
   const obj = raw as Record<string, unknown>;
   const expiresAt = typeof obj.expiresAt === 'string' && obj.expiresAt ? obj.expiresAt : null;
   const expiresMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
-  const isActive = Boolean(obj.isActive) && Number.isFinite(expiresMs) && expiresMs > Date.now();
+  const isActive = Boolean(obj.isActive) && Number.isFinite(expiresMs) && expiresMs > nowMs;
   const planId =
     obj.planId === '1m' || obj.planId === '3m' || obj.planId === '6m' ? obj.planId : null;
 
@@ -252,6 +295,206 @@ export function normalizeSubscriptionStatus(raw: unknown): SubscriptionStatus {
     planId: isActive ? planId : null,
     expiresAt: isActive ? expiresAt : null,
     pendingRequest,
+  };
+}
+
+export function clearVerifiedSubscriptionCache(storage?: Storage | null): void {
+  const ls = resolveStorage(storage);
+  if (!ls) return;
+  try {
+    ls.removeItem(SUBSCRIPTION_CACHE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function writeVerifiedSubscriptionCache(
+  userId: string | null | undefined,
+  status: SubscriptionStatus,
+  options?: { storage?: Storage | null; nowMs?: number },
+): void {
+  const ls = resolveStorage(options?.storage);
+  if (!ls) return;
+  if (!isCacheableUserId(userId)) {
+    clearVerifiedSubscriptionCache(ls);
+    return;
+  }
+  const nowMs = options?.nowMs ?? Date.now();
+  const normalized = normalizeSubscriptionStatus(status, nowMs);
+  const record: CachedSubscriptionRecord = {
+    version: 1,
+    userId,
+    active: normalized.isActive,
+    plan: normalized.planId,
+    expiresAt: normalized.expiresAt,
+    pendingRequest: normalized.pendingRequest,
+    checkedAt: new Date(nowMs).toISOString(),
+  };
+  try {
+    ls.setItem(SUBSCRIPTION_CACHE_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function readVerifiedSubscriptionCache(
+  userId: string | null | undefined,
+  options?: { storage?: Storage | null; nowMs?: number },
+): SubscriptionStatus | null {
+  if (!isCacheableUserId(userId)) return null;
+  const ls = resolveStorage(options?.storage);
+  if (!ls) return null;
+  let raw: string | null = null;
+  try {
+    raw = ls.getItem(SUBSCRIPTION_CACHE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<CachedSubscriptionRecord> | null;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      parsed.version !== 1 ||
+      typeof parsed.userId !== 'string' ||
+      parsed.userId !== userId
+    ) {
+      return null;
+    }
+    const nowMs = options?.nowMs ?? Date.now();
+    const normalized = normalizeSubscriptionStatus(
+      {
+        isActive: parsed.active,
+        planId: parsed.plan,
+        expiresAt: parsed.expiresAt,
+        pendingRequest: parsed.pendingRequest ?? null,
+      },
+      nowMs,
+    );
+    if (parsed.active && !normalized.isActive) {
+      // Cached subscription genuinely expired — update persisted cache immediately
+      writeVerifiedSubscriptionCache(userId, normalized, { storage: ls, nowMs });
+    }
+    return normalized;
+  } catch {
+    return null;
+  }
+}
+
+export function hydrateInitialSubscriptionStatus(
+  account: { id: string; isGuest?: boolean } | null | undefined,
+  options?: { storage?: Storage | null; nowMs?: number },
+): SubscriptionStatus {
+  if (!account || account.isGuest || !isCacheableUserId(account.id)) {
+    return EMPTY_SUBSCRIPTION_STATUS;
+  }
+  return readVerifiedSubscriptionCache(account.id, options) ?? EMPTY_SUBSCRIPTION_STATUS;
+}
+
+export interface SubscriptionSyncController {
+  getActiveUserId: () => string | null;
+  getSequence: () => number;
+  bindUser: (
+    userId: string | null | undefined,
+    options?: { storage?: Storage | null },
+  ) => { userChanged: boolean; seq: number };
+  beginRequest: (userId: string | null | undefined) => number | null;
+  commitDirect: (
+    userId: string,
+    rawStatus: unknown,
+    options?: { storage?: Storage | null; nowMs?: number },
+  ) => { status: SubscriptionStatus; seq: number };
+  resolveRequest: (params: {
+    seq: number;
+    userId: string;
+    currentStatus: SubscriptionStatus;
+    result: SubscriptionStatusFetchResult;
+    storage?: Storage | null;
+    nowMs?: number;
+  }) => { applied: boolean; status: SubscriptionStatus };
+  reset: (options?: { storage?: Storage | null }) => number;
+}
+
+export function createSubscriptionSyncController(
+  initialUserId?: string | null,
+): SubscriptionSyncController {
+  let activeUserId: string | null = isCacheableUserId(initialUserId) ? initialUserId : null;
+  let seq = 0;
+
+  return {
+    getActiveUserId: () => activeUserId,
+    getSequence: () => seq,
+
+    bindUser(userId, options) {
+      const nextId = isCacheableUserId(userId) ? userId : null;
+      const userChanged = activeUserId !== nextId;
+      if (userChanged) {
+        seq += 1;
+        activeUserId = nextId;
+        clearVerifiedSubscriptionCache(options?.storage);
+      }
+      return { userChanged, seq };
+    },
+
+    beginRequest(userId) {
+      if (!isCacheableUserId(userId)) return null;
+      if (activeUserId !== userId) {
+        activeUserId = userId;
+      }
+      seq += 1;
+      return seq;
+    },
+
+    commitDirect(userId, rawStatus, options) {
+      const nowMs = options?.nowMs ?? Date.now();
+      seq += 1;
+      if (!isCacheableUserId(userId)) {
+        activeUserId = null;
+        clearVerifiedSubscriptionCache(options?.storage);
+        return { status: EMPTY_SUBSCRIPTION_STATUS, seq };
+      }
+      if (activeUserId && activeUserId !== userId) {
+        clearVerifiedSubscriptionCache(options?.storage);
+      }
+      activeUserId = userId;
+      const status = normalizeSubscriptionStatus(rawStatus, nowMs);
+      writeVerifiedSubscriptionCache(userId, status, { storage: options?.storage, nowMs });
+      return { status, seq };
+    },
+
+    resolveRequest({ seq: reqSeq, userId, currentStatus, result, storage, nowMs = Date.now() }) {
+      if (reqSeq !== seq || !activeUserId || activeUserId !== userId) {
+        return { applied: false, status: currentStatus };
+      }
+
+      if (result.kind === 'ok') {
+        const normalized = normalizeSubscriptionStatus(result.status, nowMs);
+        writeVerifiedSubscriptionCache(userId, normalized, { storage, nowMs });
+        return { applied: true, status: normalized };
+      }
+
+      if (result.kind === 'unauthorized') {
+        clearVerifiedSubscriptionCache(storage);
+        return { applied: true, status: EMPTY_SUBSCRIPTION_STATUS };
+      }
+
+      // Transient error (offline, timeout, 5xx, dbConfigured: false): NEVER lock an unexpired verified subscription.
+      const revalidatedCurrent = normalizeSubscriptionStatus(currentStatus, nowMs);
+      if (currentStatus.isActive && !revalidatedCurrent.isActive) {
+        writeVerifiedSubscriptionCache(userId, revalidatedCurrent, { storage, nowMs });
+        return { applied: true, status: revalidatedCurrent };
+      }
+      return { applied: false, status: currentStatus };
+    },
+
+    reset(options) {
+      seq += 1;
+      activeUserId = null;
+      clearVerifiedSubscriptionCache(options?.storage);
+      return seq;
+    },
   };
 }
 
@@ -408,18 +651,58 @@ export function mapReceiptHttpErrorToUz(status: number, serverErrorUz?: string |
   return `Chekni yuborishda xatolik yuz berdi (${status}). Qaytadan urinib ko‘ring.`;
 }
 
-export async function fetchSubscriptionStatusApi(): Promise<SubscriptionStatus | null> {
+export async function fetchSubscriptionStatusDetailed(options?: {
+  timeoutMs?: number;
+  nowMs?: number;
+}): Promise<SubscriptionStatusFetchResult> {
+  const timeoutMs = options?.timeoutMs ?? 10_000;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timerId =
+    controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
   try {
     const res = await fetch('/api/notifications?action=subscription-status', {
       credentials: 'include',
+      cache: 'no-store',
+      signal: controller?.signal,
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { ok?: boolean; subscription?: unknown };
-    if (!data.ok) return null;
-    return normalizeSubscriptionStatus(data.subscription);
-  } catch {
-    return null;
+    if (res.status === 401) {
+      return { kind: 'unauthorized' };
+    }
+    if (!res.ok) {
+      return { kind: 'transient_error', httpStatus: res.status, reason: `http_${res.status}` };
+    }
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      dbConfigured?: boolean;
+      subscription?: unknown;
+    } | null;
+    if (
+      !data ||
+      !data.ok ||
+      data.dbConfigured === false ||
+      !data.subscription ||
+      typeof data.subscription !== 'object'
+    ) {
+      return { kind: 'transient_error', httpStatus: res.status, reason: 'invalid_payload' };
+    }
+    return {
+      kind: 'ok',
+      status: normalizeSubscriptionStatus(data.subscription, options?.nowMs),
+    };
+  } catch (err) {
+    const reason = err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'network_error';
+    return { kind: 'transient_error', reason };
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
   }
+}
+
+export async function fetchSubscriptionStatusApi(): Promise<SubscriptionStatus | null> {
+  const res = await fetchSubscriptionStatusDetailed();
+  return res.kind === 'ok' ? res.status : null;
 }
 
 export async function validatePromoCodeApi(

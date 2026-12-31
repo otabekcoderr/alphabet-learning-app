@@ -17,6 +17,10 @@ import {
   dbUnavailableResponse,
   jsonResponse,
 } from '../_lib/session.js';
+import {
+  fetchUserSubscriptionSummaryForRow,
+  type SubscriptionSummaryDto,
+} from '../_lib/subscription.js';
 import { consumeRateLimit, getClientIp, isAllowedAppOrigin } from '../_lib/rateLimit.js';
 import {
   consumeTelegramLoginSession,
@@ -56,6 +60,7 @@ interface UpsertedTelegramUserResult {
   user: UserRow;
   isNewSignup: boolean;
   state: unknown | null;
+  subscription: SubscriptionSummaryDto;
 }
 
 async function upsertTelegramUserAndLoadState(
@@ -133,11 +138,13 @@ async function upsertTelegramUserAndLoadState(
   const stateRows = (await sql`
     SELECT state_json FROM user_states WHERE user_id = ${user.id} LIMIT 1
   `) as Array<{ state_json: unknown }>;
+  const subscription = await fetchUserSubscriptionSummaryForRow(user.id, user);
 
   return {
     user,
     isNewSignup: isNewSignup && stateRows.length === 0,
     state: stateRows[0]?.state_json ?? null,
+    subscription,
   };
 }
 
@@ -364,6 +371,7 @@ async function handleTelegramStatus(request: Request): Promise<Response> {
         avatarId: result.user.avatar_id,
         isNewSignup: result.isNewSignup,
         state: result.state,
+        subscription: result.subscription,
       },
       200,
       { 'Set-Cookie': createSessionCookie(result.user.id, request) },
@@ -496,6 +504,7 @@ async function handleTelegramCodeAuth(request: Request): Promise<Response> {
         avatarId: result.user.avatar_id,
         isNewSignup: result.isNewSignup,
         state: result.state,
+        subscription: result.subscription,
       },
       200,
       { 'Set-Cookie': createSessionCookie(result.user.id, request) },
@@ -636,6 +645,7 @@ async function handleTelegramWebAppAuth(request: Request): Promise<Response> {
         avatarId: result.user.avatar_id,
         isNewSignup: result.isNewSignup,
         state: result.state,
+        subscription: result.subscription,
       },
       200,
       { 'Set-Cookie': createSessionCookie(result.user.id, request) },

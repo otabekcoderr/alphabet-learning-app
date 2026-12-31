@@ -915,16 +915,7 @@ async function handleErrorReport(request: Request): Promise<Response> {
 
 async function handleSubscriptionStatus(request: Request): Promise<Response> {
   if (!isDbConfigured()) {
-    return jsonResponse({
-      ok: true,
-      dbConfigured: false,
-      subscription: {
-        isActive: false,
-        planId: null,
-        expiresAt: null,
-        pendingRequest: null,
-      },
-    });
+    return dbUnavailableResponse();
   }
 
   const userId = getSessionUserId(request);

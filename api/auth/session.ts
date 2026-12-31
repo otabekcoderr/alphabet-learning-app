@@ -21,7 +21,7 @@ import {
   getSessionUserId,
   jsonResponse,
 } from '../_lib/session.js';
-import { fetchUserSubscriptionSummary } from '../_lib/subscription.js';
+import { fetchUserSubscriptionSummaryForRow } from '../_lib/subscription.js';
 import { consumeRateLimit, getClientIp } from '../_lib/rateLimit.js';
 import { isTelegramAuthStoreConfigured } from '../_lib/telegramAuthStore.js';
 import {
@@ -62,7 +62,10 @@ async function handleMe(request: Request): Promise<Response> {
     const stateRows = (await sql`
       SELECT state_json FROM user_states WHERE user_id = ${userWithPublicId.id} LIMIT 1
     `) as Array<{ state_json: unknown }>;
-    const subscription = await fetchUserSubscriptionSummary(userWithPublicId.id);
+    const subscription = await fetchUserSubscriptionSummaryForRow(
+      userWithPublicId.id,
+      userWithPublicId,
+    );
 
     return jsonResponse({
       ok: true,
@@ -76,7 +79,16 @@ async function handleMe(request: Request): Promise<Response> {
     });
   } catch (err) {
     console.error('Me endpoint error:', err);
-    return jsonResponse({ ok: true, authenticated: false, dbConfigured: true });
+    return jsonResponse(
+      {
+        ok: false,
+        authenticated: false,
+        dbConfigured: true,
+        code: 'db_error',
+        errorUz: 'Serverda vaqtinchalik xatolik yuz berdi.',
+      },
+      500,
+    );
   }
 }
 
@@ -208,7 +220,10 @@ async function handleLogin(request: Request): Promise<Response> {
     const stateRows = (await sql`
       SELECT state_json FROM user_states WHERE user_id = ${userWithPublicId.id} LIMIT 1
     `) as Array<{ state_json: unknown }>;
-    const subscription = await fetchUserSubscriptionSummary(userWithPublicId.id);
+    const subscription = await fetchUserSubscriptionSummaryForRow(
+      userWithPublicId.id,
+      userWithPublicId,
+    );
 
     return jsonResponse(
       {

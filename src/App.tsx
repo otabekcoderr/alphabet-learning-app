@@ -34,14 +34,18 @@ import {
   grantParentBonusMinutes,
 } from './logic/softCap';
 import {
+  clearVerifiedSubscriptionCache,
+  createSubscriptionSyncController,
   DEFAULT_SELECTED_PLAN_ID,
   EMPTY_SUBSCRIPTION_STATUS,
-  fetchSubscriptionStatusApi,
+  fetchSubscriptionStatusDetailed,
+  hydrateInitialSubscriptionStatus,
   isFreeDailyLimitReached,
+  isSubscriptionEffectivelyActive,
   isWorldLockedForUser,
   markSubscriptionActivatedModalSeen,
-  normalizeSubscriptionStatus,
   shouldShowSubscriptionActivatedModal,
+  writeVerifiedSubscriptionCache,
   type SubscriptionPlanId,
   type SubscriptionStatus,
 } from './logic/subscription';
@@ -266,9 +270,21 @@ export function App() {
   );
   const [returnToAdminAfterAuth, setReturnToAdminAfterAuth] = useState<boolean>(false);
   const [returnToAdminFromArticles, setReturnToAdminFromArticles] = useState<boolean>(false);
-  const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>(
-    EMPTY_SUBSCRIPTION_STATUS,
+  const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>(() =>
+    hydrateInitialSubscriptionStatus(loaded.state.account),
   );
+  const subSyncRef = useRef(
+    createSubscriptionSyncController(
+      loaded.state.account && !isGuestAccount(loaded.state.account)
+        ? loaded.state.account.id
+        : null,
+    ),
+  );
+  const latestSubscriptionRef = useRef(subscriptionStatus);
+  latestSubscriptionRef.current = subscriptionStatus;
+  const lastBackgroundSubSyncMsRef = useRef<number>(0);
+  const remoteSessionActiveRef = useRef(remoteSessionActive);
+  remoteSessionActiveRef.current = remoteSessionActive;
   const [selectedTariffPlanId, setSelectedTariffPlanId] =
     useState<SubscriptionPlanId>(DEFAULT_SELECTED_PLAN_ID);
   const [returnToSubscriptionAfterAuth, setReturnToSubscriptionAfterAuth] =
@@ -321,6 +337,38 @@ export function App() {
     setLegalKind(null);
   }, []);
 
+  const applyVerifiedSubscription = useCallback((userId: string, rawSubscription: unknown) => {
+    const { status } = subSyncRef.current.commitDirect(userId, rawSubscription);
+    setSubscriptionStatus(status);
+  }, []);
+
+  const resetSubscriptionState = useCallback(() => {
+    subSyncRef.current.reset();
+    clearVerifiedSubscriptionCache();
+    setSubscriptionStatus(EMPTY_SUBSCRIPTION_STATUS);
+  }, []);
+
+  const refreshSubscriptionStatus = useCallback(async (targetUserId?: string) => {
+    const currentAcc = latestAccountRef.current;
+    const userId =
+      targetUserId ?? (currentAcc && !isGuestAccount(currentAcc) ? currentAcc.id : null);
+    if (!userId) return;
+
+    const reqSeq = subSyncRef.current.beginRequest(userId);
+    if (reqSeq === null) return;
+
+    const result = await fetchSubscriptionStatusDetailed();
+    const resolved = subSyncRef.current.resolveRequest({
+      seq: reqSeq,
+      userId,
+      currentStatus: latestSubscriptionRef.current,
+      result,
+    });
+    if (resolved.applied) {
+      setSubscriptionStatus(resolved.status);
+    }
+  }, []);
+
   const openSubscriptionPage = useCallback(() => {
     if (typeof window !== 'undefined') {
       if (!isSubscriptionPath(window.location.pathname)) {
@@ -334,12 +382,10 @@ export function App() {
     setStoriesRoute(null);
     setAdminOpen(false);
     setSubscriptionOpen(true);
-    if (remoteSessionActive && !isGuestAccount(latestAccountRef.current)) {
-      void fetchSubscriptionStatusApi().then((fresh) => {
-        if (fresh) setSubscriptionStatus(fresh);
-      });
+    if (latestAccountRef.current && !isGuestAccount(latestAccountRef.current)) {
+      void refreshSubscriptionStatus();
     }
-  }, [remoteSessionActive]);
+  }, [refreshSubscriptionStatus]);
 
   const closeSubscriptionPage = useCallback(() => {
     if (typeof window !== 'undefined') {
@@ -490,12 +536,16 @@ export function App() {
       const stagedGuest = consumeGuestMigrationSnapshot();
       const shouldResetPin = consumePendingPinReset(remoteSession.id);
       setRemoteSessionActive(payload.dbSynced !== false);
-      if (payload.subscription !== undefined) {
-        setSubscriptionStatus(normalizeSubscriptionStatus(payload.subscription));
-      } else if (payload.dbSynced !== false) {
-        void fetchSubscriptionStatusApi().then((fresh) => {
-          if (fresh) setSubscriptionStatus(fresh);
-        });
+      if (payload.subscription !== undefined && payload.subscription !== null) {
+        applyVerifiedSubscription(remoteSession.id, payload.subscription);
+      } else {
+        const { userChanged } = subSyncRef.current.bindUser(remoteSession.id);
+        if (userChanged) {
+          setSubscriptionStatus(EMPTY_SUBSCRIPTION_STATUS);
+        }
+        if (payload.dbSynced !== false) {
+          void refreshSubscriptionStatus(remoteSession.id);
+        }
       }
       setAuthUrlError(null);
       setUpgradeAuthOpen(false);
@@ -568,6 +618,7 @@ export function App() {
               avatarId: tgLinkRes.avatarId,
               state: tgLinkRes.state,
               dbSynced: tgLinkRes.dbSynced,
+              subscription: tgLinkRes.subscription,
             });
             return;
           }
@@ -583,9 +634,16 @@ export function App() {
               avatarId: tgRes.avatarId,
               state: tgRes.state,
               dbSynced: tgRes.dbSynced ?? true,
+              subscription: tgRes.subscription,
             });
             return;
           }
+        }
+
+        // Only clear sticky subscription cache when the server explicitly confirmed
+        // the session is unauthenticated (never on offline / 5xx / timeout).
+        if (!res.transientError && (res.httpStatus === 401 || (res.dbConfigured && !res.authenticated))) {
+          resetSubscriptionState();
         }
 
         clearGuestMigrationSnapshot();
@@ -600,7 +658,74 @@ export function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyVerifiedSubscription, refreshSubscriptionStatus, resetSubscriptionState]);
+
+  // Silent background subscription sync on app resume (visibilitychange) and network reconnect (online)
+  useEffect(() => {
+    const acc = state.account;
+    if (!acc || isGuestAccount(acc)) return;
+
+    const runBackgroundSync = async (force: boolean) => {
+      const nowMs = Date.now();
+      // Immediately lock if local verified expiry has genuinely passed
+      const currentSub = latestSubscriptionRef.current;
+      if (currentSub.isActive && !isSubscriptionEffectivelyActive(currentSub, nowMs)) {
+        const expiredStatus: SubscriptionStatus = {
+          isActive: false,
+          planId: null,
+          expiresAt: null,
+          pendingRequest: currentSub.pendingRequest,
+        };
+        writeVerifiedSubscriptionCache(acc.id, expiredStatus, { nowMs });
+        setSubscriptionStatus(expiredStatus);
+      }
+
+      if (!force && nowMs - lastBackgroundSubSyncMsRef.current < 15_000) {
+        return;
+      }
+      lastBackgroundSubSyncMsRef.current = nowMs;
+
+      if (!remoteSessionActiveRef.current) {
+        const me = await fetchCurrentSession();
+        if (me.authenticated && me.session) {
+          setRemoteSessionActive(true);
+          if (me.subscription !== undefined && me.subscription !== null) {
+            applyVerifiedSubscription(me.session.id, me.subscription);
+            return;
+          }
+        } else if (
+          !me.transientError &&
+          (me.httpStatus === 401 || (me.dbConfigured && !me.authenticated))
+        ) {
+          resetSubscriptionState();
+          return;
+        }
+      }
+
+      await refreshSubscriptionStatus(acc.id);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runBackgroundSync(false);
+      }
+    };
+    const handleOnline = () => {
+      void runBackgroundSync(true);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [
+    state.account,
+    applyVerifiedSubscription,
+    refreshSubscriptionStatus,
+    resetSubscriptionState,
+  ]);
 
   // Sync authenticated state to Neon Postgres (immediately after Guest migration, debounced otherwise)
   useEffect(() => {
@@ -758,10 +883,12 @@ export function App() {
     [state.wordProgress, state.letterHintCounts, state.bismillahAlhamdulillahEnabled],
   );
 
+  const hasActiveSubscription = isSubscriptionEffectivelyActive(subscriptionStatus);
+
   const checkFreeDailyLimitAndGate = useCallback((): boolean => {
     const today = getLocalDateString();
     const limitReached = isFreeDailyLimitReached({
-      hasActiveSubscription: subscriptionStatus.isActive,
+      hasActiveSubscription,
       dailyPracticeDate: state.dailyPracticeDate,
       todayDateStr: today,
       todayPracticedSeconds: state.todayPracticedSeconds,
@@ -774,7 +901,7 @@ export function App() {
     }
     return false;
   }, [
-    subscriptionStatus.isActive,
+    hasActiveSubscription,
     state.dailyPracticeDate,
     state.todayPracticedSeconds,
     state.dailyRoundsDate,
@@ -791,7 +918,7 @@ export function App() {
 
   const startWorldRound = useCallback(
     (worldId: 1 | 2 | 3 | 4 | 5, recentSessionWordIds?: readonly string[]) => {
-      if (isWorldLockedForUser(worldId, subscriptionStatus.isActive)) {
+      if (isWorldLockedForUser(worldId, hasActiveSubscription)) {
         handleLockedWorldTap(worldId);
         return;
       }
@@ -801,7 +928,7 @@ export function App() {
       attemptSoftCapGuardedAction(() => startWorldRoundImmediate(worldId, recentSessionWordIds));
     },
     [
-      subscriptionStatus.isActive,
+      hasActiveSubscription,
       handleLockedWorldTap,
       checkFreeDailyLimitAndGate,
       attemptSoftCapGuardedAction,
@@ -901,13 +1028,13 @@ export function App() {
 
   const handleRequestParentBonus = useCallback(() => {
     setSoftCapModalMode(null);
-    if (!subscriptionStatus.isActive) {
+    if (!hasActiveSubscription) {
       setParentGateState({ reason: 'daily_limit' });
       return;
     }
     setPinIntent('bonus_time');
     setPinModalOpen(true);
-  }, [subscriptionStatus.isActive]);
+  }, [hasActiveSubscription]);
 
   const handleRoundFinished = useCallback(() => {
     const today = getLocalDateString();
@@ -1138,7 +1265,7 @@ export function App() {
     setPinResetAuthOpen(false);
     registerGuestAppVisit({ isGuest: false, hasCompletedOnboarding: false });
     setRemoteSessionActive(false);
-    setSubscriptionStatus(EMPTY_SUBSCRIPTION_STATUS);
+    resetSubscriptionState();
     setReturnToSubscriptionAfterAuth(false);
     setParentGateState(null);
     setAuthUrlError(null);
@@ -1156,11 +1283,12 @@ export function App() {
     } else {
       void logoutRemoteSession();
     }
-  }, [remoteSessionActive, state]);
+  }, [remoteSessionActive, state, resetSubscriptionState]);
 
   const handleStartGuestTrial = useCallback(() => {
     const nowIso = new Date().toISOString();
     setUpgradeAuthOpen(false);
+    resetSubscriptionState();
     registerGuestAppVisit({
       isGuest: true,
       hasCompletedOnboarding: true,
@@ -1198,7 +1326,7 @@ export function App() {
     });
     setTab('home');
     setPreviewWelcome(false);
-  }, [state.surveyData]);
+  }, [state.surveyData, resetSubscriptionState]);
 
   const handleAuthenticatedSuccess = useCallback(
     (payload: {
@@ -1208,8 +1336,10 @@ export function App() {
       isNewSignup: boolean;
       remoteState?: unknown | null;
       isRemote?: boolean;
+      subscription?: SubscriptionStatus;
     }) => {
-      const { session, childName, avatarId, isNewSignup, remoteState, isRemote } = payload;
+      const { session, childName, avatarId, isNewSignup, remoteState, isRemote, subscription } =
+        payload;
       setAuthUrlError(null);
       setUpgradeAuthOpen(false);
       clearGuestMigrationSnapshot();
@@ -1225,11 +1355,21 @@ export function App() {
       const hydrated = isRemote ? hydrateAlifboState(remoteState) : null;
       if (isRemote) {
         setRemoteSessionActive(true);
-        void fetchSubscriptionStatusApi().then((fresh) => {
-          if (fresh) setSubscriptionStatus(fresh);
-        });
+        if (subscription !== undefined && subscription !== null) {
+          applyVerifiedSubscription(normalizedSession.id, subscription);
+        } else {
+          const { userChanged } = subSyncRef.current.bindUser(normalizedSession.id);
+          if (userChanged) {
+            setSubscriptionStatus(EMPTY_SUBSCRIPTION_STATUS);
+          }
+          void refreshSubscriptionStatus(normalizedSession.id);
+        }
       } else {
         setRemoteSessionActive(false);
+        const { userChanged } = subSyncRef.current.bindUser(normalizedSession.id);
+        if (userChanged) {
+          setSubscriptionStatus(EMPTY_SUBSCRIPTION_STATUS);
+        }
       }
       if (
         isGuestAccount(latestAccountRef.current) ||
@@ -1289,7 +1429,12 @@ export function App() {
         }
       }
     },
-    [returnToSubscriptionAfterAuth, returnToAdminAfterAuth],
+    [
+      returnToSubscriptionAfterAuth,
+      returnToAdminAfterAuth,
+      applyVerifiedSubscription,
+      refreshSubscriptionStatus,
+    ],
   );
 
   const isGuest = isGuestAccount(state.account);
@@ -1445,7 +1590,13 @@ export function App() {
           subscription={subscriptionStatus}
           initialPlanId={selectedTariffPlanId}
           onSelectPlanChange={setSelectedTariffPlanId}
-          onSubscriptionUpdated={setSubscriptionStatus}
+          onSubscriptionUpdated={(next) => {
+            if (state.account && !isGuest) {
+              applyVerifiedSubscription(state.account.id, next);
+            } else {
+              setSubscriptionStatus(next);
+            }
+          }}
           onRequestAuth={() => {
             setReturnToSubscriptionAfterAuth(true);
             closeSubscriptionPage();
@@ -2137,7 +2288,7 @@ export function App() {
           seenWordIds={state.seenWordIds}
           activeWorldId={state.activeWorldId}
           screenTime={screenTime}
-          hasActiveSubscription={subscriptionStatus.isActive}
+          hasActiveSubscription={hasActiveSubscription}
           onLockedWorldTap={handleLockedWorldTap}
           onStartWorldRound={startWorldRound}
           onStartTrainRace={(worldId) => startTrainRace(worldId)}

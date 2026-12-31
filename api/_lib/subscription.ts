@@ -235,6 +235,31 @@ export function buildUserSubscriptionFromRow(
   };
 }
 
+export async function fetchUserSubscriptionSummaryForRow(
+  userId: string,
+  row: Partial<Pick<UserRow, 'subscription_plan' | 'subscription_expires_at'>>,
+): Promise<SubscriptionSummaryDto> {
+  const safeRow: Pick<UserRow, 'subscription_plan' | 'subscription_expires_at'> = {
+    subscription_plan: row?.subscription_plan ?? null,
+    subscription_expires_at: row?.subscription_expires_at ?? null,
+  };
+  if (!isDbConfigured()) {
+    return buildUserSubscriptionFromRow(safeRow, null);
+  }
+  await ensureSchema();
+  const sql = getSql();
+  const pendingRows = (await sql`
+    SELECT *
+    FROM subscription_requests
+    WHERE user_id = ${userId} AND status = 'pending'
+    ORDER BY created_at DESC
+    LIMIT 1
+  `) as SubscriptionRequestRow[] | undefined;
+
+  const pendingRow = Array.isArray(pendingRows) ? (pendingRows[0] ?? null) : null;
+  return buildUserSubscriptionFromRow(safeRow, pendingRow);
+}
+
 export async function fetchUserSubscriptionSummary(
   userId: string,
 ): Promise<SubscriptionSummaryDto | null> {
@@ -250,15 +275,7 @@ export async function fetchUserSubscriptionSummary(
   const user = userRows[0];
   if (!user) return null;
 
-  const pendingRows = (await sql`
-    SELECT *
-    FROM subscription_requests
-    WHERE user_id = ${userId} AND status = 'pending'
-    ORDER BY created_at DESC
-    LIMIT 1
-  `) as SubscriptionRequestRow[];
-
-  return buildUserSubscriptionFromRow(user, pendingRows[0] ?? null);
+  return fetchUserSubscriptionSummaryForRow(userId, user);
 }
 
 export async function lookupActivePromoCode(

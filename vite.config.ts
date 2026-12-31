@@ -364,7 +364,11 @@ export default defineConfig(({ mode }) => {
                 );
                 return;
               }
-              if (pathname.startsWith('/api/notifications') && (req.method || 'GET').toUpperCase() === 'GET') {
+              if (
+                pathname.startsWith('/api/notifications') &&
+                (req.method || 'GET').toUpperCase() === 'GET' &&
+                action !== 'subscription-status'
+              ) {
                 res.statusCode = 200;
                 res.end(
                   JSON.stringify({
