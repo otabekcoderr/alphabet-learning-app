@@ -433,15 +433,21 @@
 
 /* ===== STAGE 1: SOOPER BOOKS CLEAN READING PAGE (`read`) ===== */
 .story-book-shell {
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(110px + var(--safe-bottom));
+  padding: calc(10px + var(--safe-top)) var(--shell-pad-x, 16px) calc(12px + var(--safe-bottom));
+  gap: 8px;
 }
 
 .story-book-topbar {
+  flex: 0 0 auto;
   max-width: 1020px;
   width: 100%;
-  margin: 0 auto 10px;
+  margin: 0 auto;
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
@@ -449,27 +455,45 @@
 }
 
 .story-book-spread {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
   max-width: 1020px;
   width: 100%;
   margin: 0 auto;
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
+  gap: clamp(8px, 1.5dvh, 16px);
 }
 
 .story-book-art-wrap {
+  flex: 0 1 auto;
+  min-height: 0;
   width: 100%;
-  max-width: 520px;
+  max-width: min(100%, 460px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.story-book-art-wrap .story-illustration-frame {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: min(31dvh, 224px);
+  aspect-ratio: 4 / 3;
 }
 
 .story-book-copy-wrap {
+  flex: 0 1 auto;
+  min-height: 0;
   width: 100%;
   max-width: 580px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: clamp(8px, 1.4dvh, 14px);
   padding: 0 4px;
   box-sizing: border-box;
 }
@@ -477,14 +501,14 @@
 .story-book-paragraphs {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: clamp(8px, 1.3dvh, 14px);
 }
 
 .story-book-paragraph {
   margin: 0;
   font-family: var(--font-body, 'Nunito', sans-serif);
-  font-size: clamp(1.3rem, 5.6vw, 1.5rem);
-  line-height: 1.64;
+  font-size: clamp(1.18rem, 5.1vw, 1.42rem);
+  line-height: 1.54;
   font-weight: 600;
   color: #183534;
 }
@@ -510,7 +534,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .story-highlight-row-book {
@@ -519,21 +543,21 @@
 }
 
 .story-highlight-caption {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   color: #64748B;
 }
 
 .story-highlight-word-btn {
   min-height: 56px;
-  padding: 8px 24px;
+  padding: 6px 22px;
   border-radius: 18px;
   border: 2.5px solid #F97316;
   border-bottom: 5px solid #C2410C;
   background: #FFF7ED;
   color: #C2410C;
   font-family: var(--font-display, 'Baloo 2', cursive);
-  font-size: clamp(25px, 4vw, 32px);
+  font-size: clamp(23px, 4vw, 30px);
   font-weight: 800;
   line-height: 1.1;
   display: inline-flex;
@@ -553,28 +577,113 @@
   color: #FFFFFF;
 }
 
-/* Desktop 1366x768 book spread: fits cleanly in 100dvh with airy Sooper Books typography */
-@media (min-width: 900px) {
+/* Short mobile viewports (e.g. 375x667 iPhone SE): keep 0 vertical scroll and clear capsule gap */
+@media (max-height: 700px) and (orientation: portrait) {
   .story-book-shell {
-    height: 100dvh;
-    max-height: 100dvh;
-    overflow-y: auto;
-    padding-bottom: calc(96px + var(--safe-bottom));
+    padding: calc(8px + var(--safe-top)) 14px calc(10px + var(--safe-bottom));
+    gap: 6px;
+  }
+
+  .story-book-spread {
+    gap: 8px;
+  }
+
+  .story-book-art-wrap .story-illustration-frame {
+    max-height: min(27dvh, 178px);
+  }
+
+  .story-book-paragraphs {
+    gap: 7px;
+  }
+
+  .story-book-paragraph {
+    font-size: clamp(1.06rem, 4.5vw, 1.18rem);
+    line-height: 1.46;
+  }
+
+  .story-highlight-word-btn {
+    min-height: 52px;
+    padding: 5px 18px;
+    font-size: 22px;
+  }
+}
+
+/* Modern taller mobile (e.g. 390x844): richer book typography and taller art */
+@media (min-height: 800px) and (max-width: 699px) and (orientation: portrait) {
+  .story-book-art-wrap .story-illustration-frame {
+    max-height: min(34dvh, 286px);
+  }
+
+  .story-book-paragraph {
+    font-size: clamp(1.3rem, 5.4vw, 1.5rem);
+    line-height: 1.62;
+  }
+}
+
+/* Portrait Tablets (768x1024, 1032x1376 iPad Pro): balanced 1-column top-to-bottom storybook */
+@media (min-width: 700px) and (orientation: portrait) {
+  .story-book-shell {
+    padding: calc(16px + var(--safe-top)) 28px calc(20px + var(--safe-bottom));
+    gap: 14px;
+  }
+
+  .story-book-spread {
+    gap: clamp(18px, 2.4dvh, 28px);
+  }
+
+  .story-book-art-wrap {
+    max-width: min(680px, 84vw);
+  }
+
+  .story-book-art-wrap .story-illustration-frame {
+    width: 100%;
+    max-width: min(680px, 84vw);
+    max-height: 42dvh;
+  }
+
+  .story-book-copy-wrap {
+    max-width: 680px;
+    gap: 20px;
+  }
+
+  .story-book-paragraphs {
+    gap: 16px;
+  }
+
+  .story-book-paragraph {
+    font-size: clamp(1.5rem, 2.6vw, 1.8rem);
+    line-height: 1.65;
+  }
+
+  .story-highlight-row-book {
+    justify-content: center;
+    padding-top: 4px;
+  }
+}
+
+/* Landscape wide screens ONLY (1024x768, 1366x768): 2-column side-by-side book spread */
+@media (min-width: 960px) and (orientation: landscape) {
+  .story-book-shell {
+    padding: calc(14px + var(--safe-top)) 28px calc(16px + var(--safe-bottom));
+    gap: 10px;
   }
 
   .story-book-spread {
     display: grid;
-    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.08fr);
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.06fr);
     align-items: center;
-    gap: 28px;
+    gap: clamp(20px, 2.6vw, 32px);
   }
 
   .story-book-art-wrap {
     max-width: none;
+    height: 100%;
   }
 
   .story-book-art-wrap .story-illustration-frame {
-    max-height: calc(100dvh - 180px);
+    width: 100%;
+    max-width: 100%;
+    max-height: min(66dvh, 500px);
   }
 
   .story-book-copy-wrap {
@@ -583,12 +692,12 @@
   }
 
   .story-book-paragraphs {
-    gap: 16px;
+    gap: 14px;
   }
 
   .story-book-paragraph {
-    font-size: clamp(1.35rem, 1.75vw, 1.6rem);
-    line-height: 1.65;
+    font-size: clamp(1.28rem, 1.72vw, 1.58rem);
+    line-height: 1.62;
   }
 
   .story-highlight-row-book {
@@ -596,17 +705,13 @@
   }
 }
 
-/* Floating Sooper Books Capsule Control Bar */
+/* Floating Sooper Books Capsule Control Bar (in-flow bottom band: 0 overlap guaranteed) */
 .story-capsule-dock {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: calc(14px + var(--safe-bottom));
+  flex: 0 0 auto;
+  padding-top: 6px;
   z-index: 20;
   display: flex;
   justify-content: center;
-  pointer-events: none;
-  padding: 0 16px;
 }
 
 .story-capsule-pill {
@@ -713,17 +818,23 @@
 
 /* ===== STAGE 2: CLEAN FOCUSED TASK / ENDING (`task`) ===== */
 .story-task-shell {
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(28px + var(--safe-bottom));
+  padding: calc(10px + var(--safe-top)) var(--shell-pad-x, 16px) calc(14px + var(--safe-bottom));
+  gap: 10px;
 }
 
 .story-task-topbar {
+  flex: 0 0 auto;
   position: relative;
   z-index: 2;
   max-width: 820px;
   width: 100%;
-  margin: 0 auto 14px;
+  margin: 0 auto;
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
@@ -742,6 +853,9 @@
 }
 
 .story-task-card {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
   position: relative;
   z-index: 2;
   max-width: 820px;
@@ -751,17 +865,30 @@
   border: 2px solid var(--border-warm, #EFE3CC);
   border-bottom: 6px solid #DFCEAE;
   border-radius: 28px;
-  padding: clamp(16px, 3vw, 26px);
+  padding: clamp(14px, 2.4vw, 24px);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   box-sizing: border-box;
 }
 
-.story-task-body {
+.story-task-scroll-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  justify-content: flex-start;
+  gap: 12px;
+  padding-right: 2px;
+}
+
+.story-task-body {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 1.8dvh, 16px);
 }
 
 .story-task-prompt-row {
@@ -1149,6 +1276,7 @@
 
 /* Page 5: Ending moral + Parent prompt */
 .story-ending-cards {
+  margin: auto 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1224,11 +1352,27 @@
   color: #134E4A;
 }
 
-/* Footer navigation inside task card */
+@media (max-height: 700px) and (max-width: 679px) {
+  .story-choice-card-select {
+    min-height: 66px;
+    padding: 8px 6px 8px 8px;
+  }
+
+  .story-choice-card-visual {
+    width: 78px;
+  }
+
+  .story-task-prompt {
+    font-size: 20px;
+  }
+}
+
+/* Footer navigation inside task card (pinned at bottom, never clipped) */
 .story-nav-row {
+  flex: 0 0 auto;
   display: flex;
   gap: 10px;
-  margin-top: 2px;
+  padding-top: 2px;
 }
 
 .story-nav-btn {

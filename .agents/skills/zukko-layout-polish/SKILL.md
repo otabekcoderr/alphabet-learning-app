@@ -54,6 +54,7 @@ Apply these rules whenever creating, fixing, or auditing UI layouts in `src/comp
 - **Tactile 3D, No Blurry Glow:** Pressable cards and buttons use crisp `2px` borders + a `4–5px` darker bottom 3D edge (`translateY(3px)` on press) instead of blurry radial glows or pulsing rings. On the learning path map, highlight the active node with a crisp floating pointer-pill (`«BOSHLASH»` / `«DAVOM ET»`) above the island (`bottom: calc(100% + 8px)`), never a fuzzy halo.
 - **No Art Overlap:** Never place mascots, badges, or audio buttons (`🔊`) on top of illustrations or labels. Reserve explicit clearance so `rectsIntersect(controlRect, artRect) === false` on every card.
 - **Zero Edge Clipping (`1366×768` & `360×740`):** Headers, active-world pointer-pill, and primary panels must satisfy `top >= 0`, `left >= 0`, and `right <= window.innerWidth` with `overflowX <= 0`.
+- **Orientation-Aware Responsive & Multi-Viewport Fit:** Gate 2-column side-by-side layouts strictly to horizontal screens (`@media (min-width: 960px) and (orientation: landscape)`); keep vertical tablets (`768×1024`, `1032×1376`) in a balanced top-to-bottom stack (illustration on top, reading text below). Keep `100dvh` screens zero-scroll (`scrollHeight <= innerHeight`) with `0` overlap across `375×667`, `360×740`, `768×1024`, `1032×1376`, `1024×768`, and `1366×768`.
 
 ## 5. Clear Child Affordances (`>= 56px` Touch Targets)
 
@@ -97,7 +98,8 @@ After any layout change in `src/components/` or `src/index.css`, open the live a
 ```
 
 **Pass criteria (all must hold):**
-- [ ] `overflowX <= 0` on both `360×740` and `1366×768`.
+- [ ] `overflowX <= 0` and `scrollHeight <= innerHeight` (zero excess vertical scroll on `100dvh` flows) across `375×667`, `360×740`, `768×1024`, `1032×1376`, `1024×768`, and `1366×768`.
+- [ ] Portrait tablets (`768×1024`, `1032×1376`) render top-to-bottom (`top-bottom`), while landscape wide screens (`1024×768`, `1366×768`) render side-by-side (`side-by-side`) with `0` overlap.
 - [ ] `headerTop >= 0`, `starsCenterDelta <= 24`, and `.island-start-pill` has `top >= 0` with `0px` overlap against the island art.
 - [ ] On `360×740` scrolled to bottom: `lastCardBottom <= dockTop - 20`.
 - [ ] On `1366×768`: `dockBottom <= 764` (`0` vertical scroll).

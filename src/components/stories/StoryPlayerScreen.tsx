@@ -727,7 +727,8 @@ export function StoryPlayerScreen({
       </header>
 
       <main className="story-task-card">
-        {isLocked && (
+        <div className="story-task-scroll-body">
+          {isLocked && (
           <div className="story-lock-bar" role="status" aria-live="polite">
             <span>
               {audioLock === 'playing'
@@ -1021,6 +1022,7 @@ export function StoryPlayerScreen({
             </section>
           </div>
         )}
+        </div>
 
         <div className="story-nav-row">
           {isLastPage ? (
