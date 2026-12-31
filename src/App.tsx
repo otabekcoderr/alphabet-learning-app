@@ -99,6 +99,11 @@ import {
   resolveArticlesRoute,
   type ArticlesRoute,
 } from './logic/articles';
+import {
+  buildStoryPath,
+  resolveStoriesRoute,
+  type StoriesRoute,
+} from './logic/stories';
 import { ParentGateModal, type ParentGateReason } from './components/ParentGateModal';
 import { SubscriptionActivatedModal } from './components/SubscriptionActivatedModal';
 import type { WordAttemptReport } from './components/LessonPlayer';
@@ -153,6 +158,16 @@ const LazyArticlesScreen = lazy(() =>
 );
 const LazyAdminScreen = lazy(() =>
   import('./components/AdminScreen').then((m) => ({ default: m.AdminScreen })),
+);
+const LazyStoryCatalogScreen = lazy(() =>
+  import('./components/stories/StoryCatalogScreen').then((m) => ({
+    default: m.StoryCatalogScreen,
+  })),
+);
+const LazyStoryPlayerScreen = lazy(() =>
+  import('./components/stories/StoryPlayerScreen').then((m) => ({
+    default: m.StoryPlayerScreen,
+  })),
 );
 
 function ScreenLoadingFallback() {
@@ -243,6 +258,9 @@ export function App() {
   const [articlesRoute, setArticlesRoute] = useState<ArticlesRoute | null>(() =>
     typeof window !== 'undefined' ? resolveArticlesRoute(window.location.pathname) : null,
   );
+  const [storiesRoute, setStoriesRoute] = useState<StoriesRoute | null>(() =>
+    typeof window !== 'undefined' ? resolveStoriesRoute(window.location.pathname) : null,
+  );
   const [adminOpen, setAdminOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? isAdminPath(window.location.pathname) : false,
   );
@@ -271,6 +289,7 @@ export function App() {
       setLegalKind(resolveLegalKind(window.location.pathname));
       setSubscriptionOpen(isSubscriptionPath(window.location.pathname));
       setArticlesRoute(resolveArticlesRoute(window.location.pathname));
+      setStoriesRoute(resolveStoriesRoute(window.location.pathname));
       setAdminOpen(isAdminPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
@@ -287,6 +306,7 @@ export function App() {
     }
     setSubscriptionOpen(false);
     setArticlesRoute(null);
+    setStoriesRoute(null);
     setAdminOpen(false);
     setLegalKind(kind);
   }, []);
@@ -311,6 +331,7 @@ export function App() {
     setParentGateState(null);
     setLegalKind(null);
     setArticlesRoute(null);
+    setStoriesRoute(null);
     setAdminOpen(false);
     setSubscriptionOpen(true);
     if (remoteSessionActive && !isGuestAccount(latestAccountRef.current)) {
@@ -342,6 +363,7 @@ export function App() {
     setParentGateState(null);
     setLegalKind(null);
     setSubscriptionOpen(false);
+    setStoriesRoute(null);
     setAdminOpen(false);
     setArticlesRoute(cleanSlug ? { view: 'detail', slug: cleanSlug } : { view: 'index' });
   }, []);
@@ -367,8 +389,36 @@ export function App() {
     setLegalKind(null);
     setSubscriptionOpen(false);
     setArticlesRoute(null);
+    setStoriesRoute(null);
     setReturnToAdminFromArticles(false);
     setAdminOpen(true);
+  }, []);
+
+  const openStoriesPage = useCallback((slug?: string) => {
+    const cleanSlug = (slug || '').trim();
+    const nextPath = buildStoryPath(cleanSlug || undefined);
+    if (typeof window !== 'undefined') {
+      if (window.location.pathname !== nextPath) {
+        window.history.pushState({}, '', nextPath);
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setParentGateState(null);
+    setLegalKind(null);
+    setSubscriptionOpen(false);
+    setArticlesRoute(null);
+    setAdminOpen(false);
+    setStoriesRoute(cleanSlug ? { view: 'player', slug: cleanSlug } : { view: 'index' });
+  }, []);
+
+  const closeStoriesPage = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      if (resolveStoriesRoute(window.location.pathname) !== null) {
+        window.history.pushState({}, '', '/');
+      }
+      window.scrollTo?.(0, 0);
+    }
+    setStoriesRoute(null);
   }, []);
 
   const closeAdminPage = useCallback(() => {
@@ -590,9 +640,10 @@ export function App() {
         tab === 'race' ||
         tab === 'mistake' ||
         tab === 'memory' ||
-        tab === 'island',
+        tab === 'island' ||
+        storiesRoute?.view === 'player',
     );
-  }, [tab]);
+  }, [tab, storiesRoute]);
 
   useEffect(() => {
     if (
@@ -1300,6 +1351,33 @@ export function App() {
     );
   }
 
+  // Auth-free interactive stories (/ertaklar, /ertaklar/:slug) — V1 local, never writes SRS/stars
+  if (storiesRoute) {
+    const storyScriptMode = normalizeUzbekScriptMode(state.scriptMode);
+    if (storiesRoute.view === 'player') {
+      return (
+        <Suspense fallback={<ScreenLoadingFallback />}>
+          <LazyStoryPlayerScreen
+            slug={storiesRoute.slug}
+            scriptMode={storyScriptMode}
+            onBackToCatalog={() => openStoriesPage()}
+            onExitToApp={closeStoriesPage}
+          />
+        </Suspense>
+      );
+    }
+    return (
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <LazyStoryCatalogScreen
+          scriptMode={storyScriptMode}
+          backLabel={state.account !== null ? 'Xaritaga qaytish' : 'Bosh sahifaga qaytish'}
+          onBack={closeStoriesPage}
+          onOpenStory={(slug) => openStoriesPage(slug)}
+        />
+      </Suspense>
+    );
+  }
+
   // Auth-free public parent articles & science page (/maqolalar, /maqolalar/:slug)
   if (articlesRoute) {
     return (
@@ -1402,6 +1480,7 @@ export function App() {
             onOpenLegal={openLegalPage}
             onOpenSubscription={openSubscriptionPage}
             onOpenArticles={openArticlesPage}
+            onOpenStories={openStoriesPage}
           />
           {shellFeedbackOpen && (
             <Suspense fallback={null}>
@@ -1521,6 +1600,7 @@ export function App() {
           onOpenFeedback={() => setShellFeedbackOpen(true)}
           onOpenLegal={openLegalPage}
           onOpenSubscription={openSubscriptionPage}
+          onOpenStories={openStoriesPage}
         />
         {shellFeedbackOpen && (
           <Suspense fallback={null}>
@@ -2064,6 +2144,7 @@ export function App() {
           onStartZukkoMistake={(worldId) => startZukkoMistake(worldId)}
           onStartMemoryMatch={(worldId) => startMemoryMatch(worldId)}
           onStartLetterIsland={() => startLetterIsland()}
+          onOpenStories={() => openStoriesPage()}
           onRequestParentBonus={handleRequestParentBonus}
           onOpenAlphabetRecall={() => setTab('alphabet')}
         />

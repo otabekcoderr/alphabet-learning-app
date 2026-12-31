@@ -64,6 +64,7 @@ describe('Child-First Home, GamesHubModal & ParentCorner Contracts', () => {
       'memory-match',
       'alphabet',
       'letter-island',
+      'stories',
     ]);
 
     for (const item of GAMES_HUB_CATALOG) {

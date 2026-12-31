@@ -9,6 +9,10 @@ import {
   createArticlesLinkHandler,
 } from '../logic/articles';
 import {
+  createStoriesLinkHandler,
+  STORIES_BASE_PATH,
+} from '../logic/stories';
+import {
   createSubscriptionLinkHandler,
   SUBSCRIPTION_PRIMARY_PATH,
 } from './SubscriptionScreen';
@@ -24,6 +28,7 @@ interface WelcomeScreenProps {
   onOpenLegal?: (kind: LegalKind) => void;
   onOpenSubscription?: () => void;
   onOpenArticles?: (slug?: string) => void;
+  onOpenStories?: (slug?: string) => void;
   hasActiveSession?: boolean;
   onReturnToMap?: () => void;
 }
@@ -69,6 +74,7 @@ export function WelcomeScreen({
   onOpenLegal,
   onOpenSubscription,
   onOpenArticles,
+  onOpenStories,
   hasActiveSession = false,
   onReturnToMap,
 }: WelcomeScreenProps) {
@@ -137,6 +143,15 @@ export function WelcomeScreen({
             )}
           >
             Maqolalar
+          </a>
+          <a
+            href={STORIES_BASE_PATH}
+            className="welcome-nav-link welcome-nav-link-anchor"
+            onClick={createStoriesLinkHandler(onOpenStories, undefined, () =>
+              playFeedbackChime('pop'),
+            )}
+          >
+            Ertaklar
           </a>
         </nav>
 
@@ -516,6 +531,15 @@ export function WelcomeScreen({
             )}
           >
             Maqolalar
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href={STORIES_BASE_PATH}
+            onClick={createStoriesLinkHandler(onOpenStories, undefined, () =>
+              playFeedbackChime('pop'),
+            )}
+          >
+            Ertaklar
           </a>
           <span aria-hidden="true">·</span>
           <a

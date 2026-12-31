@@ -9448,12 +9448,12 @@ h4,
 /* ===== GamesHubModal (Illustrated & Voiced Mini-Games Hub) ===== */
 .games-hub-modal {
   width: min(100%, 560px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 24px);
   overflow-y: auto;
-  padding: clamp(1rem, 2.5vw, 1.5rem);
+  padding: clamp(0.85rem, 2.2vw, 1.4rem);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .games-hub-header {
@@ -9482,7 +9482,8 @@ h4,
 .games-hub-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-auto-rows: 1fr;
+  gap: 10px;
   width: 100%;
 }
 
@@ -9491,13 +9492,19 @@ h4,
 }
 
 @media (min-width: 680px) {
+  .games-hub-modal {
+    width: min(100%, 720px);
+    max-width: 720px;
+    gap: 16px;
+  }
+
   .games-hub-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
   }
 
   .games-hub-grid > :last-child:nth-child(odd) {
-    grid-column: 1 / -1;
+    grid-column: auto;
   }
 }
 
@@ -9547,81 +9554,108 @@ h4,
   border-bottom-color: #D97706;
 }
 
+.games-hub-card-stories {
+  background: linear-gradient(135deg, #FFF7ED 0%, #FFFBEB 100%);
+  border-color: #F97316;
+  border-bottom-color: #C2410C;
+}
+
 .games-hub-card-launch {
   width: 100%;
-  min-height: 184px;
-  padding: 56px 12px 12px;
+  min-height: 152px;
+  padding: 56px 10px 10px;
   border: none;
   background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   cursor: pointer;
   text-align: center;
 }
 
-.games-hub-card-island .games-hub-card-launch {
-  min-height: 100px;
-  padding: 12px 62px 12px 14px;
-  flex-direction: row;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 14px;
-  text-align: left;
+@media (min-width: 680px) {
+  .games-hub-card-launch {
+    min-height: 184px;
+    padding: 56px 12px 12px;
+    gap: 8px;
+  }
 }
 
 .games-hub-card-visual {
   position: relative;
   width: 100%;
-  height: 88px;
+  height: 70px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.games-hub-card-island .games-hub-card-visual {
-  width: auto;
-  height: 76px;
+@media (min-width: 680px) {
+  .games-hub-card-visual {
+    height: 86px;
+  }
 }
 
 .games-hub-island-preview {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
 }
 
 .games-hub-island-img {
-  width: 64px;
-  height: 64px;
+  width: 44px;
+  height: 44px;
   object-fit: contain;
   display: block;
   pointer-events: none;
   user-select: none;
+  flex-shrink: 0;
 }
 
 .games-hub-island-chips {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .games-hub-island-chip {
-  width: 32px;
-  height: 36px;
-  border-radius: 10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   background: #FFFBF2;
-  border: 2px solid #F59E0B;
-  border-bottom: 4px solid #D97706;
+  border: 1.5px solid #F59E0B;
+  border-bottom: 3px solid #D97706;
   font-family: var(--font-display, 'Baloo 2', cursive);
-  font-size: 18px;
+  font-size: 13px;
   font-weight: 800;
   color: var(--text-teal, #134E4A);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  line-height: 1;
+}
+
+@media (min-width: 680px) {
+  .games-hub-island-preview {
+    gap: 5px;
+  }
+
+  .games-hub-island-img {
+    width: 54px;
+    height: 54px;
+  }
+
+  .games-hub-island-chip {
+    width: 28px;
+    height: 28px;
+    font-size: 15px;
+  }
 }
 
 .games-hub-card-text-group {
@@ -9632,16 +9666,12 @@ h4,
   min-width: 0;
 }
 
-.games-hub-card-island .games-hub-card-text-group {
-  align-items: flex-start;
-}
-
 .games-hub-card-subtitle {
   font-family: var(--font-body, 'Nunito', sans-serif);
-  font-size: clamp(0.76rem, 2.2vw, 0.86rem);
+  font-size: clamp(0.7rem, 2vw, 0.82rem);
   font-weight: 800;
   color: #0F766E;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .games-hub-card-img {
@@ -9869,37 +9899,18 @@ h4,
   }
 
   .games-hub-card-launch {
-    min-height: 168px;
-    padding: 56px 10px 10px;
-  }
-
-  .games-hub-card-island .games-hub-card-launch {
-    min-height: 94px;
-    padding: 10px 62px 10px 12px;
-    gap: 10px;
+    min-height: 152px;
+    padding: 56px 8px 10px;
   }
 
   .games-hub-card-visual {
-    height: 80px;
-  }
-
-  .games-hub-card-island .games-hub-card-visual {
-    height: 60px;
-  }
-
-  .games-hub-island-img {
-    width: 54px;
-    height: 54px;
-  }
-
-  .games-hub-island-chips {
-    display: none;
+    height: 76px;
   }
 
   .games-hub-cube {
-    width: 40px;
-    height: 46px;
-    font-size: 22px;
+    width: 36px;
+    height: 42px;
+    font-size: 20px;
   }
 }
 

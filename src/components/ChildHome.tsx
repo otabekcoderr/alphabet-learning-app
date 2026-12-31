@@ -32,6 +32,7 @@ interface ChildHomeProps {
   onStartZukkoMistake?: (worldId: 1 | 2 | 3 | 4) => void;
   onStartMemoryMatch?: (worldId: 1 | 2 | 3 | 4) => void;
   onStartLetterIsland?: () => void;
+  onOpenStories?: () => void;
   onRequestParentBonus?: () => void;
   onOpenAlphabetRecall: () => void;
 }
@@ -69,6 +70,7 @@ export function ChildHome({
   onStartZukkoMistake,
   onStartMemoryMatch,
   onStartLetterIsland,
+  onOpenStories,
   onRequestParentBonus,
   onOpenAlphabetRecall,
 }: ChildHomeProps) {
@@ -413,6 +415,7 @@ export function ChildHome({
             : undefined
         }
         onSelectLetterIsland={onStartLetterIsland}
+        onSelectStories={onOpenStories}
         onSelectAlphabet={onOpenAlphabetRecall}
       />
 
