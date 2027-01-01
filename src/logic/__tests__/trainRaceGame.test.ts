@@ -583,9 +583,12 @@ describe('TrainRaceGame — source-level invariants', () => {
         (entry.fallbackStaticUrl ?? '').replace(/^\//, ''),
       );
       expect(fs.existsSync(fallbackDiskPath), `Missing fallback MP3: ${fallbackDiskPath}`).toBe(true);
-      // Future VoiceLab clips must NOT be faked with temporary files
+      // Recorded VoiceLab clips must match disk presence and `recorded: true`
       const futureDiskPath = path.join(ROOT, 'public', entry.futureStaticUrl.replace(/^\//, ''));
-      expect(fs.existsSync(futureDiskPath), `Unexpected temp audio: ${futureDiskPath}`).toBe(false);
+      expect(entry.recorded).toBe(true);
+      expect(fs.existsSync(futureDiskPath), `Missing recorded VoiceLab MP3: ${futureDiskPath}`).toBe(
+        true,
+      );
     }
   });
 
