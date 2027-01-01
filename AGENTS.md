@@ -25,6 +25,7 @@
 
 - **Ovoz:** Brauzerning standart `window.speechSynthesis` ishlatilmasin — faqat pre-generatsiya qilingan `/audio/*.mp3` (VoiceLab Lison v2 — Malika) yoki server `/api/tts` ishlatilsin.
 - **Ranglar va Shriftlar:** Iliq krem (`#FFFBF2`), apelsin (`#F97316`), zumrad yashil (`#059669`), sariq (`#FBBF24`), to‘q teal (`#134E4A`); **Baloo 2 (sarlavha) + Nunito** shriftlari.
+- **Dizayn tizimi (`DESIGN.md`):** Har qanday UI yaratish yoki yangilashdan oldin `DESIGN.md` ni o‘qi va qat’iy amal qil.
 - **Bolalar ekrani:** Bolalar interfeysida tashqi reklama, agressiv to‘lov oynasi yoki account o‘chirish tugmasi bo‘lmasin (ota-ona amallari `PinModal` ortida).
 - **Mobil-first:** Barcha o‘zgarishlar `<= 640px` telefon ekranlarida gorizontal scroll (`overflow-x`) va ortiqcha vertikal scroll chiqarmasligi shart.
 
