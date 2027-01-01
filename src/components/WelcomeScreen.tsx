@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { DYNAMIC_WORD_POOL } from '../data/curriculum';
 import { BookOpen, Compass, Mic, Sparkles, Volume2 } from './Icons';
 import { CloseIcon } from './Icons';
@@ -79,6 +79,7 @@ export function WelcomeScreen({
   onReturnToMap,
 }: WelcomeScreenProps) {
   const [infoTopic, setInfoTopic] = useState<InfoModalTopic>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
     return () => {
@@ -287,8 +288,12 @@ export function WelcomeScreen({
             alt="Zukko Tulki maskoti"
             className="welcome-mascot-hero"
             draggable={false}
-            animate={{ y: [0, -9, 0] }}
-            transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+            animate={prefersReducedMotion ? undefined : { y: [0, -9, 0] }}
+            transition={
+              prefersReducedMotion
+                ? undefined
+                : { duration: 3.2, repeat: Infinity, ease: 'easeInOut' }
+            }
           />
 
           {FLOATING_TILES.map((tile, idx) => (
@@ -297,8 +302,14 @@ export function WelcomeScreen({
               type="button"
               aria-label={`${tile.letter} harf tovushini eshitish`}
               className={`welcome-float-cube ${tile.className}`}
-              animate={{ y: [0, idx % 2 === 0 ? -7 : 7, 0] }}
-              transition={{ duration: 2.8 + idx * 0.35, repeat: Infinity, ease: 'easeInOut' }}
+              animate={
+                prefersReducedMotion ? undefined : { y: [0, idx % 2 === 0 ? -7 : 7, 0] }
+              }
+              transition={
+                prefersReducedMotion
+                  ? undefined
+                  : { duration: 2.8 + idx * 0.35, repeat: Infinity, ease: 'easeInOut' }
+              }
               whileHover={{ scale: 1.12 }}
               whileTap={{ scale: 0.92 }}
               onClick={() => {
@@ -313,8 +324,12 @@ export function WelcomeScreen({
           <motion.button
             type="button"
             className="welcome-audio-pill welcome-audio-pill-right"
-            animate={{ y: [0, -5, 0] }}
-            transition={{ duration: 3.1, repeat: Infinity, ease: 'easeInOut' }}
+            animate={prefersReducedMotion ? undefined : { y: [0, -5, 0] }}
+            transition={
+              prefersReducedMotion
+                ? undefined
+                : { duration: 3.1, repeat: Infinity, ease: 'easeInOut' }
+            }
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.96 }}
             onClick={() => {
@@ -331,8 +346,12 @@ export function WelcomeScreen({
           <motion.button
             type="button"
             className="welcome-audio-pill welcome-audio-pill-left"
-            animate={{ y: [0, 5, 0] }}
-            transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+            animate={prefersReducedMotion ? undefined : { y: [0, 5, 0] }}
+            transition={
+              prefersReducedMotion
+                ? undefined
+                : { duration: 3.4, repeat: Infinity, ease: 'easeInOut' }
+            }
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.96 }}
             onClick={() => {

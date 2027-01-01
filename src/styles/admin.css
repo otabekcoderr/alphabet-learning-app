@@ -50,7 +50,7 @@
   margin: 24px auto;
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 5px solid #e2d2b5;
+  border-bottom: 5px solid var(--border-warm);
   border-radius: 26px;
   padding: 32px 24px;
   text-align: center;
@@ -105,7 +105,7 @@
 .admin-stat-card {
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 4px solid #e2d2b5;
+  border-bottom: 4px solid var(--border-warm);
   border-radius: 18px;
   padding: 14px 16px;
   display: flex;
@@ -127,11 +127,11 @@
 }
 
 .admin-stat-emerald {
-  color: var(--emerald);
+  color: var(--emerald-dark);
 }
 
 .admin-stat-orange {
-  color: var(--orange);
+  color: var(--orange-dark);
 }
 
 /* Tabs */
@@ -168,7 +168,7 @@
 .admin-panel-card {
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 5px solid #e2d2b5;
+  border-bottom: 5px solid var(--border-warm);
   border-radius: 22px;
   padding: 20px;
   display: flex;
