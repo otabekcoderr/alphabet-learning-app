@@ -36,6 +36,7 @@ import {
   isMicTapDebounced,
   LETTER_TRAIN_FAILURE_THRESHOLD,
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
+  RACE_FINISH_CATCHUP_DURATION_MS,
   RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
   RACE_FINISH_GATE_TARGET_RIGHT_PCT,
   RACE_SCENE_ALIGNMENT,
@@ -142,6 +143,7 @@ export function TrainRaceGame({
   const [raceFinished, setRaceFinished] = useState(false);
   const [isFinishing, setIsFinishing] = useState(false);
   const [finishAudioDone, setFinishAudioDone] = useState(false);
+  const [catchUpDone, setCatchUpDone] = useState(false);
   const [raceStars, setRaceStars] = useState(0);
   const [completedWords, setCompletedWords] = useState<WordPoolItem[]>([]);
 
@@ -169,6 +171,7 @@ export function TrainRaceGame({
   const isMountedRef = useRef(true);
   const micRef = useRef<MicSession | null>(null);
   const advanceTimerRef = useRef<number | null>(null);
+  const catchUpTimerRef = useRef<number | null>(null);
   const scaffoldingRef = useRef<ScaffoldingTimerState>(createScaffoldingState(0));
   const examRenderStartRef = useRef<number>(0);
   const isRecordingRef = useRef(false);
@@ -230,6 +233,11 @@ export function TrainRaceGame({
     setIsFinishing(false);
     isFinishingRef.current = false;
     setFinishAudioDone(false);
+    setCatchUpDone(false);
+    if (catchUpTimerRef.current !== null) {
+      window.clearTimeout(catchUpTimerRef.current);
+      catchUpTimerRef.current = null;
+    }
     pendingFinishSummaryRef.current = null;
     setRaceFinished(false);
     raceFinishedRef.current = false;
@@ -355,12 +363,12 @@ export function TrainRaceGame({
     return () => window.clearInterval(intervalId);
   }, [currentItem, raceFinished, introActive, isTouchFallbackActive, stationCleared]);
 
-  // Live race ticker: continuous child cruise + adaptive Zukko Bot (both freeze during intro/recording/checking)
+  // Live race ticker: continuous child cruise + adaptive Zukko Bot (pauses during synchronized ~850ms finish catch-up)
   useEffect(() => {
-    if (raceFinished || introActive || raceQueue.length === 0) return;
+    if (raceFinished || introActive || isFinishing || raceQueue.length === 0) return;
     lastBotTickRef.current = performance.now();
     const intervalId = window.setInterval(() => {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || isFinishingRef.current) return;
       const now = performance.now();
       const deltaMs = Math.max(0, Math.min(500, now - lastBotTickRef.current));
       lastBotTickRef.current = now;
@@ -403,15 +411,13 @@ export function TrainRaceGame({
       );
     }, BOT_TICK_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
-  }, [raceFinished, introActive, raceQueue.length, totalStations, zukkoSecondsPerStation, prefersReducedMotion]);
+  }, [raceFinished, introActive, isFinishing, raceQueue.length, totalStations, zukkoSecondsPerStation, prefersReducedMotion]);
 
-  // Finish only after: word audio done + gate rolled in with the rails + Zukko crossed second.
+  // Finish only after: word audio done + synchronized ~850ms ease-out catch-up complete (0ms on reduced-motion).
   useEffect(() => {
-    if (!isFinishing || raceFinished || !finishAudioDone) return;
-    const gateReady = finishGateRightPct >= RACE_FINISH_GATE_TARGET_RIGHT_PCT - 0.001;
-    const zukkoReady = prefersReducedMotion || zukkoBotStation >= totalStations - 0.001;
-    if (!gateReady || !zukkoReady) return;
+    if (!isFinishing || raceFinished || !finishAudioDone || !catchUpDone) return;
     setZukkoBotStation(totalStations);
+    setFinishGateRightPct(RACE_FINISH_GATE_TARGET_RIGHT_PCT);
     setRaceFinished(true);
     raceFinishedRef.current = true;
     void playGameShellVoiceSlot('race_victory');
@@ -421,10 +427,8 @@ export function TrainRaceGame({
     isFinishing,
     raceFinished,
     finishAudioDone,
-    finishGateRightPct,
-    zukkoBotStation,
+    catchUpDone,
     totalStations,
-    prefersReducedMotion,
   ]);
 
   // Full cleanup on unmount
@@ -436,6 +440,10 @@ export function TrainRaceGame({
       if (advanceTimerRef.current !== null) {
         window.clearTimeout(advanceTimerRef.current);
         advanceTimerRef.current = null;
+      }
+      if (catchUpTimerRef.current !== null) {
+        window.clearTimeout(catchUpTimerRef.current);
+        catchUpTimerRef.current = null;
       }
       if (boostTimerRef.current !== null) {
         window.clearTimeout(boostTimerRef.current);
@@ -597,11 +605,28 @@ export function TrainRaceGame({
       return;
     }
 
-    // Final station: the child's train keeps rolling, the finish gate rolls in WITH the rails,
-    // child crosses first, Zukko arrives second — then the celebratory card appears.
+    // Final station: synchronized ~850ms ease-out catch-up for Zukko Bot & finish gate
+    // (0ms instant snap under prefers-reduced-motion), then celebratory card appears.
     isFinishingRef.current = true;
     setIsFinishing(true);
+    setZukkoBotStation(totalStations);
+    setFinishGateRightPct(RACE_FINISH_GATE_TARGET_RIGHT_PCT);
     pendingFinishSummaryRef.current = { totalStars: nextStars, completedWords: nextCompleted };
+
+    if (prefersReducedMotion) {
+      setCatchUpDone(true);
+    } else {
+      if (catchUpTimerRef.current !== null) {
+        window.clearTimeout(catchUpTimerRef.current);
+      }
+      catchUpTimerRef.current = window.setTimeout(() => {
+        catchUpTimerRef.current = null;
+        if (isMountedRef.current && genRef.current === myGen) {
+          setCatchUpDone(true);
+        }
+      }, RACE_FINISH_CATCHUP_DURATION_MS);
+    }
+
     void playWordItemAudio(report.item)
       .catch(() => undefined)
       .then(() => {
@@ -987,7 +1012,11 @@ export function TrainRaceGame({
 
   return (
     <div className="lesson-immersive-shell train-race-page">
-      <div className="train-race-shell" data-testid="train-race-game">
+      <div
+        className={`train-race-shell ${raceFinished ? 'is-race-finished' : ''}`}
+        data-testid="train-race-game"
+        data-race-finished={raceFinished ? 'true' : 'false'}
+      >
         <GameShellHud
           ariaLabel={worldTitle}
           currentStepDisplay={Math.min(stationIdx + 1, totalStations)}
@@ -997,11 +1026,13 @@ export function TrainRaceGame({
           onReplayAudio={replayRaceInstruction}
         />
 
-        {/* Dual-Lane WebP Race Track (overflow: hidden, zero inline SVG) */}
-        <div
-          className="train-race-viewport"
-          aria-label={`Poyezd poygasi: ${Math.min(childCompletedStations, totalStations)}/${totalStations}`}
-        >
+        <div className="train-race-body">
+          <div className="train-race-track-col">
+            {/* Dual-Lane WebP Race Track (overflow: hidden, zero inline SVG) */}
+            <div
+              className="train-race-viewport"
+              aria-label={`Poyezd poygasi: ${Math.min(childCompletedStations, totalStations)}/${totalStations}`}
+            >
           <div
             className={`train-race-bg-strip ${parallaxPaused ? 'is-paused' : ''}`}
             aria-hidden="true"
@@ -1050,7 +1081,9 @@ export function TrainRaceGame({
               transition={
                 prefersReducedMotion
                   ? { duration: 0 }
-                  : { duration: 0.16, ease: 'linear' }
+                  : isFinishing
+                    ? { duration: RACE_FINISH_CATCHUP_DURATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }
+                    : { duration: 0.16, ease: 'linear' }
               }
               draggable={false}
             />
@@ -1070,7 +1103,9 @@ export function TrainRaceGame({
             transition={{
               left: prefersReducedMotion
                 ? { duration: 0 }
-                : { duration: 0.35, ease: 'linear' },
+                : isFinishing
+                  ? { duration: RACE_FINISH_CATCHUP_DURATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }
+                  : { duration: 0.35, ease: 'linear' },
               y: parallaxPaused
                 ? { duration: 0 }
                 : { duration: 1.7, repeat: Infinity, ease: 'easeInOut' },
@@ -1127,7 +1162,9 @@ export function TrainRaceGame({
               transition={
                 prefersReducedMotion
                   ? { duration: 0 }
-                  : { duration: 0.16, ease: 'linear' }
+                  : isFinishing
+                    ? { duration: RACE_FINISH_CATCHUP_DURATION_MS / 1000, ease: [0.22, 1, 0.36, 1] }
+                    : { duration: 0.16, ease: 'linear' }
               }
             >
               <img
@@ -1149,25 +1186,28 @@ export function TrainRaceGame({
               </span>
             </motion.div>
           )}
-        </div>
+          </div>
 
-        {/* Station Marker Strip (1..5) */}
-        <div className="train-race-stations-strip" aria-label="Poyga bekatlari">
-          {raceQueue.map((word, idx) => {
-            const isDone = idx < childCompletedStations || raceFinished;
-            const isCurrent = idx === stationIdx && !raceFinished;
-            return (
-              <span
-                key={`race-dot-${word.id}-${idx}`}
-                className={`train-race-station-dot ${
-                  isDone ? 'is-done' : isCurrent ? 'is-current' : ''
-                }`}
-              >
-                {idx + 1}
-              </span>
-            );
-          })}
-        </div>
+          {/* Station Marker Strip (1..5) */}
+          <div className="train-race-stations-strip" aria-label="Poyga bekatlari">
+            {raceQueue.map((word, idx) => {
+              const isDone = idx < childCompletedStations || raceFinished;
+              const isCurrent = idx === stationIdx && !raceFinished;
+              return (
+                <span
+                  key={`race-dot-${word.id}-${idx}`}
+                  className={`train-race-station-dot ${
+                    isDone ? 'is-done' : isCurrent ? 'is-current' : ''
+                  }`}
+                >
+                  {idx + 1}
+                </span>
+              );
+            })}
+          </div>
+          </div>
+
+          <div className="train-race-panel-col">
 
         {introActive ? (
           <motion.div
@@ -1480,6 +1520,8 @@ export function TrainRaceGame({
             </>
           )
         )}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -11,6 +11,7 @@ import {
   computeAdaptiveZukkoPace,
   computeChildBoostStation,
   computeFinishArchRightPct,
+  computeFinishCatchUpProgress,
   computeRaceTrackLeftPct,
   computeZukkoWaitCap,
   guardRaceWordCompletion,
@@ -19,12 +20,13 @@ import {
   LETTER_TRAIN_MAX_STT_ATTEMPTS,
   LETTER_TRAIN_STT_DEBOUNCE_MS,
   RACE_ASSET_VERSION,
+  RACE_FINISH_CATCHUP_DURATION_MS,
+  RACE_FINISH_GATE_CATCHUP_PCT_PER_SEC,
   RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
   RACE_FINISH_GATE_TARGET_RIGHT_PCT,
   RACE_MAX_BOT_LEAD_STATIONS,
   RACE_SCENE_ALIGNMENT,
   RACE_SPRINT_WORD_COUNT,
-  RACE_TRACK_SCROLL_PCT_PER_SEC,
   resolveRaceWorldId,
   shouldActivateTrainTouchFallback,
   shouldShowFinishMarker,
@@ -254,7 +256,8 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
       }),
     ).toBe(1.5);
 
-    // Finish gate stays hidden until the child clears the FINAL word, then rolls in with the rails
+    // Finish gate stays hidden until the child clears the FINAL word, then rolls in
+    // synchronized with Zukko's ~850ms ease-out catch-up.
     expect(
       stepFinishGateRightPct({
         currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
@@ -266,21 +269,7 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
       }),
     ).toBe(RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT);
 
-    const after1Sec = stepFinishGateRightPct({
-      currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
-      childFinished: true,
-      deltaMs: 1000,
-      raceFinished: false,
-      introActive: false,
-      prefersReducedMotion: false,
-    });
-    expect(after1Sec).toBeCloseTo(
-      RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT + RACE_TRACK_SCROLL_PCT_PER_SEC,
-      3,
-    );
-
-    // Never jumps: a single 150ms tick moves at most rail speed
-    const oneTick = stepFinishGateRightPct({
+    const after150ms = stepFinishGateRightPct({
       currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
       childFinished: true,
       deltaMs: 150,
@@ -288,18 +277,59 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
       introActive: false,
       prefersReducedMotion: false,
     });
-    expect(oneTick - RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT).toBeLessThanOrEqual(0.7);
+    expect(after150ms).toBeCloseTo(
+      RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT + 0.15 * RACE_FINISH_GATE_CATCHUP_PCT_PER_SEC,
+      3,
+    );
 
-    expect(
-      stepFinishGateRightPct({
-        currentRightPct: 1.8,
-        childFinished: true,
-        deltaMs: 1000,
-        raceFinished: false,
-        introActive: false,
-        prefersReducedMotion: false,
-      }),
-    ).toBe(RACE_FINISH_GATE_TARGET_RIGHT_PCT);
+    const afterCatchUp = stepFinishGateRightPct({
+      currentRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+      childFinished: true,
+      deltaMs: RACE_FINISH_CATCHUP_DURATION_MS,
+      raceFinished: false,
+      introActive: false,
+      prefersReducedMotion: false,
+    });
+    expect(afterCatchUp).toBe(RACE_FINISH_GATE_TARGET_RIGHT_PCT);
+
+    // Synchronized ease-out catch-up helper: Zukko Bot & finish gate both complete in ~850ms
+    expect(RACE_FINISH_CATCHUP_DURATION_MS).toBeGreaterThanOrEqual(750);
+    expect(RACE_FINISH_CATCHUP_DURATION_MS).toBeLessThanOrEqual(1000);
+
+    const mid = computeFinishCatchUpProgress({
+      startBotStation: 2.0,
+      startGateRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+      totalStations: 5,
+      elapsedMs: 425,
+      prefersReducedMotion: false,
+    });
+    expect(mid.isComplete).toBe(false);
+    // Ease-out cubic at t=0.5 reaches 0.875 of the distance (> linear 0.5)
+    expect(mid.zukkoBotStation).toBeGreaterThan(3.5);
+    expect(mid.zukkoBotStation).toBeLessThan(5);
+    expect(mid.finishGateRightPct).toBeGreaterThan(-10);
+
+    const done = computeFinishCatchUpProgress({
+      startBotStation: 2.0,
+      startGateRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+      totalStations: 5,
+      elapsedMs: RACE_FINISH_CATCHUP_DURATION_MS,
+      prefersReducedMotion: false,
+    });
+    expect(done.isComplete).toBe(true);
+    expect(done.zukkoBotStation).toBe(5);
+    expect(done.finishGateRightPct).toBe(RACE_FINISH_GATE_TARGET_RIGHT_PCT);
+
+    const reducedInstant = computeFinishCatchUpProgress({
+      startBotStation: 1.5,
+      startGateRightPct: RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT,
+      totalStations: 5,
+      elapsedMs: 0,
+      prefersReducedMotion: true,
+    });
+    expect(reducedInstant.isComplete).toBe(true);
+    expect(reducedInstant.zukkoBotStation).toBe(5);
+    expect(reducedInstant.finishGateRightPct).toBe(RACE_FINISH_GATE_TARGET_RIGHT_PCT);
 
     // After finish the gate holds position (no extra slide)
     expect(
@@ -313,15 +343,15 @@ describe('TrainRaceGame — stress-free adaptive Zukko Bot & No Split-Attention'
       }),
     ).toBe(2);
 
-    // Child crosses first; Zukko then rolls past the wait cap to arrive second
-    let zukkoAfterChild = computeZukkoWaitCap(5);
-    for (let i = 0; i < 40; i++) {
+    // Child crosses first; Zukko catches up smoothly to 5 within ~850ms even from far behind
+    let zukkoAfterChild = 2.0;
+    for (let i = 0; i < 6; i++) {
       zukkoAfterChild = stepZukkoRaceBot({
         currentBotStation: zukkoAfterChild,
         childCompletedStations: 5,
         totalStations: 5,
         deltaMs: 150,
-        zukkoSecondsPerStation: 4,
+        zukkoSecondsPerStation: 8,
         isRecording: false,
         isChecking: false,
         prefersReducedMotion: false,

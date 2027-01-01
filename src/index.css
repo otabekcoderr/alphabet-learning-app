@@ -8280,19 +8280,56 @@ h4,
    2.5-A Game 2 — TrainRaceGame («Poyezd poygasi») & SoftCapModal
    ========================================================================== */
 .train-race-page {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   padding: max(6px, var(--safe-top)) clamp(8px, 2.2vw, 18px) max(8px, var(--safe-bottom));
-  overflow-x: hidden;
+  box-sizing: border-box;
 }
 
 .train-race-shell {
   width: 100%;
   max-width: 860px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(6px, 1.2dvh, 10px);
-  overflow-x: hidden;
+  gap: clamp(6px, 1.1dvh, 10px);
+  overflow: hidden;
+}
+
+.train-race-body {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.1dvh, 10px);
+  overflow: hidden;
+}
+
+.train-race-track-col {
+  width: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(5px, 0.9dvh, 8px);
+}
+
+.train-race-panel-col {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(6px, 1.1dvh, 10px);
+  overflow: hidden;
 }
 
 .train-race-viewport {
@@ -8586,21 +8623,33 @@ h4,
 }
 
 .train-race-finish-card {
-  gap: 12px;
-  padding: clamp(14px, 2.2dvh, 22px) clamp(14px, 3vw, 22px);
+  flex: 1 1 auto;
+  min-height: 0;
+  justify-content: center;
+  gap: clamp(6px, 1.3dvh, 12px);
+  padding: clamp(10px, 1.6dvh, 18px) clamp(12px, 3vw, 22px);
+  overflow: hidden;
+}
+
+.train-race-shell.is-race-finished .train-race-viewport {
+  width: min(100%, calc(clamp(94px, 19dvh, 176px) * 1280 / 540));
+  max-height: clamp(94px, 19dvh, 176px);
+  min-height: 92px;
 }
 
 .train-race-finish-top {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  flex-wrap: wrap;
+  gap: clamp(8px, 2vw, 14px);
+  flex-wrap: nowrap;
 }
 
 .train-race-finish-zukko {
-  width: clamp(78px, 14dvh, 110px);
-  height: clamp(78px, 14dvh, 110px);
+  width: clamp(56px, 11dvh, 96px);
+  height: clamp(56px, 11dvh, 96px);
+  flex-shrink: 0;
   object-fit: contain;
 }
 
@@ -8608,52 +8657,57 @@ h4,
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  text-align: left;
+  gap: 4px;
+  min-width: 0;
 }
 
 .train-race-finish-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(20px, 4.6vw, 26px);
+  font-size: clamp(16px, 4.1vw, 24px);
   font-weight: 800;
   color: #134E4A;
-  line-height: 1.2;
+  line-height: 1.18;
 }
 
 .train-race-stars-pill {
-  font-size: 16px;
+  font-size: clamp(14px, 3.4vw, 16px);
+  min-height: 32px;
+  padding: 2px 12px;
 }
 
 .train-race-words-summary {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 5px;
 }
 
 .train-race-word-badge {
-  padding: 5px 12px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: #ECFDF5;
   border: 2px solid #A7F3D0;
   color: #134E4A;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 15px;
+  font-size: clamp(12.5px, 3.2vw, 15px);
 }
 
 .train-race-finish-actions {
   width: 100%;
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .train-race-action-btn {
   min-height: 56px;
-  padding: 10px 22px;
-  font-size: 17px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: clamp(14px, 3.6vw, 17px);
+  justify-content: center;
 }
 
 /* Soft Cap Modal (zukko-sleepy.webp) */
@@ -8853,15 +8907,86 @@ h4,
 }
 
 @media (max-width: 639px) {
-  .train-race-finish-copy {
-    align-items: center;
-    text-align: center;
+  .train-race-action-btn {
+    padding: 8px 10px;
+    font-size: 14.5px;
+  }
+}
+
+@media (max-height: 680px) {
+  .train-race-shell.is-race-finished .train-race-viewport {
+    max-height: 112px;
+    min-height: 88px;
+  }
+
+  .train-race-station-dot {
+    width: 24px;
+    height: 24px;
+    font-size: 11.5px;
+  }
+
+  .train-race-finish-zukko {
+    width: 58px;
+    height: 58px;
+  }
+}
+
+@media (max-height: 480px) {
+  .train-race-page {
+    padding: 4px clamp(8px, 2vw, 16px);
+  }
+
+  .train-race-shell {
+    gap: 4px;
+  }
+
+  .train-race-body {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .train-race-track-col {
+    flex: 0 0 46%;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .train-race-panel-col {
+    flex: 1 1 54%;
+    justify-content: center;
+  }
+
+  .train-race-viewport,
+  .train-race-shell.is-race-finished .train-race-viewport {
+    width: 100%;
+    max-height: min(196px, 56dvh);
+    min-height: 110px;
+  }
+
+  .train-race-finish-card {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+
+  .train-race-finish-zukko {
+    width: 50px;
+    height: 50px;
+  }
+
+  .train-race-finish-title {
+    font-size: 15px;
+  }
+
+  .train-race-word-badge {
+    padding: 2px 8px;
+    font-size: 12px;
   }
 
   .train-race-action-btn {
-    flex: 1 1 140px;
-    padding: 8px 14px;
-    font-size: 15px;
+    min-height: 56px;
+    font-size: 14px;
+    padding: 6px 8px;
   }
 }
 
@@ -10017,6 +10142,10 @@ h4,
   flex-wrap: nowrap;
 }
 
+.memory-match-toolbar.is-centered {
+  justify-content: center;
+}
+
 .memory-difficulty-switch {
   display: inline-flex;
   align-items: center;
@@ -10086,7 +10215,13 @@ h4,
   padding-bottom: 2px;
 }
 
-/* Mobile <= 679px: 2x4 (Easy) & 3x4 (Medium) */
+/* Mobile <= 679px: 2x3 (Mini 6 cards), 2x4 (Easy), 3x4 (Medium) */
+.memory-board-grid.is-mini {
+  max-width: 440px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+
 .memory-board-grid.is-easy {
   max-width: 440px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -10099,10 +10234,17 @@ h4,
   grid-template-rows: repeat(4, minmax(0, 1fr));
 }
 
-/* Desktop >= 680px: 4x2 (Easy) & 4x3 (Medium) */
+/* Desktop >= 680px: 3x2 (Mini), 4x2 (Easy) & 4x3 (Medium) */
 @media (min-width: 680px) {
   .memory-match-stage {
     justify-content: center;
+  }
+
+  .memory-board-grid.is-mini {
+    max-width: 720px;
+    max-height: 440px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
   }
 
   .memory-board-grid.is-easy {
@@ -10117,6 +10259,14 @@ h4,
     max-height: 576px;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 480px) {
+  .memory-board-grid.is-mini {
+    max-width: 680px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
   }
 }
 

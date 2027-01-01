@@ -59,6 +59,8 @@ import {
   resolveMemoryWorldId,
   type MemoryMatchDifficulty,
 } from './logic/memoryMatchEngine';
+import type { LetterIslandMode } from './logic/letterIslandEngine';
+import type { PostLessonBonusPlan } from './logic/worldMiniGameDirector';
 import {
   createInitialWorld0Progress,
   recordWorld0LessonCompleted,
@@ -235,10 +237,14 @@ export function App() {
   const [lessonSessionKey, setLessonSessionKey] = useState(0);
   const [raceWords, setRaceWords] = useState<WordPoolItem[]>([]);
   const [raceSessionKey, setRaceSessionKey] = useState(0);
+  const [raceIsBonus, setRaceIsBonus] = useState(false);
   const [mistakeWords, setMistakeWords] = useState<WordPoolItem[]>([]);
   const [mistakeSessionKey, setMistakeSessionKey] = useState(0);
   const [memoryDifficulty, setMemoryDifficulty] = useState<MemoryMatchDifficulty>('easy');
+  const [memoryVariant, setMemoryVariant] = useState<'standalone' | 'lesson_bonus'>('standalone');
+  const [memorySeedItems, setMemorySeedItems] = useState<WordPoolItem[]>([]);
   const [memorySessionKey, setMemorySessionKey] = useState(0);
+  const [islandInitialMode, setIslandInitialMode] = useState<LetterIslandMode>('trace');
   const [islandSessionKey, setIslandSessionKey] = useState(0);
   const [world0SessionKey, setWorld0SessionKey] = useState(0);
   const [world0InitialLessonId, setWorld0InitialLessonId] = useState<World0LessonId | undefined>(
@@ -952,7 +958,11 @@ export function App() {
   );
 
   const startTrainRaceImmediate = useCallback(
-    (worldId: 1 | 2 | 3 | 4, seedItems?: readonly WordPoolItem[]) => {
+    (
+      worldId: 1 | 2 | 3 | 4,
+      seedItems?: readonly WordPoolItem[],
+      isBonus = false,
+    ) => {
       const today = getLocalDateString();
       const words = buildRaceSprintWords({
         seedItems,
@@ -965,6 +975,7 @@ export function App() {
       void preloadLessonSessionAudio(words);
       setRoundWorldId(worldId);
       setRaceWords(words);
+      setRaceIsBonus(isBonus);
       setRaceSessionKey((prev) => prev + 1);
       setBismillahPending(false);
       setTab('race');
@@ -975,7 +986,7 @@ export function App() {
   const startTrainRace = useCallback(
     (worldId: 1 | 2 | 3 | 4, seedItems?: readonly WordPoolItem[]) => {
       if (checkFreeDailyLimitAndGate()) return;
-      attemptSoftCapGuardedAction(() => startTrainRaceImmediate(worldId, seedItems));
+      attemptSoftCapGuardedAction(() => startTrainRaceImmediate(worldId, seedItems, false));
     },
     [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startTrainRaceImmediate],
   );
@@ -1009,9 +1020,15 @@ export function App() {
   );
 
   const startMemoryMatchImmediate = useCallback(
-    (worldId: 1 | 2 | 3 | 4, difficultyOverride?: MemoryMatchDifficulty) => {
+    (
+      worldId: 1 | 2 | 3 | 4,
+      difficultyOverride?: MemoryMatchDifficulty,
+      opts?: { variant?: 'standalone' | 'lesson_bonus'; seedItems?: readonly WordPoolItem[] },
+    ) => {
       const safeWorldId = resolveMemoryWorldId(worldId);
       setRoundWorldId(safeWorldId);
+      setMemoryVariant(opts?.variant ?? 'standalone');
+      setMemorySeedItems(opts?.seedItems ? [...opts.seedItems] : []);
       setMemoryDifficulty(difficultyOverride ?? resolveDefaultMemoryDifficulty(safeWorldId));
       setMemorySessionKey((prev) => prev + 1);
       setBismillahPending(false);
@@ -1024,22 +1041,69 @@ export function App() {
     (worldId: 1 | 2 | 3 | 4, difficultyOverride?: MemoryMatchDifficulty): boolean => {
       if (checkFreeDailyLimitAndGate()) return false;
       return attemptSoftCapGuardedAction(() =>
-        startMemoryMatchImmediate(worldId, difficultyOverride),
+        startMemoryMatchImmediate(worldId, difficultyOverride, {
+          variant: 'standalone',
+          seedItems: [],
+        }),
       );
     },
     [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startMemoryMatchImmediate],
   );
 
-  const startLetterIslandImmediate = useCallback(() => {
+  const startLetterIslandImmediate = useCallback((initialMode: LetterIslandMode = 'trace') => {
+    setIslandInitialMode(initialMode);
     setIslandSessionKey((prev) => prev + 1);
     setBismillahPending(false);
     setTab('island');
   }, []);
 
-  const startLetterIsland = useCallback((): boolean => {
-    if (checkFreeDailyLimitAndGate()) return false;
-    return attemptSoftCapGuardedAction(startLetterIslandImmediate);
-  }, [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startLetterIslandImmediate]);
+  const startLetterIsland = useCallback(
+    (initialMode: LetterIslandMode = 'trace'): boolean => {
+      if (checkFreeDailyLimitAndGate()) return false;
+      return attemptSoftCapGuardedAction(() => startLetterIslandImmediate(initialMode));
+    },
+    [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startLetterIslandImmediate],
+  );
+
+  /**
+   * Launch a post-lesson Victory bonus mini-game without tripping the free daily
+   * round gate (while still honoring the parent's SoftCap healthy screen-time limit).
+   */
+  const handleStartPostLessonBonus = useCallback(
+    (plan: PostLessonBonusPlan) => {
+      if (plan.kind === 'stories') {
+        openStoriesPage();
+        return;
+      }
+      if (plan.kind === 'letter_island') {
+        attemptSoftCapGuardedAction(() =>
+          startLetterIslandImmediate(plan.islandMode ?? 'bridge'),
+        );
+        return;
+      }
+      const safeWorldId = resolveMemoryWorldId(roundWorldId);
+      if (plan.kind === 'memory_mini') {
+        attemptSoftCapGuardedAction(() =>
+          startMemoryMatchImmediate(safeWorldId, 'mini', {
+            variant: 'lesson_bonus',
+            seedItems: plan.seedWords,
+          }),
+        );
+        return;
+      }
+      attemptSoftCapGuardedAction(() =>
+        startTrainRaceImmediate(safeWorldId, plan.seedWords, true),
+      );
+    },
+    [
+      roundWorldId,
+      openStoriesPage,
+      attemptSoftCapGuardedAction,
+      startLetterIslandImmediate,
+      startMemoryMatchImmediate,
+      startTrainRaceImmediate,
+    ],
+  );
 
   const startWorld0Immediate = useCallback((forcedLessonId?: World0LessonId) => {
     setWorld0InitialLessonId(forcedLessonId);
@@ -1196,6 +1260,16 @@ export function App() {
         recentReadingTimesMs: nextReadingTimes,
       };
     });
+  }, []);
+
+  const handleBonusRaceWordCompleted = useCallback((report: WordAttemptReport) => {
+    // Post-lesson bonus TrainRace awards effort stars only; never mutates SRS wordProgress or round caps.
+    const todayStr = getLocalDateString();
+    setState((prev) => ({
+      ...prev,
+      totalEffortStars: prev.totalEffortStars + Math.max(1, report.starsEarned),
+      practiceDates: recordPracticeDate(prev.practiceDates, todayStr),
+    }));
   }, []);
 
   const handleRaceWordCompleted = useCallback((report: WordAttemptReport) => {
@@ -1907,12 +1981,17 @@ export function App() {
           aiOnline={aiOnline}
           bismillahAlhamdulillahEnabled={state.bismillahAlhamdulillahEnabled}
           scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
+          completedSessionsCount={state.completedSessionsCount}
+          letterHintCounts={state.letterHintCounts}
           onLetterHintTap={handleLetterHintTap}
           onWordCompleted={handleWordCompleted}
           onRoundFinished={handleRoundFinished}
+          onStartPostLessonBonus={handleStartPostLessonBonus}
           onStartBonusRace={(words) => {
             if (roundWorldId <= 4) {
-              startTrainRace(roundWorldId as 1 | 2 | 3 | 4, words);
+              attemptSoftCapGuardedAction(() =>
+                startTrainRaceImmediate(roundWorldId as 1 | 2 | 3 | 4, words, true),
+              );
             }
           }}
           onPlayAnotherRound={() =>
@@ -2062,15 +2141,19 @@ export function App() {
     return (
       <Suspense fallback={<ScreenLoadingFallback />}>
         <LazyMemoryMatchGame
-          key={`memory-${memorySessionKey}-${memoryDifficulty}`}
+          key={`memory-${memorySessionKey}-${memoryDifficulty}-${memoryVariant}`}
           worldId={memoryWorldId}
           worldTitle={activeRoundWorld.titleUz}
           difficulty={memoryDifficulty}
+          variant={memoryVariant}
+          seedItems={memoryVariant === 'lesson_bonus' ? memorySeedItems : undefined}
           seed={`${getLocalDateString()}-mem${memorySessionKey}`}
           scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
           wordProgressMap={state.wordProgress}
           seenWordIds={state.seenWordIds}
           onChangeDifficulty={(nextDiff) => {
+            setMemoryVariant('standalone');
+            setMemorySeedItems([]);
             setMemoryDifficulty(nextDiff);
             setMemorySessionKey((prev) => prev + 1);
           }}
@@ -2079,6 +2162,12 @@ export function App() {
               setTab('home');
             }
           }}
+          onContinueNextLesson={() =>
+            startWorldRound(
+              roundWorldId,
+              sessionItems.map((entry) => entry.item.id),
+            )
+          }
           onExit={goToChildHome}
         />
       </Suspense>
@@ -2110,11 +2199,12 @@ export function App() {
     return (
       <Suspense fallback={<ScreenLoadingFallback />}>
         <LazyLetterIslandGame
-          key={`island-${islandSessionKey}`}
+          key={`island-${islandSessionKey}-${islandInitialMode}`}
+          initialMode={islandInitialMode}
           seed={`${getLocalDateString()}-isl${islandSessionKey}`}
           scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
-          onPlayAgain={() => {
-            if (!startLetterIsland()) {
+          onPlayAgain={(nextMode) => {
+            if (!startLetterIsland(nextMode ?? 'trace')) {
               setTab('home');
             }
           }}
@@ -2139,8 +2229,8 @@ export function App() {
           aiOnline={aiOnline}
           scriptMode={normalizeUzbekScriptMode(state.scriptMode)}
           onLetterHintTap={handleLetterHintTap}
-          onWordCompleted={handleRaceWordCompleted}
-          onRaceFinished={handleRoundFinished}
+          onWordCompleted={raceIsBonus ? handleBonusRaceWordCompleted : handleRaceWordCompleted}
+          onRaceFinished={raceIsBonus ? undefined : handleRoundFinished}
           onPlayAgain={() => startTrainRace(raceWorldId)}
           onExit={goToChildHome}
         />
