@@ -1,9 +1,10 @@
 interface WorldIslandArtProps {
-  worldId: 1 | 2 | 3 | 4 | 5 | 'syllable_forest';
+  worldId: 0 | 1 | 2 | 3 | 4 | 5 | 'syllable_forest';
   className?: string;
 }
 
 const WORLD_ISLAND_IMAGE_MAP: Record<WorldIslandArtProps['worldId'], string> = {
+  0: '/images/worlds/world-6-syllables.webp',
   1: '/images/worlds/world-1-forest.webp',
   2: '/images/worlds/world-2-valley.webp',
   3: '/images/worlds/world-3-digraphs.webp',

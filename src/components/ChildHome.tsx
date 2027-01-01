@@ -6,10 +6,15 @@ import {
   READING_WORLDS,
   type ReadingWorld,
 } from '../data/curriculum';
+import { WORLD0_META } from '../data/world0Curriculum';
 import type { ScreenTimeStatus } from '../logic/wordPoolEngine';
 import { ZUKKO_SLEEPY_ASSET } from '../logic/softCap';
 import { isWorldLockedForUser } from '../logic/subscription';
 import { resolveRaceWorldId } from '../logic/trainRaceEngine';
+import {
+  normalizeWorld0Progress,
+  type World0ProgressState,
+} from '../logic/world0Engine';
 import {
   playFeedbackChime,
   playInstructionAudio,
@@ -24,9 +29,12 @@ interface ChildHomeProps {
   childName: string;
   seenWordIds: string[];
   activeWorldId: number;
+  world0Active?: boolean;
+  world0Progress?: World0ProgressState;
   screenTime: ScreenTimeStatus;
   hasActiveSubscription?: boolean;
   onLockedWorldTap?: (worldId: 1 | 2 | 3 | 4 | 5) => void;
+  onStartWorld0?: () => void;
   onStartWorldRound: (worldId: 1 | 2 | 3 | 4 | 5) => void;
   onStartTrainRace?: (worldId: 1 | 2 | 3 | 4) => void;
   onStartZukkoMistake?: (worldId: 1 | 2 | 3 | 4) => void;
@@ -62,9 +70,12 @@ export function ChildHome({
   childName,
   seenWordIds,
   activeWorldId,
+  world0Active = false,
+  world0Progress,
   screenTime,
   hasActiveSubscription = false,
   onLockedWorldTap,
+  onStartWorld0,
   onStartWorldRound,
   onStartTrainRace,
   onStartZukkoMistake,
@@ -75,9 +86,11 @@ export function ChildHome({
   onOpenAlphabetRecall,
 }: ChildHomeProps) {
   const seenSet = new Set(seenWordIds);
+  const normWorld0 = normalizeWorld0Progress(world0Progress);
   const activeWorld: ReadingWorld =
     READING_WORLDS.find((w) => w.worldId === activeWorldId) ?? READING_WORLDS[0]!;
-  const hasStartedBefore = seenWordIds.length > 0;
+  const hasStartedBefore =
+    seenWordIds.length > 0 || normWorld0.completedLessonIds.length > 0;
   const greetingText = formatChildGreeting(childName);
 
   const [forestInfoOpen, setForestInfoOpen] = useState(false);
@@ -122,13 +135,66 @@ export function ChildHome({
         block: 'center',
       });
     }
-  }, [activeWorld.worldId, screenTime.isLimitReached]);
+  }, [activeWorld.worldId, world0Active, screenTime.isLimitReached]);
+
+  const renderWorld0Node = () => {
+    const doneCount = normWorld0.completedLessonIds.length;
+    const isSelected = Boolean(world0Active && onStartWorld0);
+    const pointerLabel = doneCount > 0 ? 'DAVOM ET' : 'BOSHLASH';
+
+    return (
+      <motion.button
+        key="world-0"
+        ref={isSelected ? activeWorldBtnRef : undefined}
+        type="button"
+        initial={{ opacity: 0, y: 14, scale: 0.94 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ delay: 0, type: 'spring', stiffness: 280, damping: 22 }}
+        whileHover={{ y: -4, scale: isSelected ? 1.03 : 1.02 }}
+        whileTap={{ scale: 0.96 }}
+        className={`world-card island-node island-pos-0 ${
+          isSelected ? 'island-node-active' : 'island-node-inactive'
+        }`}
+        aria-current={isSelected ? 'step' : undefined}
+        onClick={() => {
+          playFeedbackChime('pop');
+          if (onStartWorld0) {
+            onStartWorld0();
+            return;
+          }
+          onStartWorldRound(1);
+        }}
+        aria-label={`0-olam: ${WORLD0_META.shortTitleUz} (${doneCount}/${WORLD0_META.totalLessons} dars)`}
+      >
+        <div className="island-art-wrap">
+          {isSelected && (
+            <span className="island-start-pill" aria-hidden="true">
+              {pointerLabel}
+            </span>
+          )}
+          <WorldIslandArt worldId={0} />
+          <span
+            className={`island-number-badge ${isSelected ? 'island-badge-active' : ''}`}
+            aria-hidden="true"
+          >
+            0
+          </span>
+        </div>
+
+        <span className="island-olam-heading">0-olam</span>
+        <span className="island-olam-sub">{WORLD0_META.shortTitleUz}</span>
+        <span className="island-progress-pill">
+          {doneCount}/{WORLD0_META.totalLessons} dars
+        </span>
+      </motion.button>
+    );
+  };
 
   const renderIslandNode = (world: ReadingWorld, idx: number, placementClass: string) => {
     const itemsInWorld = DYNAMIC_WORD_POOL.filter((item) => item.worldId === world.worldId);
     const readCount = itemsInWorld.filter((item) => seenSet.has(item.id)).length;
     const isLocked = isWorldLockedForUser(world.worldId, hasActiveSubscription);
-    const isSelected = !isLocked && world.worldId === activeWorld.worldId;
+    const isSelected = !world0Active && !isLocked && world.worldId === activeWorld.worldId;
     const pointerLabel = hasStartedBefore ? 'DAVOM ET' : 'BOSHLASH';
 
     return (
@@ -320,17 +386,18 @@ export function ChildHome({
 
             <div className="adventure-islands-grid">
               <div className="adventure-row-pair">
-                {READING_WORLDS[0] && renderIslandNode(READING_WORLDS[0], 0, 'island-pos-1')}
-                {READING_WORLDS[1] && renderIslandNode(READING_WORLDS[1], 1, 'island-pos-2')}
-              </div>
-
-              <div className="adventure-row-center">
-                {READING_WORLDS[2] && renderIslandNode(READING_WORLDS[2], 2, 'island-pos-3')}
+                {renderWorld0Node()}
+                {READING_WORLDS[0] && renderIslandNode(READING_WORLDS[0], 1, 'island-pos-1')}
               </div>
 
               <div className="adventure-row-pair">
-                {READING_WORLDS[3] && renderIslandNode(READING_WORLDS[3], 3, 'island-pos-4')}
-                {READING_WORLDS[4] && renderIslandNode(READING_WORLDS[4], 4, 'island-pos-5')}
+                {READING_WORLDS[1] && renderIslandNode(READING_WORLDS[1], 2, 'island-pos-2')}
+                {READING_WORLDS[2] && renderIslandNode(READING_WORLDS[2], 3, 'island-pos-3')}
+              </div>
+
+              <div className="adventure-row-pair">
+                {READING_WORLDS[3] && renderIslandNode(READING_WORLDS[3], 4, 'island-pos-4')}
+                {READING_WORLDS[4] && renderIslandNode(READING_WORLDS[4], 5, 'island-pos-5')}
               </div>
             </div>
           </div>
@@ -372,6 +439,10 @@ export function ChildHome({
             className="btn-3d-emerald btn-continue-big child-home-primary-cta"
             onClick={() => {
               playFeedbackChime('pop');
+              if (world0Active && onStartWorld0) {
+                onStartWorld0();
+                return;
+              }
               onStartWorldRound(activeWorld.worldId);
             }}
           >

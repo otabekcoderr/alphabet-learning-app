@@ -9947,23 +9947,27 @@ h4,
   }
 
   .child-home-map-stage .adventure-map-board {
-    padding: 30px 8px 0;
+    padding: 26px 8px 0;
+  }
+
+  .child-home-map-stage .adventure-islands-grid {
+    gap: 2px;
   }
 
   .child-home-map-stage .island-art-wrap {
-    width: clamp(3.9rem, 9.2dvh, 5.2rem);
+    width: clamp(3.6rem, 8.4dvh, 4.7rem);
   }
 
   .child-home-map-stage .island-node-active .island-art-wrap {
-    width: clamp(4.5rem, 10.2dvh, 5.8rem);
+    width: clamp(4.1rem, 9.2dvh, 5.2rem);
   }
 
   .child-home-map-stage .island-art-wrap.island-art-forest {
-    width: clamp(3.2rem, 7.2dvh, 4.2rem);
+    width: clamp(3.1rem, 6.8dvh, 4rem);
   }
 
   .child-home-map-stage .adventure-row-center {
-    margin: -22px 0;
+    margin: -10px 0;
   }
 
   .child-home-map-stage .island-olam-heading {
