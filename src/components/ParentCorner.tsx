@@ -129,7 +129,7 @@ interface ParentCornerProps {
   onExitToChildHome?: () => void;
   onUpdateProfile: (profile: ChildProfileData) => void;
   onUpdateDailyLimit: (minutes: 10 | 15 | 20) => void;
-  onUpdateActiveWorld: (worldId: 1 | 2 | 3 | 4 | 5) => void;
+  onUpdateActiveWorld: (worldId: 0 | 1 | 2 | 3 | 4 | 5) => void;
   onResetTodayTimer: () => void;
   onOpenSurvey: () => void;
   onReplayOnboarding: () => void;
@@ -786,12 +786,13 @@ export function ParentCorner({
                   <h3 style={{ margin: 0 }}>Faol Olam tanlovi</h3>
                   <select
                     className="parent-select"
-                    value={state.activeWorldId}
+                    value={state.world0Active ? 0 : state.activeWorldId}
                     onChange={(e) =>
-                      onUpdateActiveWorld(Number(e.target.value) as 1 | 2 | 3 | 4 | 5)
+                      onUpdateActiveWorld(Number(e.target.value) as 0 | 1 | 2 | 3 | 4 | 5)
                     }
                     aria-label="Faol olamni tanlash"
                   >
+                    <option value={0}>0-olam: Harflar o‘rmoni (O, A, N, M, I)</option>
                     {READING_WORLDS.map((world) => (
                       <option key={world.worldId} value={world.worldId}>
                         {world.titleUz}

@@ -98,6 +98,13 @@ export function resolveRecommendedWorldFromStage(
 }
 
 /**
+ * Route children who do not yet recognize letters directly into 0-olam: «Harflar o‘rmoni».
+ */
+export function shouldStartInWorld0FromStage(stage: OnboardingChildStage): boolean {
+  return stage === 'no_letters_yet';
+}
+
+/**
  * Steps 1-3 require a single-tap card selection; step 4 (contact) is optional.
  */
 export function isStrategicStepComplete(

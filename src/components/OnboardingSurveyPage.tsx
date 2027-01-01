@@ -9,6 +9,7 @@ import {
   ONBOARDING_STAGE_OPTIONS,
   resolveRecommendedWorldFromStage,
   saveStrategicOnboardingAnswers,
+  shouldStartInWorld0FromStage,
   type StrategicOnboardingAnswers,
 } from '../logic/onboarding';
 import {
@@ -32,7 +33,11 @@ interface OnboardingSurveyPageProps {
   publicId?: string;
   isGuest?: boolean;
   initialSurvey?: SurveyData | null;
-  onComplete: (result: { surveyData: SurveyData; recommendedWorldId: 1 | 2 | 3 | 4 | 5 }) => void;
+  onComplete: (result: {
+    surveyData: SurveyData;
+    recommendedWorldId: 1 | 2 | 3 | 4 | 5;
+    recommendWorld0?: boolean;
+  }) => void;
   onCancelEdit?: () => void;
 }
 
@@ -181,6 +186,7 @@ export function OnboardingSurveyPage({
     onComplete({
       surveyData,
       recommendedWorldId: resolveRecommendedWorldFromStage(childStage),
+      recommendWorld0: shouldStartInWorld0FromStage(childStage),
     });
   };
 
@@ -460,6 +466,7 @@ export function OnboardingSurveyPage({
                         onComplete({
                           surveyData: buildSurveyDataFromStrategic(answers, initialSurvey),
                           recommendedWorldId: resolveRecommendedWorldFromStage(resolvedStage),
+                          recommendWorld0: shouldStartInWorld0FromStage(resolvedStage),
                         });
                       }}
                     >

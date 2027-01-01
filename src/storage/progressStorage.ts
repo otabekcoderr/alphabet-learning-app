@@ -19,6 +19,13 @@ import {
 import { clearPinLockout, sha256Hex, type PinLockoutState } from '../logic/pin';
 import { clampDailyLimitMinutes, DEFAULT_DAILY_LIMIT_MINUTES } from '../logic/wordPoolEngine';
 import {
+  createInitialWorld0Progress,
+  isValidWorld0ProgressShape,
+  mergeWorld0Progress,
+  normalizeWorld0Progress,
+  type World0ProgressState,
+} from '../logic/world0Engine';
+import {
   DEFAULT_UZBEK_SCRIPT_MODE,
   isValidUzbekScriptMode,
   normalizeUzbekScriptMode,
@@ -107,6 +114,9 @@ export interface AlifboState {
   // Subscription free-tier daily round counter (optional for backward compatibility)
   dailyRoundsDate?: string;
   dailyRoundsCompleted?: number;
+  // 0-olam: Harflar o'rmoni (optional for backward compatibility)
+  world0Active?: boolean;
+  world0Progress?: World0ProgressState;
 }
 
 export function createDefaultProfile(): ChildProfileData {
@@ -180,6 +190,8 @@ export function createInitialState(): AlifboState {
     racedWordIdsToday: [],
     dailyRoundsDate: '',
     dailyRoundsCompleted: 0,
+    world0Active: false,
+    world0Progress: createInitialWorld0Progress(),
   };
 }
 
@@ -619,6 +631,8 @@ function normalizeLoadedState(rawObj: Record<string, unknown>, parsed: AlifboSta
         racedWordIdsToday,
         dailyRoundsDate: isSameRoundsDay ? rawRoundsDate : '',
         dailyRoundsCompleted,
+        world0Active: typeof rawObj.world0Active === 'boolean' ? rawObj.world0Active : false,
+        world0Progress: normalizeWorld0Progress(rawObj.world0Progress),
       };
     })(),
   };
@@ -686,7 +700,9 @@ function isValidState(value: unknown): value is AlifboState {
     (obj.dailyRoundsCompleted !== undefined &&
       (typeof obj.dailyRoundsCompleted !== 'number' ||
         !Number.isFinite(obj.dailyRoundsCompleted) ||
-        obj.dailyRoundsCompleted < 0))
+        obj.dailyRoundsCompleted < 0)) ||
+    (obj.world0Active !== undefined && typeof obj.world0Active !== 'boolean') ||
+    !isValidWorld0ProgressShape(obj.world0Progress)
   ) {
     return false;
   }
@@ -978,7 +994,8 @@ export function hasMeaningfulLearningProgress(state: AlifboState): boolean {
     state.totalStars > 0 ||
     state.totalEffortStars > 0 ||
     state.completedSessionsCount > 0 ||
-    state.surveyData !== null
+    state.surveyData !== null ||
+    Boolean(state.world0Progress && state.world0Progress.completedLessonIds.length > 0)
   );
 }
 
@@ -1404,6 +1421,8 @@ export function mergeAlifboStates(params: {
       parentBonusMinutesToday: mergedParentBonusMinutesToday,
       softCapGraceUsedDate: mergedSoftCapGraceUsedDate,
       racedWordIdsToday: mergedRacedWordIdsToday,
+      world0Active: remoteState.world0Active ?? guestState.world0Active ?? false,
+      world0Progress: mergeWorld0Progress(remoteState.world0Progress, guestState.world0Progress),
     },
   };
 }

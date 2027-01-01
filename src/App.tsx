@@ -60,6 +60,12 @@ import {
   type MemoryMatchDifficulty,
 } from './logic/memoryMatchEngine';
 import {
+  createInitialWorld0Progress,
+  recordWorld0LessonCompleted,
+  shouldCountWorld0LessonTowardFreeRoundCap,
+} from './logic/world0Engine';
+import type { World0LessonId } from './data/world0Curriculum';
+import {
   addPracticedSeconds,
   clampDailyLimitMinutes,
   recordLetterHintTap,
@@ -154,6 +160,9 @@ const LazyMemoryMatchGame = lazy(() =>
 const LazyLetterIslandGame = lazy(() =>
   import('./components/games/LetterIslandGame').then((m) => ({ default: m.LetterIslandGame })),
 );
+const LazyWorld0Player = lazy(() =>
+  import('./components/games/World0Player').then((m) => ({ default: m.World0Player })),
+);
 const LazySoftCapModal = lazy(() =>
   import('./components/games/SoftCapModal').then((m) => ({ default: m.SoftCapModal })),
 );
@@ -185,7 +194,7 @@ function ScreenLoadingFallback() {
   );
 }
 
-type ViewTab = 'home' | 'alphabet' | 'lesson' | 'race' | 'mistake' | 'memory' | 'island' | 'parent';
+type ViewTab = 'home' | 'world0' | 'alphabet' | 'lesson' | 'race' | 'mistake' | 'memory' | 'island' | 'parent';
 type GateView = { screen: 'welcome' } | { screen: 'auth'; mode: 'signup' | 'login' };
 
 function mapAuthErrorCodeToUz(code: string): string {
@@ -231,6 +240,10 @@ export function App() {
   const [memoryDifficulty, setMemoryDifficulty] = useState<MemoryMatchDifficulty>('easy');
   const [memorySessionKey, setMemorySessionKey] = useState(0);
   const [islandSessionKey, setIslandSessionKey] = useState(0);
+  const [world0SessionKey, setWorld0SessionKey] = useState(0);
+  const [world0InitialLessonId, setWorld0InitialLessonId] = useState<World0LessonId | undefined>(
+    undefined,
+  );
   const [softCapModalMode, setSoftCapModalMode] = useState<'gentle_nudge' | 'sleep_cap' | null>(null);
   const [restChosenDate, setRestChosenDate] = useState<string | null>(null);
   const [pinIntent, setPinIntent] = useState<'parent_corner' | 'bonus_time'>('parent_corner');
@@ -762,6 +775,7 @@ export function App() {
   useEffect(() => {
     setPwaReloadDeferral(
       tab === 'lesson' ||
+        tab === 'world0' ||
         tab === 'race' ||
         tab === 'mistake' ||
         tab === 'memory' ||
@@ -773,6 +787,7 @@ export function App() {
   useEffect(() => {
     if (
       (tab !== 'lesson' || bismillahPending) &&
+      tab !== 'world0' &&
       tab !== 'race' &&
       tab !== 'mistake' &&
       tab !== 'memory' &&
@@ -877,7 +892,7 @@ export function App() {
       setSessionItems(items);
       setLessonSessionKey((prev) => prev + 1);
       setBismillahPending(state.bismillahAlhamdulillahEnabled);
-      setState((prev) => ({ ...prev, activeWorldId: worldId }));
+      setState((prev) => ({ ...prev, activeWorldId: worldId, world0Active: false }));
       setTab('lesson');
     },
     [state.wordProgress, state.letterHintCounts, state.bismillahAlhamdulillahEnabled],
@@ -1025,6 +1040,53 @@ export function App() {
     if (checkFreeDailyLimitAndGate()) return false;
     return attemptSoftCapGuardedAction(startLetterIslandImmediate);
   }, [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startLetterIslandImmediate]);
+
+  const startWorld0Immediate = useCallback((forcedLessonId?: World0LessonId) => {
+    setWorld0InitialLessonId(forcedLessonId);
+    setWorld0SessionKey((prev) => prev + 1);
+    setBismillahPending(false);
+    setState((prev) => (prev.world0Active ? prev : { ...prev, world0Active: true }));
+    setTab('world0');
+  }, []);
+
+  const startWorld0 = useCallback(
+    (forcedLessonId?: World0LessonId): boolean => {
+      if (checkFreeDailyLimitAndGate()) return false;
+      return attemptSoftCapGuardedAction(() => startWorld0Immediate(forcedLessonId));
+    },
+    [checkFreeDailyLimitAndGate, attemptSoftCapGuardedAction, startWorld0Immediate],
+  );
+
+  const handleWorld0LessonCompleted = useCallback(
+    (payload: { lessonId: World0LessonId; masteryFirstTryScore?: number }) => {
+      const today = getLocalDateString();
+      const countTowardRoundCap = shouldCountWorld0LessonTowardFreeRoundCap(payload.lessonId);
+      setState((prev) => {
+        const nextW0 = recordWorld0LessonCompleted(prev.world0Progress, {
+          lessonId: payload.lessonId,
+          masteryFirstTryScore: payload.masteryFirstTryScore,
+          nowIso: new Date().toISOString(),
+        });
+        const sameDay = Boolean(prev.dailyRoundsDate) && (prev.dailyRoundsDate ?? '') >= today;
+        return {
+          ...prev,
+          world0Progress: nextW0,
+          world0Active: payload.lessonId === 6 ? false : true,
+          activeWorldId: payload.lessonId === 6 ? 1 : prev.activeWorldId,
+          totalEffortStars: prev.totalEffortStars + (payload.lessonId === 6 ? 3 : 1),
+          practiceDates: recordPracticeDate(prev.practiceDates, today),
+          ...(countTowardRoundCap
+            ? {
+                completedSessionsCount: prev.completedSessionsCount + 1,
+                dailyRoundsDate: today,
+                dailyRoundsCompleted: (sameDay ? (prev.dailyRoundsCompleted ?? 0) : 0) + 1,
+              }
+            : {}),
+        };
+      });
+    },
+    [],
+  );
 
   const handleRequestParentBonus = useCallback(() => {
     setSoftCapModalMode(null);
@@ -1779,10 +1841,11 @@ export function App() {
           publicId={displayPublicId}
           isGuest={isGuest}
           initialSurvey={editingSurvey ? state.surveyData : null}
-          onComplete={({ surveyData, recommendedWorldId }) => {
+          onComplete={({ surveyData, recommendedWorldId, recommendWorld0 }) => {
             if (!editingSurvey) {
               trackEvent('onboarding_complete');
             }
+            const shouldEnterWorld0 = Boolean(recommendWorld0);
             setEditingSurvey(false);
             setRoundWorldId(recommendedWorldId);
             setState((prev) => ({
@@ -1790,7 +1853,14 @@ export function App() {
               surveyData,
               dailyLimitMinutes: surveyData.dailyLimitMinutes,
               activeWorldId: recommendedWorldId,
+              world0Active: shouldEnterWorld0,
             }));
+            if (shouldEnterWorld0) {
+              setWorld0InitialLessonId(1);
+              setWorld0SessionKey((prev) => prev + 1);
+              setBismillahPending(false);
+              setTab('world0');
+            }
           }}
           onCancelEdit={() => {
             if (editingSurvey && state.surveyData !== null) {
@@ -2015,6 +2085,26 @@ export function App() {
     );
   }
 
+  // Full-screen 0-olam: «Harflar o‘rmoni» (0.1: O, A, N, M, I)
+  if (tab === 'world0') {
+    return (
+      <Suspense fallback={<ScreenLoadingFallback />}>
+        <LazyWorld0Player
+          key={`world0-${world0SessionKey}`}
+          progress={state.world0Progress ?? createInitialWorld0Progress()}
+          initialLessonId={world0InitialLessonId}
+          seed={`${getLocalDateString()}-w0-${world0SessionKey}`}
+          onLessonCompleted={handleWorld0LessonCompleted}
+          onGoToWorld1={() => {
+            setState((prev) => ({ ...prev, world0Active: false, activeWorldId: 1 }));
+            startWorldRound(1);
+          }}
+          onExit={goToChildHome}
+        />
+      </Suspense>
+    );
+  }
+
   // Full-screen Game 5 — «Harf orolchasi» (`LetterIslandGame`: Chizish + Egizak tovushlar + Ö Ğ Ş Ç)
   if (tab === 'island') {
     return (
@@ -2184,7 +2274,11 @@ export function App() {
             setState((prev) => ({ ...prev, dailyLimitMinutes: clampDailyLimitMinutes(minutes) }))
           }
           onUpdateActiveWorld={(worldId) =>
-            setState((prev) => ({ ...prev, activeWorldId: worldId }))
+            setState((prev) =>
+              worldId === 0
+                ? { ...prev, world0Active: true }
+                : { ...prev, world0Active: false, activeWorldId: worldId },
+            )
           }
           onResetTodayTimer={() =>
             setState((prev) => ({
@@ -2287,9 +2381,12 @@ export function App() {
           childName={state.profile.name}
           seenWordIds={state.seenWordIds}
           activeWorldId={state.activeWorldId}
+          world0Active={Boolean(state.world0Active)}
+          world0Progress={state.world0Progress}
           screenTime={screenTime}
           hasActiveSubscription={hasActiveSubscription}
           onLockedWorldTap={handleLockedWorldTap}
+          onStartWorld0={() => startWorld0()}
           onStartWorldRound={startWorldRound}
           onStartTrainRace={(worldId) => startTrainRace(worldId)}
           onStartZukkoMistake={(worldId) => startZukkoMistake(worldId)}

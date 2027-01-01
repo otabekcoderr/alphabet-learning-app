@@ -1,0 +1,821 @@
+/* ==========================================================================
+   0-olam: «Harflar o‘rmoni» (0.1: O, A, N, M, I) — Child-First 100dvh Shell
+   Strictly follows DESIGN.md tokens, 0 inline SVG art, >= 56px child targets.
+   ========================================================================== */
+
+.world0-page {
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1dvh, 10px);
+  padding: max(8px, var(--safe-top, 0px)) var(--shell-pad-x, 16px)
+    max(10px, var(--safe-bottom, 0px));
+  background: linear-gradient(180deg, var(--bg-cream, #FFFBF2) 0%, #ECFDF5 100%);
+}
+
+/* 6-Lesson Strip */
+.w0-lesson-strip {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(5px, 1.4vw, 10px);
+  flex-shrink: 0;
+}
+
+.w0-lesson-pill {
+  min-height: 44px;
+  padding: 4px 6px;
+  border-radius: 14px;
+  border: 2px solid var(--border-warm, #EDE2CE);
+  border-bottom-width: 4px;
+  background: var(--surface, #FFFFFF);
+  color: var(--text-teal, #134E4A);
+  font-family: var(--font-display);
+  font-size: clamp(0.95rem, 2.4vw, 1.15rem);
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.w0-lesson-pill:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.w0-lesson-pill.is-done {
+  background: #ECFDF5;
+  border-color: var(--emerald, #059669);
+  border-bottom-color: var(--emerald-dark, #065F46);
+  color: var(--emerald-dark, #065F46);
+}
+
+.w0-lesson-pill.is-active {
+  background: #FFF7ED;
+  border-color: var(--orange, #F97316);
+  border-bottom-color: var(--orange-dark, #C2410C);
+  color: var(--orange-dark, #C2410C);
+}
+
+.w0-lesson-pill.is-locked {
+  opacity: 0.52;
+  cursor: not-allowed;
+  background: #F8FAFC;
+  border-color: #CBD5E1;
+  border-bottom-color: #94A3B8;
+  color: #64748B;
+}
+
+/* Main Stage */
+.w0-stage-main,
+.w0-victory-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.w0-card-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(8px, 1.4dvh, 14px);
+  padding: clamp(10px, 1.8dvh, 18px) clamp(12px, 2.2vw, 22px);
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2px solid var(--border-warm, #EDE2CE);
+  box-shadow: 0 12px 28px rgba(19, 78, 74, 0.07);
+  box-sizing: border-box;
+}
+
+.w0-prompt-banner {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: clamp(1.05rem, 2.6vw, 1.38rem);
+  font-weight: 700;
+  color: var(--text-teal, #134E4A);
+  line-height: 1.25;
+}
+
+/* Step 1: Listen */
+.w0-listen-pair {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 2dvh, 18px);
+}
+
+.w0-letter-hero-btn {
+  width: min(100%, 260px);
+  min-height: 132px;
+  padding: clamp(12px, 2dvh, 18px) 20px;
+  border-radius: 26px;
+  border: 3px solid var(--border-warm, #EDE2CE);
+  border-bottom-width: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.w0-letter-hero-btn:active {
+  transform: translateY(3px);
+}
+
+.w0-letter-hero-btn.is-vowel {
+  background: var(--vowel-bg, #FFF1F2);
+  border-color: var(--vowel, #EF4444);
+  border-bottom-color: #B91C1C;
+  color: #B91C1C;
+}
+
+.w0-letter-hero-btn.is-consonant {
+  background: var(--consonant-bg, #EFF6FF);
+  border-color: var(--consonant, #2563EB);
+  border-bottom-color: #1D4ED8;
+  color: #1D4ED8;
+}
+
+.w0-letter-hero-glyph {
+  font-family: var(--font-display);
+  font-size: clamp(3.1rem, 9dvh, 4.8rem);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.w0-letter-hero-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.w0-listen-art-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 22px;
+  background: var(--bg-cream, #FFFBF2);
+  border: 2px solid var(--border-warm, #EDE2CE);
+}
+
+.w0-listen-art-img {
+  width: clamp(78px, 16dvh, 128px);
+  height: clamp(78px, 16dvh, 128px);
+  object-fit: contain;
+}
+
+.w0-audio-pill-btn {
+  min-height: 46px;
+  padding: 6px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.95rem;
+}
+
+.w0-bottom-action-row {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.w0-primary-btn {
+  width: min(100%, 360px);
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: clamp(1.02rem, 2.2vw, 1.18rem);
+}
+
+.w0-primary-btn.is-locked,
+.w0-ctrl-btn.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Step 2: TraceCanvas */
+.w0-trace-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.w0-trace-chip-btn {
+  min-height: 56px;
+  padding: 5px 14px 5px 8px;
+  border-radius: 999px;
+  border: 2px solid var(--border-warm, #EDE2CE);
+  border-bottom-width: 4px;
+  background: var(--bg-cream, #FFFBF2);
+  color: var(--text-teal, #134E4A);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.w0-trace-chip-img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.w0-trace-status {
+  flex: 1 1 160px;
+  text-align: right;
+  font-family: var(--font-display);
+  font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+  font-weight: 700;
+  color: var(--text-teal, #134E4A);
+}
+
+.w0-trace-canvas-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: min(100%, 340px);
+  max-height: 46dvh;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.w0-trace-canvas-wrap .trace-canvas-container {
+  width: 100%;
+  height: 100%;
+}
+
+.w0-trace-controls {
+  width: 100%;
+  max-width: 520px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.w0-ctrl-btn {
+  min-height: 56px;
+  padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: clamp(0.88rem, 2.3vw, 1.02rem);
+}
+
+/* Step 3: Blend Wagons */
+.w0-blend-track {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 3vw, 22px);
+  transition: gap 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.w0-blend-track.is-joined {
+  gap: 6px;
+}
+
+.w0-wagon-btn {
+  position: relative;
+  width: clamp(118px, 34vw, 176px);
+  min-height: 92px;
+  padding: 12px 10px;
+  border-radius: 22px;
+  border: 3px solid var(--orange, #F97316);
+  border-bottom-width: 6px;
+  background: #FFF7ED;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+}
+
+.w0-wagon-right {
+  border-color: var(--emerald, #059669);
+  border-bottom-color: var(--emerald-dark, #065F46);
+  background: #ECFDF5;
+}
+
+.w0-wagon-btn.is-waiting {
+  opacity: 0.72;
+}
+
+.w0-wagon-btn.is-ready {
+  transform: translateY(-2px);
+}
+
+.w0-wagon-btn:active {
+  transform: translateY(2px);
+}
+
+.w0-wagon-bg-img {
+  width: clamp(64px, 16vw, 88px);
+  height: clamp(42px, 10vw, 56px);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.w0-wagon-glyph {
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 6vw, 2.6rem);
+  font-weight: 800;
+  color: var(--text-teal, #134E4A);
+  line-height: 1;
+}
+
+.w0-blend-plus {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 4vw, 2.2rem);
+  font-weight: 800;
+  color: var(--orange-dark, #C2410C);
+}
+
+.w0-blend-result-slot {
+  min-height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.w0-blend-result-card {
+  min-height: 76px;
+  padding: 10px 22px;
+  border-radius: 22px;
+  border: 3px solid var(--emerald, #059669);
+  border-bottom-width: 6px;
+  background: #ECFDF5;
+  color: var(--emerald-dark, #065F46);
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+}
+
+.w0-blend-result-img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+}
+
+.w0-blend-result-word {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 6.5vw, 2.9rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.w0-blend-helper {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text-brown, #5C3A21);
+}
+
+/* Step 4: Pick & Mastery Gate */
+.w0-mastery-top-meta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.w0-mastery-badge,
+.w0-mastery-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.w0-mastery-badge {
+  background: #ECFDF5;
+  color: #065F46;
+  border: 1.5px solid #A7F3D0;
+}
+
+.w0-mastery-score-pill {
+  background: #FFFBEB;
+  color: #92400E;
+  border: 1.5px solid #FDE68A;
+}
+
+.w0-pick-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.w0-prompt-audio-hero,
+.w0-prompt-pic-hero,
+.w0-read-word-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-radius: 22px;
+  background: var(--bg-cream, #FFFBF2);
+  border: 2px solid var(--border-warm, #EDE2CE);
+}
+
+.w0-mascot-sm {
+  width: clamp(54px, 11dvh, 72px);
+  height: clamp(54px, 11dvh, 72px);
+  object-fit: contain;
+}
+
+.w0-prompt-pic-img {
+  width: clamp(70px, 14dvh, 102px);
+  height: clamp(70px, 14dvh, 102px);
+  object-fit: contain;
+}
+
+.w0-listen-action-btn {
+  min-height: 56px;
+  padding: 10px 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(1rem, 2.5vw, 1.15rem);
+}
+
+.w0-read-word-text {
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 7vw, 3.2rem);
+  font-weight: 800;
+  color: var(--text-teal, #134E4A);
+  letter-spacing: 0.05em;
+}
+
+.w0-hero-speaker-btn {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.w0-options-grid {
+  width: 100%;
+  max-width: 640px;
+  display: grid;
+  gap: clamp(10px, 2vw, 16px);
+}
+
+.w0-options-grid.w0-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.w0-options-grid.w0-cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.w0-option-shell {
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  border: 2px solid var(--border-warm, #EDE2CE);
+  border-bottom-width: 5px;
+  background: var(--surface, #FFFFFF);
+  overflow: hidden;
+  transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.w0-option-shell.is-correct {
+  border-color: var(--emerald, #059669);
+  border-bottom-color: var(--emerald-dark, #065F46);
+  background: #ECFDF5;
+}
+
+.w0-option-shell.is-hint {
+  border-color: var(--gold, #FBBF24);
+  border-bottom-color: var(--gold-dark, #D97706);
+  background: #FFFBEB;
+}
+
+.w0-option-shell.is-wobble {
+  animation: w0WarmWobble 0.42s ease;
+}
+
+@keyframes w0WarmWobble {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+.w0-option-select-btn {
+  width: 100%;
+  min-height: clamp(92px, 18dvh, 136px);
+  padding: 12px 8px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.w0-option-pic-img {
+  width: clamp(66px, 13dvh, 96px);
+  height: clamp(66px, 13dvh, 96px);
+  object-fit: contain;
+}
+
+.w0-option-glyph {
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 6.2vw, 2.85rem);
+  font-weight: 800;
+  color: var(--text-teal, #134E4A);
+  line-height: 1.05;
+}
+
+/* Dedicated non-overlapping audio bar below picture (rectsIntersect === false) */
+.w0-option-audio-bar {
+  display: flex;
+  justify-content: center;
+  padding: 4px 8px 8px;
+  border-top: 1.5px solid #F1ECE1;
+  background: #FFFDF8;
+}
+
+.w0-option-speaker-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid var(--border-warm, #EDE2CE);
+  border-bottom-width: 3px;
+  background: var(--surface, #FFFFFF);
+  color: var(--orange-dark, #C2410C);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Step 5: Lesson 6 Mini-Memory (3 pairs = 6 cards) */
+.w0-memory-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.w0-memory-counter {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #ECFDF5;
+  color: #065F46;
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 800;
+  border: 1.5px solid #A7F3D0;
+}
+
+.w0-memory-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 540px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 1.8vw, 14px);
+  align-content: center;
+}
+
+.w0-memory-card {
+  width: 100%;
+  height: 100%;
+  min-height: 82px;
+  border-radius: 20px;
+  border: 2.5px solid var(--border-warm, #EDE2CE);
+  border-bottom-width: 5px;
+  background: var(--surface, #FFFFFF);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.w0-memory-card.is-back {
+  background: linear-gradient(180deg, #FFFBEB 0%, #FEF3C7 100%);
+  border-color: var(--gold, #FBBF24);
+  border-bottom-color: var(--gold-dark, #D97706);
+}
+
+.w0-memory-card.is-matched {
+  background: #ECFDF5;
+  border-color: var(--emerald, #059669);
+  border-bottom-color: var(--emerald-dark, #065F46);
+}
+
+.w0-memory-card.is-hint {
+  border-color: var(--orange, #F97316);
+  border-bottom-color: var(--orange-dark, #C2410C);
+}
+
+.w0-memory-word {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 5vw, 2.2rem);
+  font-weight: 800;
+  color: var(--text-teal, #134E4A);
+}
+
+.w0-memory-img {
+  width: clamp(56px, 11dvh, 84px);
+  height: clamp(56px, 11dvh, 84px);
+  object-fit: contain;
+}
+
+/* Victory & Retry Cards */
+.w0-victory-card,
+.w0-retry-layout {
+  width: min(100%, 500px);
+  padding: clamp(16px, 2.6dvh, 26px) clamp(16px, 3vw, 28px);
+  border-radius: 28px;
+  background: var(--surface, #FFFFFF);
+  border: 2px solid var(--border-warm, #EDE2CE);
+  box-shadow: 0 18px 40px rgba(19, 78, 74, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: clamp(8px, 1.4dvh, 14px);
+}
+
+.w0-victory-img {
+  width: clamp(92px, 17dvh, 132px);
+  height: clamp(92px, 17dvh, 132px);
+  object-fit: contain;
+}
+
+.w0-victory-title,
+.w0-retry-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 4vw, 2rem);
+  color: var(--text-teal, #134E4A);
+}
+
+.w0-victory-copy,
+.w0-retry-copy {
+  margin: 0;
+  max-width: 42ch;
+  font-family: var(--font-body);
+  font-size: clamp(0.95rem, 2.2vw, 1.06rem);
+  font-weight: 700;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.w0-victory-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.w0-victory-btn {
+  width: 100%;
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 1.05rem;
+}
+
+/* Orientation-Aware Landscape Wide Screen (>= 960px landscape) */
+@media (min-width: 960px) and (orientation: landscape) {
+  .w0-listen-pair {
+    flex-direction: row;
+    gap: 28px;
+  }
+
+  .w0-memory-grid {
+    max-width: 660px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .w0-victory-card {
+    width: min(100%, 580px);
+  }
+
+  .w0-victory-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .w0-victory-actions > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .w0-victory-btn {
+    white-space: nowrap;
+  }
+}
+
+/* Compact small mobile (375x667 iPhone SE) */
+@media (max-height: 700px) {
+  .w0-card-stage {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+
+  .w0-letter-hero-btn {
+    min-height: 108px;
+    padding: 10px 16px;
+  }
+
+  .w0-trace-canvas-wrap {
+    max-height: 41dvh;
+  }
+
+  .w0-option-select-btn {
+    min-height: 80px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w0-option-shell.is-wobble {
+    animation: none;
+  }
+
+  .w0-lesson-pill,
+  .w0-letter-hero-btn,
+  .w0-wagon-btn,
+  .w0-option-shell,
+  .w0-memory-card {
+    transition: none;
+  }
+}
