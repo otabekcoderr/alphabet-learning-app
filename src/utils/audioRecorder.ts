@@ -15,7 +15,12 @@ import {
 import { playSfx, type SfxKind } from './soundEffects';
 
 const TARGET_SAMPLE_RATE = 16_000;
-export const STATIC_AUDIO_VERSION = '235';
+export const STATIC_AUDIO_VERSION = '236';
+
+export const PARENT_GATE_AUDIO_URLS = {
+  daily_limit: '/audio/instr_parent_gate_limit.mp3',
+  locked_world: '/audio/instr_parent_gate_locked.mp3',
+} as const;
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeAbortController: AbortController | null = null;

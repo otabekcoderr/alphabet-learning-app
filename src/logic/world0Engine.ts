@@ -537,3 +537,132 @@ export function getWorld0LessonTotalSteps(lessonId: World0LessonId): number {
   }
   return Math.max(1, total);
 }
+
+// ============================================================================
+// Mid-Lesson Resume (sessionStorage) & Uninterruptible Step-Advance Guard
+// ============================================================================
+
+export const WORLD0_ACTIVE_STEP_STORAGE_KEY = 'alifbo_world0_active_step_v1';
+export const WORLD0_ADVANCE_MAX_WAIT_MS = 2200;
+
+function resolveSessionStorageSafe(storage?: Storage | null): Storage | null {
+  if (storage !== undefined) return storage;
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWorld0ActiveStep(
+  lessonId: World0LessonId,
+  stepIndex: number,
+  storage?: Storage | null,
+): void {
+  const ss = resolveSessionStorageSafe(storage);
+  if (!ss) return;
+  try {
+    const lesson = getWorld0Lesson(lessonId);
+    const safeIdx = Math.max(0, Math.min(lesson.steps.length - 1, Math.trunc(stepIndex)));
+    ss.setItem(
+      WORLD0_ACTIVE_STEP_STORAGE_KEY,
+      JSON.stringify({ lessonId, stepIndex: safeIdx }),
+    );
+  } catch {
+    // Ignore storage quota or security errors
+  }
+}
+
+export function loadWorld0ActiveStep(
+  storage?: Storage | null,
+): { lessonId: World0LessonId; stepIndex: number } | null {
+  const ss = resolveSessionStorageSafe(storage);
+  if (!ss) return null;
+  try {
+    const raw = ss.getItem(WORLD0_ACTIVE_STEP_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { lessonId?: unknown; stepIndex?: unknown };
+    if (!isWorld0LessonId(parsed?.lessonId)) return null;
+    if (
+      typeof parsed.stepIndex !== 'number' ||
+      !Number.isInteger(parsed.stepIndex) ||
+      parsed.stepIndex < 0
+    ) {
+      return null;
+    }
+    const lesson = getWorld0Lesson(parsed.lessonId);
+    const safeIdx = Math.min(lesson.steps.length - 1, parsed.stepIndex);
+    return { lessonId: parsed.lessonId, stepIndex: safeIdx };
+  } catch {
+    return null;
+  }
+}
+
+export function clearWorld0ActiveStep(storage?: Storage | null): void {
+  const ss = resolveSessionStorageSafe(storage);
+  if (!ss) return;
+  try {
+    ss.removeItem(WORLD0_ACTIVE_STEP_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export interface World0StepAdvanceGuard {
+  /** True while transitioning to the next question/step — extra taps must be ignored. */
+  isAdvancing(): boolean;
+  /**
+   * Schedule an uninterruptible step advance that CANNOT be cancelled by subsequent
+   * audio playback, picture clicks, or audio errors, and is capped by `maxWaitMs`.
+   */
+  schedule(onAdvance: () => void, delayMs: number): boolean;
+  /** Cancel only on explicit unmount, exit, or lesson switch. */
+  cancelAll(): void;
+}
+
+export function createWorld0StepAdvanceGuard(
+  maxWaitMs: number = WORLD0_ADVANCE_MAX_WAIT_MS,
+): World0StepAdvanceGuard {
+  let advancing = false;
+  let primaryTimer: ReturnType<typeof setTimeout> | null = null;
+  let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimersOnly = () => {
+    if (primaryTimer !== null) {
+      clearTimeout(primaryTimer);
+      primaryTimer = null;
+    }
+    if (fallbackTimer !== null) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+  };
+
+  return {
+    isAdvancing: () => advancing,
+    schedule: (onAdvance: () => void, delayMs: number) => {
+      if (advancing) return false;
+      advancing = true;
+      let fired = false;
+      const fireOnce = () => {
+        if (fired) return;
+        fired = true;
+        clearTimersOnly();
+        try {
+          onAdvance();
+        } finally {
+          advancing = false;
+        }
+      };
+      const clampedDelay = Math.max(0, Math.min(delayMs, maxWaitMs));
+      primaryTimer = setTimeout(fireOnce, clampedDelay);
+      fallbackTimer = setTimeout(fireOnce, maxWaitMs);
+      return true;
+    },
+    cancelAll: () => {
+      clearTimersOnly();
+      advancing = false;
+    },
+  };
+}

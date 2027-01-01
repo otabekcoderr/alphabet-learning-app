@@ -1,26 +1,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   WORLD0_LESSONS,
   WORLD0_MEMORY_PAIRS_01,
   collectWorld0AssetPaths,
   validateWorld0CurriculumInvariants,
 } from '../../data/world0Curriculum';
+import { PARENT_GATE_AUDIO_URLS } from '../../utils/audioRecorder';
 import { shouldStartInWorld0FromStage } from '../onboarding';
 import {
   WORLD0_MEMORY_HINT_MISMATCH_THRESHOLD,
   WORLD0_TAP_COOLDOWN_MS,
+  clearWorld0ActiveStep,
   createInitialWorld0Progress,
   createWorld0MasteryGateState,
   createWorld0MemoryState,
+  createWorld0StepAdvanceGuard,
   evaluateWorld0MasteryTap,
   isWorld0LessonUnlocked,
+  loadWorld0ActiveStep,
   mergeWorld0Progress,
   normalizeWorld0Progress,
   recordWorld0LessonCompleted,
   resolveNextWorld0LessonId,
   resolveWorld0MemoryMismatch,
+  saveWorld0ActiveStep,
   shouldCountWorld0LessonTowardFreeRoundCap,
   tapWorld0MemoryCard,
 } from '../world0Engine';
@@ -280,5 +285,69 @@ describe('0-olam: «Harflar o‘rmoni» (0.1: O, A, N, M, I) Curriculum & Engine
     expect(playerSrc).not.toContain('/api/stt');
     expect(playerSrc).toContain('stopActiveAudio');
     expect(playerSrc).toContain('audioOpIdRef');
+    expect(playerSrc).toContain('advanceGuardRef');
+  });
+
+  it('prevents advance deadlock when picture/replay is tapped 50ms after a correct answer and persists mid-lesson step in sessionStorage', () => {
+    vi.useFakeTimers();
+    try {
+      const guard = createWorld0StepAdvanceGuard(2200);
+      let stepIndex = 2;
+
+      // 1. Correct option tapped -> schedule uninterruptible step advance
+      expect(guard.isAdvancing()).toBe(false);
+      const scheduled = guard.schedule(() => {
+        stepIndex += 1;
+      }, 650);
+      expect(scheduled).toBe(true);
+      expect(guard.isAdvancing()).toBe(true);
+
+      // 2. 50ms later, child taps picture / replay button -> ignored by guard, cannot cancel advance!
+      vi.advanceTimersByTime(50);
+      expect(guard.isAdvancing()).toBe(true);
+      expect(guard.schedule(() => { stepIndex = 999; }, 100)).toBe(false);
+
+      // 3. Remaining 600ms passes -> step advances cleanly with 0% deadlock
+      vi.advanceTimersByTime(600);
+      expect(stepIndex).toBe(3);
+      expect(guard.isAdvancing()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Mid-lesson sessionStorage resume
+    const store = new Map<string, string>();
+    const mockSs = {
+      get length() { return store.size; },
+      clear: () => store.clear(),
+      getItem: (k: string) => store.get(k) ?? null,
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      removeItem: (k: string) => { store.delete(k); },
+      setItem: (k: string, v: string) => { store.set(k, v); },
+    } as Storage;
+
+    saveWorld0ActiveStep(3, 4, mockSs);
+    expect(loadWorld0ActiveStep(mockSs)).toEqual({ lessonId: 3, stepIndex: 4 });
+    clearWorld0ActiveStep(mockSs);
+    expect(loadWorld0ActiveStep(mockSs)).toBeNull();
+  });
+
+  it('ships genuine MP3 audio for ParentGateModal (daily_limit & locked_world) and wires stopActiveAudio without speechSynthesis', () => {
+    for (const url of Object.values(PARENT_GATE_AUDIO_URLS)) {
+      const diskPath = path.join(PUBLIC_DIR, url.replace(/^\//, ''));
+      expect(fs.existsSync(diskPath), `Missing ParentGate audio: ${url}`).toBe(true);
+      const buf = fs.readFileSync(diskPath);
+      expect(buf.length).toBeGreaterThan(20_000);
+      // Must be genuine MP3, never RIFF WAV disguised as .mp3
+      expect(buf.subarray(0, 4).toString('ascii')).not.toBe('RIFF');
+    }
+
+    const modalSrc = fs.readFileSync(
+      path.join(ROOT, 'src/components/ParentGateModal.tsx'),
+      'utf8',
+    );
+    expect(modalSrc).toContain('PARENT_GATE_AUDIO_URLS');
+    expect(modalSrc).toContain('stopActiveAudio');
+    expect(modalSrc).not.toMatch(/speechSynthesis/i);
   });
 });

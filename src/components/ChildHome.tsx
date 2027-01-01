@@ -341,16 +341,16 @@ export function ChildHome({
       {/* Hero 5-World Adventure Map + Tez kunda Syllable Forest (70%+ of screen) */}
       <section className="child-home-map-stage" aria-label="O‘qish olamlari xaritasi">
         <div className="home-map-stack">
-          <div className="adventure-map-board">
-            {/* Winding golden dotted S-trail connecting 0 -> 1 -> 2 -> 3 -> 4 -> 5 */}
+          <div className="adventure-map-board adventure-map-vertical">
+            {/* Winding golden dotted vertical Duolingo S-trail connecting 0 -> 1 -> 2 -> 3 -> 4 -> 5 */}
             <svg
               className="adventure-trail-svg"
-              viewBox="0 0 720 560"
+              viewBox="0 0 460 1140"
               preserveAspectRatio="none"
               aria-hidden="true"
             >
               <path
-                d="M 185 95 L 535 95 C 655 95, 655 275, 535 275 L 185 275 C 65 275, 65 455, 185 455 L 535 455"
+                d="M 230 95 C 230 165, 305 185, 305 285 C 305 385, 155 385, 155 475 C 155 565, 305 565, 305 665 C 305 765, 155 765, 155 855 C 155 945, 230 965, 230 1045"
                 fill="none"
                 stroke="#FDE68A"
                 strokeWidth="12"
@@ -358,7 +358,7 @@ export function ChildHome({
                 strokeDasharray="16 18"
               />
               <path
-                d="M 185 95 L 535 95 C 655 95, 655 275, 535 275 L 185 275 C 65 275, 65 455, 185 455 L 535 455"
+                d="M 230 95 C 230 165, 305 185, 305 285 C 305 385, 155 385, 155 475 C 155 565, 305 565, 305 665 C 305 765, 155 765, 155 855 C 155 945, 230 965, 230 1045"
                 fill="none"
                 stroke="#F59E0B"
                 strokeOpacity="0.45"
@@ -367,35 +367,41 @@ export function ChildHome({
                 strokeDasharray="16 18"
               />
               {[
-                { cx: 360, cy: 95 },
-                { cx: 360, cy: 275 },
-                { cx: 360, cy: 455 },
+                { cx: 332, cy: 208 },
+                { cx: 230, cy: 380 },
+                { cx: 230, cy: 570 },
+                { cx: 230, cy: 760 },
+                { cx: 192, cy: 950 },
               ].map((pt, i) => (
-                <g key={i} transform={`translate(${pt.cx - 14}, ${pt.cy - 14})`}>
+                <g key={i} transform={`translate(${pt.cx - 12}, ${pt.cy - 12})`}>
                   <path
-                    d="M14 2L17.4 9.1L25.2 10.2L19.6 15.7L20.9 23.5L14 19.8L7.1 23.5L8.4 15.7L2.8 10.2L10.6 9.1L14 2Z"
+                    d="M12 1.8L14.9 7.8L21.5 8.8L16.7 13.4L17.9 20L12 16.9L6.1 20L7.3 13.4L2.5 8.8L9.1 7.8L12 1.8Z"
                     fill="#FBBF24"
                     stroke="#D97706"
-                    strokeWidth="2"
+                    strokeWidth="1.8"
                     strokeLinejoin="round"
                   />
                 </g>
               ))}
             </svg>
 
-            <div className="adventure-islands-grid">
-              <div className="adventure-row-pair">
+            <div className="adventure-islands-grid adventure-vertical-path">
+              <div className="adventure-path-row path-offset-center">
                 {renderWorld0Node()}
+              </div>
+              <div className="adventure-path-row path-offset-right">
                 {READING_WORLDS[0] && renderIslandNode(READING_WORLDS[0], 1, 'island-pos-1')}
               </div>
-
-              <div className="adventure-row-pair">
-                {READING_WORLDS[2] && renderIslandNode(READING_WORLDS[2], 3, 'island-pos-3')}
+              <div className="adventure-path-row path-offset-left">
                 {READING_WORLDS[1] && renderIslandNode(READING_WORLDS[1], 2, 'island-pos-2')}
               </div>
-
-              <div className="adventure-row-pair">
+              <div className="adventure-path-row path-offset-right">
+                {READING_WORLDS[2] && renderIslandNode(READING_WORLDS[2], 3, 'island-pos-3')}
+              </div>
+              <div className="adventure-path-row path-offset-left">
                 {READING_WORLDS[3] && renderIslandNode(READING_WORLDS[3], 4, 'island-pos-4')}
+              </div>
+              <div className="adventure-path-row path-offset-center">
                 {READING_WORLDS[4] && renderIslandNode(READING_WORLDS[4], 5, 'island-pos-5')}
               </div>
             </div>

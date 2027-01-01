@@ -19,18 +19,23 @@ import {
 } from '../../data/world0Curriculum';
 import { resolveTraceGuideStrokes } from '../../logic/letterIslandEngine';
 import {
+  WORLD0_ADVANCE_MAX_WAIT_MS,
   WORLD0_HINT_WRONG_THRESHOLD,
   WORLD0_MEMORY_MISMATCH_DELAY_MS,
   WORLD0_TAP_COOLDOWN_MS,
+  clearWorld0ActiveStep,
   createWorld0MasteryGateState,
   createWorld0MemoryState,
+  createWorld0StepAdvanceGuard,
   deterministicShuffleWorld0,
   evaluateWorld0MasteryTap,
   getWorld0LessonTotalSteps,
   isWorld0LessonUnlocked,
+  loadWorld0ActiveStep,
   normalizeWorld0Progress,
   resolveNextWorld0LessonId,
   resolveWorld0MemoryMismatch,
+  saveWorld0ActiveStep,
   tapWorld0MemoryCard,
   type World0MasteryGateState,
   type World0MemoryState,
@@ -74,16 +79,28 @@ export function World0Player({
   const prefersReducedMotion = useReducedMotion() ?? false;
   const normProgress = useMemo(() => normalizeWorld0Progress(progress), [progress]);
 
-  const [lessonId, setLessonId] = useState<World0LessonId>(() => {
-    if (initialLessonId && isWorld0LessonUnlocked(normProgress, initialLessonId)) {
-      return initialLessonId;
+  const initialResume = useMemo(() => {
+    const saved = loadWorld0ActiveStep();
+    if (
+      saved &&
+      isWorld0LessonUnlocked(normProgress, saved.lessonId) &&
+      (!initialLessonId || initialLessonId === saved.lessonId)
+    ) {
+      return saved;
     }
-    return resolveNextWorld0LessonId(normProgress);
-  });
-  const [stepIndex, setStepIndex] = useState(0);
+    const targetLessonId =
+      initialLessonId && isWorld0LessonUnlocked(normProgress, initialLessonId)
+        ? initialLessonId
+        : resolveNextWorld0LessonId(normProgress);
+    return { lessonId: targetLessonId, stepIndex: 0 };
+  }, [initialLessonId, normProgress]);
+
+  const [lessonId, setLessonId] = useState<World0LessonId>(initialResume.lessonId);
+  const [stepIndex, setStepIndex] = useState<number>(initialResume.stepIndex);
   const [runNonce, setRunNonce] = useState(0);
   const [showVictory, setShowVictory] = useState(false);
   const [lastMasteryScore, setLastMasteryScore] = useState<number | null>(null);
+  const [isAdvancingStep, setIsAdvancingStep] = useState(false);
 
   // Per-step interactive state
   const [listenTapped, setListenTapped] = useState(false);
@@ -111,15 +128,11 @@ export function World0Player({
 
   const mountedRef = useRef(true);
   const audioOpIdRef = useRef(0);
-  const advanceTimerRef = useRef<number | null>(null);
+  const advanceGuardRef = useRef(createWorld0StepAdvanceGuard(WORLD0_ADVANCE_MAX_WAIT_MS));
   const wobbleTimerRef = useRef<number | null>(null);
   const memoryTimerRef = useRef<number | null>(null);
 
-  const clearTimers = useCallback(() => {
-    if (advanceTimerRef.current !== null) {
-      window.clearTimeout(advanceTimerRef.current);
-      advanceTimerRef.current = null;
-    }
+  const clearNonAdvanceTimers = useCallback(() => {
     if (wobbleTimerRef.current !== null) {
       window.clearTimeout(wobbleTimerRef.current);
       wobbleTimerRef.current = null;
@@ -130,15 +143,30 @@ export function World0Player({
     }
   }, []);
 
+  const clearAllTimersAndAdvance = useCallback(() => {
+    advanceGuardRef.current.cancelAll();
+    setIsAdvancingStep(false);
+    clearNonAdvanceTimers();
+  }, [clearNonAdvanceTimers]);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       audioOpIdRef.current += 1;
-      clearTimers();
+      clearAllTimersAndAdvance();
       stopActiveAudio();
     };
-  }, [clearTimers]);
+  }, [clearAllTimersAndAdvance]);
+
+  // Persist current lessonId + stepIndex in sessionStorage so accidental refresh resumes cleanly
+  useEffect(() => {
+    if (showVictory) {
+      clearWorld0ActiveStep();
+      return;
+    }
+    saveWorld0ActiveStep(lessonId, stepIndex);
+  }, [lessonId, stepIndex, showVictory]);
 
   // Preload static World 0.1 audio clips on mount
   useEffect(() => {
@@ -178,7 +206,8 @@ export function World0Player({
   // Reset per-step UI state cleanly when step changes
   const resetStepLocalState = useCallback(
     (nextStep: typeof currentStep, nextSeed: string) => {
-      clearTimers();
+      clearNonAdvanceTimers();
+      setIsAdvancingStep(false);
       setListenTapped(false);
       setTraceCompleted(false);
       setTraceResetEpoch((e) => e + 1);
@@ -205,7 +234,7 @@ export function World0Player({
         );
       }
     },
-    [clearTimers],
+    [clearNonAdvanceTimers],
   );
 
   // Initialize memory/mastery state on step entry & play gentle entry audio
@@ -268,7 +297,8 @@ export function World0Player({
 
   const finishCurrentLesson = useCallback(
     (masteryScore?: number) => {
-      clearTimers();
+      clearAllTimersAndAdvance();
+      clearWorld0ActiveStep();
       setShowVictory(true);
       setLastMasteryScore(typeof masteryScore === 'number' ? masteryScore : null);
       if (!prefersReducedMotion) {
@@ -280,22 +310,40 @@ export function World0Player({
         ...(typeof masteryScore === 'number' ? { masteryFirstTryScore: masteryScore } : {}),
       });
     },
-    [clearTimers, prefersReducedMotion, playStaticSafe, onLessonCompleted, lessonId],
+    [clearAllTimersAndAdvance, prefersReducedMotion, playStaticSafe, onLessonCompleted, lessonId],
   );
 
   const advanceToNextStep = useCallback(() => {
-    clearTimers();
+    clearNonAdvanceTimers();
     if (stepIndex + 1 >= lesson.steps.length) {
       finishCurrentLesson();
       return;
     }
     setStepIndex((i) => i + 1);
-  }, [clearTimers, stepIndex, lesson.steps.length, finishCurrentLesson]);
+  }, [clearNonAdvanceTimers, stepIndex, lesson.steps.length, finishCurrentLesson]);
+
+  const scheduleGuaranteedAdvance = useCallback(
+    (onAdvance: () => void, delayMs = STEP_ADVANCE_DELAY_MS) => {
+      setIsAdvancingStep(true);
+      advanceGuardRef.current.schedule(() => {
+        if (!mountedRef.current) return;
+        try {
+          onAdvance();
+        } finally {
+          if (mountedRef.current) {
+            setIsAdvancingStep(false);
+          }
+        }
+      }, delayMs);
+    },
+    [],
+  );
 
   const handleSelectLesson = (targetId: World0LessonId) => {
     if (!isWorld0LessonUnlocked(normProgress, targetId)) return;
     if (targetId === lessonId && !showVictory) return;
-    clearTimers();
+    clearAllTimersAndAdvance();
+    clearWorld0ActiveStep();
     stopActiveAudio();
     playFeedbackChime('pop');
     setShowVictory(false);
@@ -375,7 +423,7 @@ export function World0Player({
     opt: World0PickOption,
     step: World0PhonemicPickStep | World0DecodePickStep,
   ) => {
-    if (pickLocked || showVictory) return;
+    if (advanceGuardRef.current.isAdvancing() || pickLocked || showVictory) return;
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (nowMs - lastPickTapMsRef.current < WORLD0_TAP_COOLDOWN_MS) return;
     lastPickTapMsRef.current = nowMs;
@@ -405,18 +453,14 @@ export function World0Player({
     }
     const audioToPlay =
       step.kind === 'decode_pick' ? step.targetAudioUrl : opt.audioUrl;
+    // Audio plays fire-and-forget; step advance is guaranteed even if audio fails or is interrupted
     void playStaticSafe(audioToPlay);
-
-    advanceTimerRef.current = window.setTimeout(() => {
-      advanceTimerRef.current = null;
-      if (!mountedRef.current) return;
-      advanceToNextStep();
-    }, STEP_ADVANCE_DELAY_MS);
+    scheduleGuaranteedAdvance(() => advanceToNextStep(), STEP_ADVANCE_DELAY_MS);
   };
 
   // Mini-memory tap handler (Lesson 6, Step 1)
   const handleMemoryCardTap = (cardId: string) => {
-    if (!memoryState || showVictory) return;
+    if (!memoryState || showVictory || advanceGuardRef.current.isAdvancing()) return;
     const res = tapWorld0MemoryCard(memoryState, cardId);
     if (res.action === 'ignored') return;
     setMemoryState(res.state);
@@ -454,17 +498,20 @@ export function World0Player({
       void playStaticSafe(res.card.pair.audioUrl);
     }
     if (res.action === 'completed') {
-      advanceTimerRef.current = window.setTimeout(() => {
-        advanceTimerRef.current = null;
-        if (!mountedRef.current) return;
-        advanceToNextStep();
-      }, STEP_ADVANCE_DELAY_MS + 150);
+      scheduleGuaranteedAdvance(() => advanceToNextStep(), STEP_ADVANCE_DELAY_MS + 150);
     }
   };
 
   // Mastery gate tap handler (Lesson 6, Step 2 — anti-guess!)
   const handleMasteryOptionTap = (opt: World0PickOption) => {
-    if (masteryLocked || showVictory || currentStep.kind !== 'mastery_gate') return;
+    if (
+      advanceGuardRef.current.isAdvancing() ||
+      masteryLocked ||
+      showVictory ||
+      currentStep.kind !== 'mastery_gate'
+    ) {
+      return;
+    }
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const res = evaluateWorld0MasteryTap(
       masteryState,
@@ -500,9 +547,7 @@ export function World0Player({
     }
     void playStaticSafe(opt.audioUrl);
 
-    advanceTimerRef.current = window.setTimeout(() => {
-      advanceTimerRef.current = null;
-      if (!mountedRef.current) return;
+    scheduleGuaranteedAdvance(() => {
       setMasteryState(res.state);
       setCorrectOptId(null);
       setMasteryLocked(false);
@@ -516,7 +561,7 @@ export function World0Player({
   };
 
   const handleRetryMasteryGate = (step: World0MasteryGateStep) => {
-    clearTimers();
+    clearAllTimersAndAdvance();
     stopActiveAudio();
     playFeedbackChime('pop');
     setMasteryRetryNonce((n) => n + 1);
@@ -544,6 +589,7 @@ export function World0Player({
   const completedCount = normProgress.completedLessonIds.length;
 
   const handleReplayAudio = () => {
+    if (advanceGuardRef.current.isAdvancing()) return;
     if (showVictory) {
       void playStaticSafe(WORLD0_AUDIO.victory);
       return;
@@ -853,7 +899,11 @@ export function World0Player({
               <button
                 type="button"
                 className="btn-3d-cream w0-hero-speaker-btn"
-                onClick={() => void playStaticSafe(step.targetAudioUrl)}
+                disabled={isAdvancingStep}
+                onClick={() => {
+                  if (advanceGuardRef.current.isAdvancing()) return;
+                  void playStaticSafe(step.targetAudioUrl);
+                }}
                 aria-label="So‘zni eshitish"
               >
                 <Volume2 size={20} strokeWidth={2.5} aria-hidden="true" />
@@ -945,8 +995,10 @@ export function World0Player({
                     <button
                       type="button"
                       className="w0-option-speaker-btn"
+                      disabled={isAdvancingStep}
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (advanceGuardRef.current.isAdvancing()) return;
                         void playStaticSafe(opt.audioUrl);
                       }}
                       aria-label={`${opt.altUz} nomini eshitish`}
@@ -1160,7 +1212,8 @@ export function World0Player({
         progressPct={hudProgressPct}
         stars={completedCount}
         onExit={() => {
-          clearTimers();
+          clearAllTimersAndAdvance();
+          clearWorld0ActiveStep();
           stopActiveAudio();
           playFeedbackChime('pop');
           onExit();
@@ -1234,7 +1287,8 @@ export function World0Player({
                   className="btn-3d-emerald w0-victory-btn"
                   data-testid="w0-victory-world1"
                   onClick={() => {
-                    clearTimers();
+                    clearAllTimersAndAdvance();
+                    clearWorld0ActiveStep();
                     stopActiveAudio();
                     playFeedbackChime('pop');
                     onGoToWorld1();
@@ -1249,7 +1303,8 @@ export function World0Player({
                 type="button"
                 className="btn-3d-gold w0-victory-btn"
                 onClick={() => {
-                  clearTimers();
+                  clearAllTimersAndAdvance();
+                  clearWorld0ActiveStep();
                   stopActiveAudio();
                   playFeedbackChime('pop');
                   setShowVictory(false);
@@ -1266,7 +1321,8 @@ export function World0Player({
                 type="button"
                 className="btn-3d-cream w0-victory-btn"
                 onClick={() => {
-                  clearTimers();
+                  clearAllTimersAndAdvance();
+                  clearWorld0ActiveStep();
                   stopActiveAudio();
                   playFeedbackChime('pop');
                   onExit();

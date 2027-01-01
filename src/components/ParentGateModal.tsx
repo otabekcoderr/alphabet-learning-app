@@ -1,6 +1,12 @@
+import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { playFeedbackChime } from '../utils/audioRecorder';
-import { CloseIcon, Lock, ShieldCheck } from './Icons';
+import {
+  PARENT_GATE_AUDIO_URLS,
+  playFeedbackChime,
+  playStaticAudioChain,
+  stopActiveAudio,
+} from '../utils/audioRecorder';
+import { CloseIcon, Lock, ShieldCheck, Volume2 } from './Icons';
 
 export type ParentGateReason = 'locked_world' | 'daily_limit';
 
@@ -15,7 +21,7 @@ interface ParentGateModalProps {
 /**
  * Gentle 1-step Parental Gate shown when a child taps a locked world (2–5)
  * or exhausts the free daily practice limit (2 rounds / 10 min).
- * Keeps card numbers & payment forms strictly behind an explicit parent handoff.
+ * Includes spoken Uzbek VoiceLab guidance for 5-year-olds who cannot read yet.
  */
 export function ParentGateModal({
   reason,
@@ -26,14 +32,41 @@ export function ParentGateModal({
 }: ParentGateModalProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
   const isLockedWorld = reason === 'locked_world';
+  const audioUrl = PARENT_GATE_AUDIO_URLS[reason];
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const playGateAudio = () => {
+    setIsSpeaking(true);
+    void playStaticAudioChain([audioUrl]).finally(() => {
+      setIsSpeaking(false);
+    });
+  };
+
+  useEffect(() => {
+    let active = true;
+    setIsSpeaking(true);
+    void playStaticAudioChain([audioUrl]).finally(() => {
+      if (active) setIsSpeaking(false);
+    });
+    return () => {
+      active = false;
+      stopActiveAudio();
+    };
+  }, [audioUrl]);
+
+  const handleClose = () => {
+    stopActiveAudio();
+    playFeedbackChime('pop');
+    onClose();
+  };
 
   const heading = isLockedWorld
-    ? 'Ota-onangizni chaqiring'
-    : 'Bugungi bepul mashq tugadi!';
+    ? 'Bu olam hali yopiq — ota-onangni chaqir!'
+    : 'Bugungi bepul darslar tugadi — ota-onangni chaqir!';
 
   const description = isLockedWorld
-    ? `${worldTitle ? `«${worldTitle}»` : 'Bu olam'} obuna bilan ochiladi. Ota-onangiz bilan birga tariflarni ko‘rib, barcha 5 ta olamni ochishingiz mumkin.`
-    : 'Bugungi bepul 2 ta mashq yakunlandi! Davom etish va barcha 5 ta olamni ochish uchun ota-onangizni chaqiring.';
+    ? `${worldTitle ? `«${worldTitle}»` : 'Bu olam'} obuna bilan ochiladi. Ota-onangiz bilan birga tariflarni ko‘rib, barcha olamlarni ochishingiz mumkin.`
+    : 'Bugungi bepul darslar yakunlandi! Davom etish va barcha olamlarni ochish uchun ota-onangizni chaqiring.';
 
   return (
     <div
@@ -43,8 +76,7 @@ export function ParentGateModal({
       aria-labelledby="parent-gate-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
-          playFeedbackChime('pop');
-          onClose();
+          handleClose();
         }
       }}
     >
@@ -62,10 +94,7 @@ export function ParentGateModal({
           <button
             type="button"
             className="btn-circle-close"
-            onClick={() => {
-              playFeedbackChime('pop');
-              onClose();
-            }}
+            onClick={handleClose}
             aria-label="Yopish"
           >
             <CloseIcon size={18} />
@@ -79,6 +108,15 @@ export function ParentGateModal({
             className="parent-gate-mascot"
             draggable={false}
           />
+          <button
+            type="button"
+            className={`btn-3d-cream parent-gate-audio-btn ${isSpeaking ? 'is-speaking' : ''}`}
+            onClick={playGateAudio}
+            aria-label="Tushuntirishni qayta eshitish"
+            title="Qayta eshitish"
+          >
+            <Volume2 size={24} strokeWidth={2.5} aria-hidden="true" />
+          </button>
         </div>
 
         <h2 id="parent-gate-title" className="parent-gate-title">
@@ -89,7 +127,7 @@ export function ParentGateModal({
 
         <div className="parent-gate-note">
           <ShieldCheck size={16} color="#059669" aria-hidden="true" />
-          <span>1-olam va 29 harfli alifbo bepul · Avto-yechilish YO‘Q</span>
+          <span>0-olam, 1-olam va 29 harfli alifbo bepul · Avto-yechilish YO‘Q</span>
         </div>
 
         <div className="parent-gate-actions">
@@ -97,6 +135,7 @@ export function ParentGateModal({
             type="button"
             className="btn-3d-orange parent-gate-primary-btn"
             onClick={() => {
+              stopActiveAudio();
               playFeedbackChime('pop');
               onProceedToTariffs();
             }}
@@ -109,6 +148,7 @@ export function ParentGateModal({
               type="button"
               className="btn-3d-cream parent-gate-secondary-btn"
               onClick={() => {
+                stopActiveAudio();
                 playFeedbackChime('pop');
                 onPlayFreeWorld();
               }}
@@ -119,10 +159,7 @@ export function ParentGateModal({
             <button
               type="button"
               className="btn-3d-cream parent-gate-secondary-btn"
-              onClick={() => {
-                playFeedbackChime('pop');
-                onClose();
-              }}
+              onClick={handleClose}
             >
               Orqaga qaytish
             </button>
