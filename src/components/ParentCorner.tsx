@@ -8,8 +8,9 @@ import {
   READING_WORLDS,
 } from '../data/curriculum';
 import { getAlphabetMasterySummary } from '../logic/alphabetReview';
-import { getDisplayablePublicId, isGuestAccount } from '../logic/auth';
+import { getDisplayablePublicId, isGuestAccount, saveRemoteState } from '../logic/auth';
 import { getOnboardingOptionLabels } from '../logic/onboarding';
+import { buildParentThreeSentenceSummary } from '../logic/parentSummary';
 import { createLegalLinkHandler, LEGAL_PATHS, type LegalKind } from './LegalScreen';
 import {
   ARTICLES_BASE_PATH,
@@ -24,6 +25,7 @@ import {
   buildParentNotifications,
   fetchNotificationsData,
   saveReminderSettingsApi,
+  sendWeeklyReportTestApi,
   type AppNotificationAction,
   type RemoteReminderSettings,
   type ServerNotificationDto,
@@ -209,9 +211,55 @@ export function ParentCorner({
   const [notifDbConfigured, setNotifDbConfigured] = useState(false);
   const [serverNotifications, setServerNotifications] = useState<ServerNotificationDto[]>([]);
   const [reminderSettings, setReminderSettings] = useState<RemoteReminderSettings | null>(null);
+  const [summaryTestBusy, setSummaryTestBusy] = useState(false);
+  const [summaryTestMsg, setSummaryTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const isGuest = isGuestAccount(state.account);
   const displayPublicId = getDisplayablePublicId(state.account);
+
+  const flushStateBeforeWeeklyTest = useCallback(async () => {
+    if (isGuest) return;
+    try {
+      await saveRemoteState(state);
+    } catch {
+      // Best-effort sync before server-side summary generation
+    }
+  }, [isGuest, state]);
+
+  const handleSummaryWeeklyTest = useCallback(async () => {
+    if (summaryTestBusy || isGuest) return;
+    setSummaryTestBusy(true);
+    setSummaryTestMsg(null);
+    try {
+      await flushStateBeforeWeeklyTest();
+      const res = await sendWeeklyReportTestApi();
+      if (!res.ok) {
+        playFeedbackChime('soft-bonk');
+        setSummaryTestMsg({
+          ok: false,
+          text: res.errorUz || 'Sinov hisobotini yuborib bo‘lmadi.',
+        });
+        return;
+      }
+      playFeedbackChime('chime');
+      setSummaryTestMsg({
+        ok: true,
+        text: '3 jumlali sinov hisoboti Telegramingizga yuborildi.',
+      });
+    } finally {
+      setSummaryTestBusy(false);
+    }
+  }, [flushStateBeforeWeeklyTest, isGuest, summaryTestBusy]);
+
+  const openTelegramWeeklySettings = useCallback(() => {
+    playFeedbackChime('pop');
+    setActiveTab('settings');
+    window.setTimeout(() => {
+      document
+        .getElementById('parent-telegram-card')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }, []);
 
   const refreshNotificationCenter = useCallback(async () => {
     if (isGuest) {
@@ -312,6 +360,16 @@ export function ParentCorner({
       : null;
 
   const activeScriptMode = normalizeUzbekScriptMode(state.scriptMode);
+
+  const threeSentenceSummary = useMemo(
+    () =>
+      buildParentThreeSentenceSummary({
+        state,
+        wordCatalog: DYNAMIC_WORD_POOL,
+        todayDateStr: getLocalDateString(),
+      }),
+    [state],
+  );
 
   const headlineProblemLetters: string[] = problemGraphemes
     .slice(0, 5)
@@ -595,6 +653,116 @@ export function ParentCorner({
                   Rasm/Ism
                 </button>
               </div>
+            </section>
+
+            {/* Block 1.5: 3 jumlali ota-ona xulosasi */}
+            <section
+              className="parent-card parent-summary-card"
+              aria-labelledby="parent-summary-heading"
+            >
+              <div className="parent-summary-header">
+                <h2 id="parent-summary-heading" className="parent-summary-title">
+                  Haftalik 3 jumlali xulosa
+                </h2>
+                <p className="parent-summary-meta">
+                  {threeSentenceSummary.stats.activeDaysLast7 > 0
+                    ? `Oxirgi 7 kunda ${threeSentenceSummary.stats.activeDaysLast7} kun faol${
+                        threeSentenceSummary.stats.streakDays >= 2
+                          ? ` · Ketma-ket ${threeSentenceSummary.stats.streakDays} kun`
+                          : ''
+                      }`
+                    : 'Oxirgi 7 kunda hali mashq bo‘lmadi'}
+                </p>
+              </div>
+
+              <ol className="parent-summary-list">
+                {threeSentenceSummary.sentences.map((item, index) => (
+                  <li
+                    key={item.key}
+                    className={`parent-summary-item parent-summary-item-${item.key}`}
+                  >
+                    <span className="parent-summary-step-num" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <div className="parent-summary-copy">
+                      <h3 className="parent-summary-item-heading">{item.headingUz}</h3>
+                      <p className="parent-summary-item-body">{item.bodyUz}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+
+              <div className="parent-summary-tg-bar">
+                <div className="parent-summary-tg-copy">
+                  <strong className="parent-summary-tg-title">Haftalik Telegram hisoboti</strong>
+                  <p className="parent-summary-tg-sub">
+                    {isGuest
+                      ? 'Yakshanba kechqurun Telegramga olish uchun avval hisob yarating.'
+                      : !notifDbConfigured || !reminderSettings
+                        ? 'Telegram hisobotini sozlash uchun Sozlamalar bo‘limiga o‘ting.'
+                        : !reminderSettings.telegramLinked || reminderSettings.botBlocked
+                          ? 'Telegram botni ulang — har yakshanba soat 20:00 da shu 3 jumla boradi.'
+                          : reminderSettings.weeklyReportEnabled
+                            ? 'Yoqilgan — har yakshanba soat 20:00 da (Toshkent vaqti) yuboriladi.'
+                            : 'O‘chirilgan — xohlasangiz yakshanba kechqurun avtomatik olishni yoqing.'}
+                  </p>
+                </div>
+
+                <div className="parent-summary-tg-actions">
+                  {isGuest ? (
+                    <button
+                      type="button"
+                      className="btn-3d-emerald btn-compact parent-summary-btn"
+                      onClick={() => {
+                        playFeedbackChime('pop');
+                        onOpenGuestUpgrade();
+                      }}
+                    >
+                      Hisob yaratib ulash
+                    </button>
+                  ) : reminderSettings?.telegramLinked && !reminderSettings.botBlocked ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn-3d-emerald btn-compact btn-with-icon parent-summary-btn"
+                        disabled={summaryTestBusy}
+                        onClick={() => void handleSummaryWeeklyTest()}
+                      >
+                        <ExternalLink size={15} />
+                        <span>
+                          {summaryTestBusy ? 'Yuborilmoqda...' : 'Telegramga sinab yuborish'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-3d-cream btn-compact parent-summary-btn"
+                        onClick={openTelegramWeeklySettings}
+                      >
+                        Sozlash
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-3d-cream btn-compact parent-summary-btn"
+                      onClick={openTelegramWeeklySettings}
+                    >
+                      Telegramni sozlash
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {summaryTestMsg && (
+                <div
+                  className={`feedback-banner ${
+                    summaryTestMsg.ok ? 'feedback-success' : 'feedback-gentle'
+                  }`}
+                  style={{ marginTop: 10 }}
+                >
+                  {summaryTestMsg.text}
+                </div>
+              )}
             </section>
 
             {/* Block 2: 1 qarashda natija va qiyin so‘zlar */}
@@ -1546,11 +1714,13 @@ export function ParentCorner({
               </section>
 
               <TelegramReminderCard
+                id="parent-telegram-card"
                 isGuest={isGuest}
                 dbConfigured={notifDbConfigured}
                 settings={reminderSettings}
                 onSettingsUpdated={setReminderSettings}
                 onRefreshCenter={refreshNotificationCenter}
+                onBeforeWeeklyTest={flushStateBeforeWeeklyTest}
                 onOpenGuestUpgrade={onOpenGuestUpgrade}
               />
             </div>
@@ -1951,6 +2121,7 @@ export function ParentCorner({
         onRefreshCenter={refreshNotificationCenter}
         onMarkAllRead={handleMarkNotificationsRead}
         onNotificationAction={handleNotificationAction}
+        onBeforeWeeklyTest={flushStateBeforeWeeklyTest}
         onOpenGuestUpgrade={onOpenGuestUpgrade}
       />
     </div>

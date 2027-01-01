@@ -974,6 +974,66 @@ async function handleAdminPanelCallback(
   }
 }
 
+async function handleWeeklyReportToggleCallback(
+  botToken: string,
+  chatId: number,
+  tgUser: TelegramUser,
+  enabled: boolean,
+): Promise<void> {
+  if (tgUser.is_bot) return;
+  if (!isDbConfigured()) {
+    await sendTelegramMessage(botToken, chatId, "Ma’lumotlar bazasi hali ulanmagan.");
+    return;
+  }
+
+  await ensureSchema();
+  const sql = getSql();
+  const tgId = String(tgUser.id);
+  const chatIdStr = String(chatId);
+
+  const existing = (await sql`
+    SELECT id FROM users
+    WHERE telegram_id = ${tgId} OR telegram_chat_id = ${chatIdStr}
+    LIMIT 1
+  `) as Array<{ id: string }>;
+
+  if (!existing[0]) {
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      'Sizda hali ZukkoKids hisobi ulanmagan. Avval saytdan Telegram hisobingizni ulang.',
+    );
+    return;
+  }
+
+  await sql`
+    UPDATE users
+    SET
+      tg_weekly_report_enabled = ${enabled},
+      tg_bot_blocked = FALSE,
+      telegram_chat_id = ${chatIdStr},
+      consecutive_idle_weekly_reports = CASE WHEN ${enabled} THEN 0 ELSE consecutive_idle_weekly_reports END,
+      updated_at = NOW()
+    WHERE id = ${existing[0].id}
+  `;
+
+  if (enabled) {
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      '🔔 Haftalik 3 jumlali hisobot yoqildi! Har yakshanba soat <b>20:00</b> da (Toshkent vaqti) yuboriladi.',
+      [[{ text: '🔕 Haftalik hisobotni o‘chirish', callback_data: 'weekly_off' }]],
+    );
+  } else {
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      '🔕 Haftalik Telegram hisoboti o‘chirildi. Istalgan payt quyidagi tugma yoki saytdagi Ota-ona bo‘limidan qayta yoqishingiz mumkin.',
+      [[{ text: '🔔 Qayta yoqish', callback_data: 'weekly_on' }]],
+    );
+  }
+}
+
 export async function handleTelegramWebhook(request: Request): Promise<Response> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
   if (!botToken) {
@@ -1026,6 +1086,10 @@ export async function handleTelegramWebhook(request: Request): Promise<Response>
           await handleReminderCommandOrAction(botToken, cbChatId, cb.from, 'off');
         } else if (cb.data === 'rem_on') {
           await handleReminderCommandOrAction(botToken, cbChatId, cb.from, 'on');
+        } else if (cb.data === 'weekly_off') {
+          await handleWeeklyReportToggleCallback(botToken, cbChatId, cb.from, false);
+        } else if (cb.data === 'weekly_on') {
+          await handleWeeklyReportToggleCallback(botToken, cbChatId, cb.from, true);
         } else if (cb.data && /^rem_hr_(18|19|20|21)$/.test(cb.data)) {
           const hourVal = Number(cb.data.slice(-2));
           await handleReminderCommandOrAction(botToken, cbChatId, cb.from, 'hour', hourVal);

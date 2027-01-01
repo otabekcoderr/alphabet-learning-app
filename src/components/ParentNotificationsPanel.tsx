@@ -5,6 +5,7 @@ import {
   createTelegramLinkDeepLinkApi,
   fetchNotificationsData,
   saveReminderSettingsApi,
+  sendWeeklyReportTestApi,
   unlinkTelegramReminderApi,
   type AppNotificationAction,
   type AppNotificationItem,
@@ -14,27 +15,32 @@ import { playFeedbackChime } from '../utils/audioRecorder';
 import { Bell, BellOff, Check, CloseIcon, ExternalLink } from './Icons';
 
 interface TelegramReminderCardProps {
+  id?: string;
   isGuest: boolean;
   dbConfigured: boolean;
   settings: RemoteReminderSettings | null;
   onSettingsUpdated: (next: RemoteReminderSettings) => void;
   onRefreshCenter: () => Promise<void>;
   onOpenGuestUpgrade: () => void;
+  onBeforeWeeklyTest?: () => Promise<void>;
 }
 
 /**
- * Reusable card for managing @zukkokidsuz_bot daily practice reminders
- * and linking Google/Password accounts to the Telegram bot.
+ * Reusable card for managing @zukkokidsuz_bot daily practice reminders,
+ * Sunday weekly 3-sentence reports, and linking Google/Password accounts to the Telegram bot.
  */
 export function TelegramReminderCard({
+  id,
   isGuest,
   dbConfigured,
   settings,
   onSettingsUpdated,
   onRefreshCenter,
   onOpenGuestUpgrade,
+  onBeforeWeeklyTest,
 }: TelegramReminderCardProps) {
   const [busy, setBusy] = useState(false);
+  const [weeklyTestBusy, setWeeklyTestBusy] = useState(false);
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
   const [waitingLink, setWaitingLink] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -110,6 +116,55 @@ export function TelegramReminderCard({
     });
   };
 
+  const handleToggleWeeklyReport = async () => {
+    if (!settings || busy) return;
+    setBusy(true);
+    setStatusMsg(null);
+    const nextEnabled = !Boolean(settings.weeklyReportEnabled);
+    const res = await saveReminderSettingsApi({ weeklyReportEnabled: nextEnabled });
+    setBusy(false);
+    if (!res.ok || !res.settings) {
+      playFeedbackChime('soft-bonk');
+      setStatusMsg({ ok: false, text: res.errorUz || 'O‘zgartirib bo‘lmadi.' });
+      return;
+    }
+    playFeedbackChime('pop');
+    onSettingsUpdated(res.settings);
+    setStatusMsg({
+      ok: true,
+      text: nextEnabled
+        ? 'Haftalik Telegram hisoboti yoqildi (har yakshanba soat 20:00, Toshkent vaqti).'
+        : 'Haftalik Telegram hisoboti o‘chirildi.',
+    });
+  };
+
+  const handleSendWeeklyTest = async () => {
+    if (!settings || busy || weeklyTestBusy) return;
+    setWeeklyTestBusy(true);
+    setStatusMsg(null);
+    try {
+      if (onBeforeWeeklyTest) {
+        await onBeforeWeeklyTest();
+      }
+      const res = await sendWeeklyReportTestApi();
+      if (!res.ok) {
+        playFeedbackChime('soft-bonk');
+        setStatusMsg({
+          ok: false,
+          text: res.errorUz || 'Sinov hisobotini yuborib bo‘lmadi.',
+        });
+        return;
+      }
+      playFeedbackChime('chime');
+      setStatusMsg({
+        ok: true,
+        text: `3 jumlali sinov hisoboti @${botUsername} orqali Telegramingizga yuborildi.`,
+      });
+    } finally {
+      setWeeklyTestBusy(false);
+    }
+  };
+
   const handleStartConnect = async () => {
     if (busy) return;
     setBusy(true);
@@ -150,20 +205,20 @@ export function TelegramReminderCard({
 
   if (isGuest) {
     return (
-      <section className="parent-card tg-reminder-card">
+      <section id={id} className="parent-card tg-reminder-card">
         <div className="tg-reminder-header">
           <div className="tg-reminder-title-wrap">
             <Bell size={19} aria-hidden="true" />
-            <h3>@{botUsername} kunlik mashq eslatmasi</h3>
+            <h3>@{botUsername} eslatma va haftalik hisobot</h3>
           </div>
         </div>
         <p className="muted-text" style={{ margin: 0 }}>
-          Farzandingiz mashqni o‘tkazib yubormasligi uchun Telegram orqali kunlik eslatmalarni yoqish
-          mumkin. Buning uchun avval hisob yarating.
+          Farzandingiz mashqni o‘tkazib yubormasligi va yakshanba kechqurun 3 jumlali haftalik
+          xulosa olish uchun avval hisob yarating.
         </p>
         <button
           type="button"
-          className="btn-3d-emerald btn-compact"
+          className="btn-3d-emerald btn-compact tg-action-min48"
           onClick={() => {
             playFeedbackChime('pop');
             onOpenGuestUpgrade();
@@ -177,28 +232,33 @@ export function TelegramReminderCard({
 
   if (!dbConfigured || !settings) {
     return (
-      <section className="parent-card tg-reminder-card">
+      <section id={id} className="parent-card tg-reminder-card">
         <div className="tg-reminder-title-wrap">
           <Bell size={19} aria-hidden="true" />
-          <h3>@{botUsername} kunlik mashq eslatmasi</h3>
+          <h3>@{botUsername} eslatma va haftalik hisobot</h3>
         </div>
         <p className="muted-text" style={{ margin: 0 }}>
-          Kunlik eslatma xizmati server ma’lumotlar bazasi ulangandan so‘ng ishlaydi.
+          Telegram eslatma va haftalik hisobot xizmati server ma’lumotlar bazasi ulangandan so‘ng
+          ishlaydi.
         </p>
       </section>
     );
   }
 
+  const weeklyEnabled = Boolean(settings.weeklyReportEnabled);
+
   return (
-    <section className="parent-card tg-reminder-card">
+    <section id={id} className="parent-card tg-reminder-card">
       <div className="tg-reminder-header">
         <div className="tg-reminder-title-wrap">
-          {settings.reminderEnabled && settings.telegramLinked && !settings.botBlocked ? (
+          {(settings.reminderEnabled || weeklyEnabled) &&
+          settings.telegramLinked &&
+          !settings.botBlocked ? (
             <Bell size={19} aria-hidden="true" />
           ) : (
             <BellOff size={19} aria-hidden="true" />
           )}
-          <h3>@{botUsername} kunlik mashq eslatmasi</h3>
+          <h3>@{botUsername} eslatma va haftalik hisobot</h3>
         </div>
         {settings.telegramLinked && !settings.botBlocked && (
           <span className="tg-linked-pill">
@@ -213,13 +273,13 @@ export function TelegramReminderCard({
           <p className="muted-text" style={{ margin: 0 }}>
             {settings.botBlocked
               ? `@${botUsername} boti Telegramda to‘xtatilgan ko‘rinadi. Qayta ulash uchun botni ochib «Start» bosing.`
-              : `Agar farzandingiz kun davomida mashq qilmagan bo‘lsa, @${botUsername} kechqurun ota-onaga yumshoq eslatma yuboradi.`}
+              : `@${botUsername} orqali kechki yumshoq eslatma va xohlasangiz yakshanba kechqurun 3 jumlali haftalik hisobot olishingiz mumkin.`}
           </p>
 
           <div className="tg-connect-actions">
             <button
               type="button"
-              className="btn-3d-emerald btn-compact btn-with-icon"
+              className="btn-3d-emerald btn-compact btn-with-icon tg-action-min48"
               disabled={busy}
               onClick={() => void handleStartConnect()}
             >
@@ -232,7 +292,7 @@ export function TelegramReminderCard({
                 href={linkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-3d-cream btn-compact btn-with-icon"
+                className="btn-3d-cream btn-compact btn-with-icon tg-action-min48"
               >
                 <span>Botni qayta ochish</span>
               </a>
@@ -254,8 +314,8 @@ export function TelegramReminderCard({
             <div className="parent-toggle-copy">
               <strong id="tg-reminder-switch-label">Kunlik mashq eslatmalari</strong>
               <p className="muted-text" style={{ margin: '4px 0 0' }}>
-                Faqat bola shu kuni hali mashq qilmagan bo‘lsa yuboriladi. Ketma-ket 5 kun javob
-                bo‘lmasa avtomatik pauzaga tushadi.
+                Faqat bola shu kuni hali mashq qilmagan bo‘lsa soat 19:00 da yuboriladi. Ketma-ket
+                5 kun javob bo‘lmasa avtomatik pauzaga tushadi.
               </p>
             </div>
             <button
@@ -276,14 +336,56 @@ export function TelegramReminderCard({
             </button>
           </div>
 
+          <div className="parent-toggle-row tg-weekly-divider">
+            <div className="parent-toggle-copy">
+              <strong id="tg-weekly-switch-label">Haftalik Telegram hisoboti</strong>
+              <p className="muted-text" style={{ margin: '4px 0 0' }}>
+                Har yakshanba soat 20:00 da (Toshkent vaqti) 3 jumlali o‘sish xulosasi va uyda
+                o‘ynaladigan 3 daqiqalik ekransiz o‘yin yuboriladi.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={weeklyEnabled}
+              aria-labelledby="tg-weekly-switch-label"
+              disabled={busy}
+              className={`parent-toggle-switch ${
+                weeklyEnabled ? 'parent-toggle-switch-on' : ''
+              }`}
+              onClick={() => void handleToggleWeeklyReport()}
+            >
+              <span className="parent-toggle-thumb" aria-hidden="true" />
+              <span className="parent-toggle-state-text">
+                {weeklyEnabled ? 'Yoqilgan' : 'O‘chirilgan'}
+              </span>
+            </button>
+          </div>
+
+          <div className="tg-weekly-test-row">
+            <button
+              type="button"
+              className="btn-3d-emerald btn-compact btn-with-icon tg-action-min48"
+              disabled={busy || weeklyTestBusy}
+              onClick={() => void handleSendWeeklyTest()}
+            >
+              <ExternalLink size={15} />
+              <span>
+                {weeklyTestBusy
+                  ? 'Telegramga yuborilmoqda...'
+                  : 'Hozir sinab ko‘rish (Telegramga yuborish)'}
+              </span>
+            </button>
+          </div>
+
           <div className="tg-hour-row">
             <span className="muted-text">
-              Eslatma vaqti: <strong>Har kuni soat 19:00</strong> (Toshkent vaqti)
+              Kunlik: <strong>19:00</strong> · Haftalik: <strong>Yakshanba, 20:00</strong>
             </span>
             <div className="tg-hour-controls">
               <button
                 type="button"
-                className="btn-3d-cream btn-compact"
+                className="btn-3d-cream btn-compact tg-action-min48"
                 disabled={busy}
                 onClick={() => void handleUnlink()}
               >
@@ -318,6 +420,7 @@ interface ParentNotificationsPanelProps {
   onMarkAllRead: (ids: string[]) => void;
   onNotificationAction: (action: AppNotificationAction) => void;
   onOpenGuestUpgrade: () => void;
+  onBeforeWeeklyTest?: () => Promise<void>;
 }
 
 /**
@@ -336,6 +439,7 @@ export function ParentNotificationsPanel({
   onMarkAllRead,
   onNotificationAction,
   onOpenGuestUpgrade,
+  onBeforeWeeklyTest,
 }: ParentNotificationsPanelProps) {
   if (!isOpen) return null;
 
@@ -390,6 +494,7 @@ export function ParentNotificationsPanel({
             settings={settings}
             onSettingsUpdated={onSettingsUpdated}
             onRefreshCenter={onRefreshCenter}
+            onBeforeWeeklyTest={onBeforeWeeklyTest}
             onOpenGuestUpgrade={() => {
               onClose();
               onOpenGuestUpgrade();

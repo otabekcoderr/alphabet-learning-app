@@ -170,6 +170,10 @@
       "destination": "/api/notifications?action=telegram-unlink"
     },
     {
+      "source": "/api/notifications/weekly-report-test",
+      "destination": "/api/notifications?action=weekly-report-test"
+    },
+    {
       "source": "/api/notifications/admin-alert",
       "destination": "/api/notifications?action=admin-alert"
     },
@@ -188,6 +192,10 @@
     {
       "source": "/api/cron/daily-reminder",
       "destination": "/api/notifications?action=cron-daily-reminder"
+    },
+    {
+      "source": "/api/cron/weekly-report",
+      "destination": "/api/notifications?action=cron-weekly-report"
     },
     {
       "source": "/api/articles",
@@ -230,6 +238,10 @@
     {
       "path": "/api/cron/daily-reminder",
       "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/weekly-report",
+      "schedule": "0 15 * * 0"
     }
   ]
 }
