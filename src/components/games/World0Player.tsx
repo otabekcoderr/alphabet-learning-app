@@ -214,7 +214,8 @@ export function World0Player({
     resetStepLocalState(currentStep, `${seed}-l${lessonId}-s${stepIndex}-r${runNonce}`);
 
     if (currentStep.kind === 'listen') {
-      void playSequenceSafe([currentStep.soundAudioUrl, currentStep.recallAudioUrl], 140);
+      // Play single clean letter recall clip ("O. Olma.") — never chain sound + recall
+      void playStaticSafe(currentStep.recallAudioUrl);
     } else if (currentStep.kind === 'trace') {
       void playSequenceSafe([WORLD0_AUDIO.tracePrompt, currentStep.soundAudioUrl], 120);
     } else if (currentStep.kind === 'phonemic_pick') {
@@ -337,8 +338,8 @@ export function World0Player({
     if (!prefersReducedMotion) {
       triggerCelebrationBurst('word');
     }
-    void playSequenceSafe([currentStep.soundAudioUrl, currentStep.recallAudioUrl], 120);
-  }, [traceCompleted, currentStep, prefersReducedMotion, playSequenceSafe]);
+    void playStaticSafe(currentStep.recallAudioUrl);
+  }, [traceCompleted, currentStep, prefersReducedMotion, playStaticSafe]);
 
   // Blend wagon tap handler
   const handleBlendWagonTap = (wagonIdx: 0 | 1, step: World0BlendStep) => {
@@ -548,7 +549,7 @@ export function World0Player({
       return;
     }
     if (currentStep.kind === 'listen' || currentStep.kind === 'trace') {
-      void playSequenceSafe([currentStep.soundAudioUrl, currentStep.recallAudioUrl], 120);
+      void playStaticSafe(currentStep.recallAudioUrl);
     } else if (currentStep.kind === 'phonemic_pick') {
       void playStaticSafe(currentStep.targetAudioUrl);
     } else if (currentStep.kind === 'blend') {
@@ -586,7 +587,7 @@ export function World0Player({
           onClick={() => {
             playFeedbackChime('pop');
             setListenTapped(true);
-            void playSequenceSafe([step.soundAudioUrl, step.recallAudioUrl], 120);
+            void playStaticSafe(step.recallAudioUrl);
           }}
           aria-label={`${step.letter} tovushini eshitish`}
         >
@@ -645,9 +646,7 @@ export function World0Player({
         <button
           type="button"
           className="w0-trace-chip-btn"
-          onClick={() =>
-            void playSequenceSafe([step.soundAudioUrl, step.recallAudioUrl], 120)
-          }
+          onClick={() => void playStaticSafe(step.recallAudioUrl)}
           aria-label={`${step.glyph} tovushini eshitish`}
         >
           <img
@@ -753,7 +752,7 @@ export function World0Player({
         </button>
 
         <span className="w0-blend-plus" aria-hidden="true">
-          {blendStage === 2 ? '=' : '+'}
+          +
         </span>
 
         <button

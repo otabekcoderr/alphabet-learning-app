@@ -41,7 +41,13 @@ describe('0-olam: «Harflar o‘rmoni» (0.1: O, A, N, M, I) Curriculum & Engine
     expect(check.violations).toEqual([]);
     expect(check.valid).toBe(true);
 
-    // Ensure Lesson 5 includes NINA & NIMA and excludes OI
+    // Ensure Lesson 5 includes NINA & NIMA and excludes OI, and bobo & syl_no are never used
+    const serializedAll = JSON.stringify(WORLD0_LESSONS);
+    expect(serializedAll).not.toContain('bobo');
+    expect(serializedAll).not.toContain('syl_no.mp3');
+    expect(serializedAll).toContain('/audio/w0_phoneme_o.mp3');
+    expect(serializedAll).toContain('/audio/sound_no.mp3');
+
     const lesson5 = WORLD0_LESSONS[4]!;
     const serializedL5 = JSON.stringify(lesson5);
     expect(serializedL5).toContain('NINA');

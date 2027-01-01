@@ -9843,7 +9843,7 @@ h4,
 @media (max-width: 767px) {
   .child-home-shell {
     justify-content: flex-start;
-    padding-bottom: 0;
+    padding-bottom: calc(var(--home-dock-h, 148px) + 28px + var(--safe-bottom, 0px));
   }
 
   .child-home-map-stage {

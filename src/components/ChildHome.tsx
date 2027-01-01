@@ -342,7 +342,7 @@ export function ChildHome({
       <section className="child-home-map-stage" aria-label="O‘qish olamlari xaritasi">
         <div className="home-map-stack">
           <div className="adventure-map-board">
-            {/* Winding golden dotted trail connecting 1 -> 2 -> 3 -> 4 -> 5 */}
+            {/* Winding golden dotted S-trail connecting 0 -> 1 -> 2 -> 3 -> 4 -> 5 */}
             <svg
               className="adventure-trail-svg"
               viewBox="0 0 720 560"
@@ -350,7 +350,7 @@ export function ChildHome({
               aria-hidden="true"
             >
               <path
-                d="M 185 110 C 310 60, 430 60, 540 120 C 620 165, 480 265, 360 285 C 235 305, 115 385, 195 455 C 295 520, 445 520, 540 465"
+                d="M 185 95 L 535 95 C 655 95, 655 275, 535 275 L 185 275 C 65 275, 65 455, 185 455 L 535 455"
                 fill="none"
                 stroke="#FDE68A"
                 strokeWidth="12"
@@ -358,7 +358,7 @@ export function ChildHome({
                 strokeDasharray="16 18"
               />
               <path
-                d="M 185 110 C 310 60, 430 60, 540 120 C 620 165, 480 265, 360 285 C 235 305, 115 385, 195 455 C 295 520, 445 520, 540 465"
+                d="M 185 95 L 535 95 C 655 95, 655 275, 535 275 L 185 275 C 65 275, 65 455, 185 455 L 535 455"
                 fill="none"
                 stroke="#F59E0B"
                 strokeOpacity="0.45"
@@ -367,10 +367,9 @@ export function ChildHome({
                 strokeDasharray="16 18"
               />
               {[
-                { cx: 360, cy: 76 },
-                { cx: 530, cy: 230 },
-                { cx: 195, cy: 330 },
-                { cx: 365, cy: 500 },
+                { cx: 360, cy: 95 },
+                { cx: 360, cy: 275 },
+                { cx: 360, cy: 455 },
               ].map((pt, i) => (
                 <g key={i} transform={`translate(${pt.cx - 14}, ${pt.cy - 14})`}>
                   <path
@@ -391,8 +390,8 @@ export function ChildHome({
               </div>
 
               <div className="adventure-row-pair">
-                {READING_WORLDS[1] && renderIslandNode(READING_WORLDS[1], 2, 'island-pos-2')}
                 {READING_WORLDS[2] && renderIslandNode(READING_WORLDS[2], 3, 'island-pos-3')}
+                {READING_WORLDS[1] && renderIslandNode(READING_WORLDS[1], 2, 'island-pos-2')}
               </div>
 
               <div className="adventure-row-pair">
