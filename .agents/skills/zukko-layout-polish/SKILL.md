@@ -13,6 +13,8 @@ description: >-
 
 Apply these rules whenever creating, fixing, or auditing UI layouts in `src/components/` and `src/index.css`. Every rule is verifiable in pixels via `/browser` on **mobile `360×740`** and **desktop `1366×768`**.
 
+- **Dizayn tizimi:** Har qanday UI yaratish yoki yangilashdan oldin `DESIGN.md` ni o‘qi va qat’iy amal qil.
+
 ## 1. Child-First Home Discipline (Mandatory)
 
 - **Zero adult chrome on `ChildHome`:** Never render `GuestSaveBanner`, `PwaInstallBanner`, `AccountIdBadge`, profile editors (`Rasm/Ism`), time-pressure counters (`N daq qoldi`), unnamed progress bars, or global mastery stats (`0/138 mustaqil`) on the child's home screen or round victory screen. All adult controls belong behind the PIN-gated `ParentCorner` (a subtle dot on `Ota-ona 🔒` may indicate pending parent notices).
