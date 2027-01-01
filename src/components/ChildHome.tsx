@@ -152,7 +152,7 @@ export function ChildHome({
         transition={{ delay: 0, type: 'spring', stiffness: 280, damping: 22 }}
         whileHover={{ y: -4, scale: isSelected ? 1.03 : 1.02 }}
         whileTap={{ scale: 0.96 }}
-        className={`world-card island-node island-pos-0 ${
+        className={`world-card island-node island-pos-0 island-side-left ${
           isSelected ? 'island-node-active' : 'island-node-inactive'
         }`}
         aria-current={isSelected ? 'step' : undefined}
@@ -181,11 +181,13 @@ export function ChildHome({
           </span>
         </div>
 
-        <span className="island-olam-heading">0-olam</span>
-        <span className="island-olam-sub">{WORLD0_META.shortTitleUz}</span>
-        <span className="island-progress-pill">
-          {doneCount}/{WORLD0_META.totalLessons} dars
-        </span>
+        <div className="island-meta-col">
+          <span className="island-olam-heading">0-olam</span>
+          <span className="island-olam-sub">{WORLD0_META.shortTitleUz}</span>
+          <span className="island-progress-pill">
+            {doneCount}/{WORLD0_META.totalLessons} dars
+          </span>
+        </div>
       </motion.button>
     );
   };
@@ -196,6 +198,7 @@ export function ChildHome({
     const isLocked = isWorldLockedForUser(world.worldId, hasActiveSubscription);
     const isSelected = !world0Active && !isLocked && world.worldId === activeWorld.worldId;
     const pointerLabel = hasStartedBefore ? 'DAVOM ET' : 'BOSHLASH';
+    const sideClass = world.worldId % 2 === 0 ? 'island-side-left' : 'island-side-right';
 
     return (
       <motion.button
@@ -207,7 +210,7 @@ export function ChildHome({
         transition={{ delay: idx * 0.05, type: 'spring', stiffness: 280, damping: 22 }}
         whileHover={{ y: -4, scale: isSelected ? 1.03 : 1.02 }}
         whileTap={{ scale: 0.96 }}
-        className={`world-card island-node ${placementClass} ${
+        className={`world-card island-node ${placementClass} ${sideClass} ${
           isLocked
             ? 'island-node-locked'
             : isSelected
@@ -236,7 +239,7 @@ export function ChildHome({
           <WorldIslandArt worldId={world.worldId} />
           {isLocked ? (
             <span className="island-lock-badge" aria-hidden="true">
-              <Lock size={14} strokeWidth={2.5} />
+              <Lock size={12} strokeWidth={2.5} />
             </span>
           ) : (
             <span
@@ -248,11 +251,13 @@ export function ChildHome({
           )}
         </div>
 
-        <span className="island-olam-heading">{world.worldId}-olam</span>
-        <span className="island-olam-sub">{SHORT_WORLD_TITLES[world.worldId]}</span>
-        <span className="island-progress-pill">
-          {isLocked ? 'Yopiq' : `${readCount}/${itemsInWorld.length} so‘z`}
-        </span>
+        <div className="island-meta-col">
+          <span className="island-olam-heading">{world.worldId}-olam</span>
+          <span className="island-olam-sub">{SHORT_WORLD_TITLES[world.worldId]}</span>
+          <span className="island-progress-pill">
+            {isLocked ? 'Yopiq' : `${readCount}/${itemsInWorld.length} so‘z`}
+          </span>
+        </div>
       </motion.button>
     );
   };
@@ -345,12 +350,12 @@ export function ChildHome({
             {/* Winding golden dotted vertical Duolingo S-trail connecting 0 -> 1 -> 2 -> 3 -> 4 -> 5 */}
             <svg
               className="adventure-trail-svg"
-              viewBox="0 0 460 1140"
+              viewBox="0 0 460 1000"
               preserveAspectRatio="none"
               aria-hidden="true"
             >
               <path
-                d="M 230 95 C 230 165, 305 185, 305 285 C 305 385, 155 385, 155 475 C 155 565, 305 565, 305 665 C 305 765, 155 765, 155 855 C 155 945, 230 965, 230 1045"
+                d="M 120 108 C 120 185, 340 195, 340 272 C 340 349, 120 359, 120 436 C 120 513, 340 523, 340 600 C 340 677, 120 687, 120 764 C 120 841, 340 851, 340 928"
                 fill="none"
                 stroke="#FDE68A"
                 strokeWidth="12"
@@ -358,7 +363,7 @@ export function ChildHome({
                 strokeDasharray="16 18"
               />
               <path
-                d="M 230 95 C 230 165, 305 185, 305 285 C 305 385, 155 385, 155 475 C 155 565, 305 565, 305 665 C 305 765, 155 765, 155 855 C 155 945, 230 965, 230 1045"
+                d="M 120 108 C 120 185, 340 195, 340 272 C 340 349, 120 359, 120 436 C 120 513, 340 523, 340 600 C 340 677, 120 687, 120 764 C 120 841, 340 851, 340 928"
                 fill="none"
                 stroke="#F59E0B"
                 strokeOpacity="0.45"
@@ -367,18 +372,18 @@ export function ChildHome({
                 strokeDasharray="16 18"
               />
               {[
-                { cx: 332, cy: 208 },
-                { cx: 230, cy: 380 },
-                { cx: 230, cy: 570 },
-                { cx: 230, cy: 760 },
-                { cx: 192, cy: 950 },
+                { cx: 230, cy: 190 },
+                { cx: 230, cy: 354 },
+                { cx: 230, cy: 518 },
+                { cx: 230, cy: 682 },
+                { cx: 230, cy: 846 },
               ].map((pt, i) => (
-                <g key={i} transform={`translate(${pt.cx - 12}, ${pt.cy - 12})`}>
+                <g key={i} className="adventure-trail-star" transform={`translate(${pt.cx - 10}, ${pt.cy - 10})`}>
                   <path
-                    d="M12 1.8L14.9 7.8L21.5 8.8L16.7 13.4L17.9 20L12 16.9L6.1 20L7.3 13.4L2.5 8.8L9.1 7.8L12 1.8Z"
+                    d="M10 1.4L12.4 6.5L18 7.3L14 11.2L14.9 16.7L10 14.1L5.1 16.7L6 11.2L2 7.3L7.6 6.5L10 1.4Z"
                     fill="#FBBF24"
                     stroke="#D97706"
-                    strokeWidth="1.8"
+                    strokeWidth="1.6"
                     strokeLinejoin="round"
                   />
                 </g>
@@ -386,22 +391,22 @@ export function ChildHome({
             </svg>
 
             <div className="adventure-islands-grid adventure-vertical-path">
-              <div className="adventure-path-row path-offset-center">
+              <div className="adventure-path-row path-row-left">
                 {renderWorld0Node()}
               </div>
-              <div className="adventure-path-row path-offset-right">
+              <div className="adventure-path-row path-row-right">
                 {READING_WORLDS[0] && renderIslandNode(READING_WORLDS[0], 1, 'island-pos-1')}
               </div>
-              <div className="adventure-path-row path-offset-left">
+              <div className="adventure-path-row path-row-left">
                 {READING_WORLDS[1] && renderIslandNode(READING_WORLDS[1], 2, 'island-pos-2')}
               </div>
-              <div className="adventure-path-row path-offset-right">
+              <div className="adventure-path-row path-row-right">
                 {READING_WORLDS[2] && renderIslandNode(READING_WORLDS[2], 3, 'island-pos-3')}
               </div>
-              <div className="adventure-path-row path-offset-left">
+              <div className="adventure-path-row path-row-left">
                 {READING_WORLDS[3] && renderIslandNode(READING_WORLDS[3], 4, 'island-pos-4')}
               </div>
-              <div className="adventure-path-row path-offset-center">
+              <div className="adventure-path-row path-row-right">
                 {READING_WORLDS[4] && renderIslandNode(READING_WORLDS[4], 5, 'island-pos-5')}
               </div>
             </div>

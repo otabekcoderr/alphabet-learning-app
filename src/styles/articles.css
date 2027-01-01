@@ -25,7 +25,7 @@
 .articles-hero-card {
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 5px solid #e2d2b5;
+  border-bottom: 5px solid var(--border-warm);
   border-radius: 26px;
   padding: 28px 26px;
   display: flex;
@@ -122,7 +122,7 @@
   color: inherit;
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 5px solid #e2d2b5;
+  border-bottom: 5px solid var(--border-warm);
   border-radius: 22px;
   overflow: hidden;
   transition: transform 0.15s ease, border-color 0.15s ease;
@@ -234,7 +234,7 @@
 .article-card-cta {
   font-size: 14px;
   font-weight: 800;
-  color: var(--emerald);
+  color: var(--emerald-dark);
 }
 
 /* Trust Block: «Biz ataylab qilmaydigan 6 narsa» */
@@ -242,7 +242,7 @@
 .articles-science-section {
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 5px solid #e2d2b5;
+  border-bottom: 5px solid var(--border-warm);
   border-radius: 26px;
   padding: 26px 24px;
   display: flex;
@@ -390,7 +390,7 @@
 .articles-detail-card {
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 5px solid #e2d2b5;
+  border-bottom: 5px solid var(--border-warm);
   border-radius: 26px;
   padding: 28px 32px;
   display: flex;
@@ -540,7 +540,7 @@
 }
 
 .article-inline-link {
-  color: var(--emerald);
+  color: var(--emerald-dark);
   font-weight: 800;
 }
 
@@ -627,7 +627,7 @@
   padding: 6px;
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 4px solid #e2d2b5;
+  border-bottom: 4px solid var(--border-warm);
   border-radius: 18px;
   align-self: flex-start;
   max-width: 100%;
@@ -695,7 +695,7 @@
 .fact-card {
   background: var(--surface);
   border: 2px solid var(--border-warm);
-  border-bottom: 5px solid #e2d2b5;
+  border-bottom: 5px solid var(--border-warm);
   border-radius: 22px;
   padding: 20px;
   display: flex;
