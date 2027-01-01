@@ -16,6 +16,11 @@ export interface UserRow {
   tg_reminder_enabled: boolean;
   tg_reminder_hour: number;
   tg_bot_blocked: boolean;
+  tg_weekly_report_enabled?: boolean;
+  last_weekly_report_iso_week?: string | null;
+  last_weekly_mastered_count?: number | null;
+  last_weekly_w0_count?: number | null;
+  consecutive_idle_weekly_reports?: number;
   last_practice_date: string | null;
   last_reminded_date: string | null;
   consecutive_missed_reminders: number;
@@ -95,7 +100,11 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
         EXISTS (
           SELECT 1 FROM information_schema.columns
           WHERE table_schema = 'public' AND table_name = 'articles' AND column_name = 'source_label'
-        ) AS has_articles_source_label
+        ) AS has_articles_source_label,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'tg_weekly_report_enabled'
+        ) AS has_users_weekly_report
     `) as Array<{
       users_tbl: string | null;
       states_tbl: string | null;
@@ -114,6 +123,7 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       has_articles_cover_url: boolean;
       has_articles_content_type: boolean;
       has_articles_source_label: boolean;
+      has_users_weekly_report: boolean;
     }>;
     const ready = probe[0];
     if (
@@ -133,7 +143,8 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
       ready?.has_articles_deleted &&
       ready?.has_articles_cover_url &&
       ready?.has_articles_content_type &&
-      ready?.has_articles_source_label
+      ready?.has_articles_source_label &&
+      ready?.has_users_weekly_report
     ) {
       return;
     }
@@ -201,6 +212,21 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
     ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_updated_at TIMESTAMPTZ
   `;
   await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS tg_weekly_report_enabled BOOLEAN NOT NULL DEFAULT FALSE
+  `;
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS last_weekly_report_iso_week TEXT
+  `;
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS last_weekly_mastered_count INTEGER
+  `;
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS last_weekly_w0_count SMALLINT
+  `;
+  await sql`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS consecutive_idle_weekly_reports SMALLINT NOT NULL DEFAULT 0
+  `;
+  await sql`
     UPDATE users
     SET telegram_chat_id = telegram_id
     WHERE telegram_chat_id IS NULL AND telegram_id IS NOT NULL
@@ -214,6 +240,11 @@ async function runSchemaProbeAndEnsure(sql: ReturnType<typeof neon>): Promise<vo
     CREATE INDEX IF NOT EXISTS idx_users_tg_reminders
     ON users (tg_reminder_hour, last_reminded_date)
     WHERE tg_reminder_enabled = TRUE AND tg_bot_blocked = FALSE AND telegram_chat_id IS NOT NULL
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS idx_users_tg_weekly_reports
+    ON users (last_weekly_report_iso_week)
+    WHERE tg_weekly_report_enabled = TRUE AND tg_bot_blocked = FALSE AND telegram_chat_id IS NOT NULL
   `;
   await sql`
     CREATE TABLE IF NOT EXISTS user_states (

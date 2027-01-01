@@ -632,6 +632,7 @@ describe('Alifbo 2.3 Phase 2 — Security Shield, Cost Guardrails, 8/12 Consolid
         has_articles_cover_url: true,
         has_articles_content_type: true,
         has_articles_source_label: true,
+        has_users_weekly_report: true,
       },
     ]);
     await ensureSchema(fastSql as unknown as Parameters<typeof ensureSchema>[0]);

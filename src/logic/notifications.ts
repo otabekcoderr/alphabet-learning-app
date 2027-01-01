@@ -34,6 +34,7 @@ export interface RemoteReminderSettings {
   telegramLinked: boolean;
   telegramUsername: string | null;
   reminderEnabled: boolean;
+  weeklyReportEnabled?: boolean;
   reminderHour: number;
   botBlocked: boolean;
   botUsername: string;
@@ -200,6 +201,7 @@ export async function fetchNotificationsData(): Promise<NotificationCenterRespon
 
 export async function saveReminderSettingsApi(payload: {
   reminderEnabled?: boolean;
+  weeklyReportEnabled?: boolean;
   reminderHour?: number;
   markReadIds?: string[];
   markAllRead?: boolean;
@@ -266,6 +268,39 @@ export async function unlinkTelegramReminderApi(): Promise<{ ok: boolean; errorU
     });
     const data = (await res.json()) as { ok?: boolean; errorUz?: string };
     return { ok: Boolean(res.ok && data.ok), errorUz: data.errorUz };
+  } catch {
+    return { ok: false, errorUz: 'Server bilan bog‘lanib bo‘lmadi.' };
+  }
+}
+
+export async function sendWeeklyReportTestApi(): Promise<{
+  ok: boolean;
+  errorUz?: string;
+  retryAfterSec?: number;
+  cooldownSec?: number;
+}> {
+  try {
+    const res = await fetch('/api/notifications/weekly-report-test', {
+      method: 'POST',
+      credentials: 'include',
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      errorUz?: string;
+      retryAfterSec?: number;
+      cooldownSec?: number;
+    };
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        errorUz: data.errorUz || 'Sinov hisobotini yuborib bo‘lmadi.',
+        retryAfterSec: data.retryAfterSec,
+      };
+    }
+    return {
+      ok: true,
+      cooldownSec: data.cooldownSec,
+    };
   } catch {
     return { ok: false, errorUz: 'Server bilan bog‘lanib bo‘lmadi.' };
   }

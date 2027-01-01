@@ -39,6 +39,11 @@ import {
   TELEGRAM_LOGIN_TOKEN_TTL_SEC,
   type TelegramInlineButton,
 } from './_lib/telegramBot.js';
+import {
+  getTashkentWeekday,
+  handleCronWeeklyReport,
+  handleWeeklyReportTest,
+} from './_lib/weeklyReport.js';
 
 interface ParentNotificationRow {
   id: string;
@@ -96,6 +101,8 @@ function resolveAction(request: Request): string {
   const queryAction = (url.searchParams.get('action') || '').trim().toLowerCase();
   if (queryAction) return queryAction;
   if (url.pathname.endsWith('/daily-reminder')) return 'cron-daily-reminder';
+  if (url.pathname.endsWith('/weekly-report')) return 'cron-weekly-report';
+  if (url.pathname.endsWith('/weekly-report-test')) return 'weekly-report-test';
   if (url.pathname.endsWith('/settings')) return 'settings';
   if (url.pathname.endsWith('/telegram-link')) return 'telegram-link';
   if (url.pathname.endsWith('/telegram-unlink')) return 'telegram-unlink';
@@ -185,6 +192,7 @@ async function handleList(request: Request): Promise<Response> {
         telegramLinked,
         telegramUsername: user.telegram_username ? `@${user.telegram_username}` : null,
         reminderEnabled: Boolean(user.tg_reminder_enabled),
+        weeklyReportEnabled: Boolean(user.tg_weekly_report_enabled),
         reminderHour: Number.isFinite(user.tg_reminder_hour) ? user.tg_reminder_hour : 19,
         botBlocked: Boolean(user.tg_bot_blocked),
         botUsername,
@@ -235,18 +243,27 @@ async function handleSettings(request: Request): Promise<Response> {
     const sql = getSql();
 
     const hasReminderEnabled = typeof body.reminderEnabled === 'boolean';
+    const hasWeeklyReportEnabled = typeof body.weeklyReportEnabled === 'boolean';
     const hasReminderHour = typeof body.reminderHour === 'number';
     const nextEnabled = hasReminderEnabled ? (body.reminderEnabled as boolean) : null;
+    const nextWeeklyEnabled = hasWeeklyReportEnabled
+      ? (body.weeklyReportEnabled as boolean)
+      : null;
     const nextHour = hasReminderHour ? clampReminderHour(body.reminderHour) : null;
 
     const updatedUsers = (await sql`
       UPDATE users
       SET
         tg_reminder_enabled = COALESCE(${nextEnabled}, tg_reminder_enabled),
+        tg_weekly_report_enabled = COALESCE(${nextWeeklyEnabled}, tg_weekly_report_enabled),
         tg_reminder_hour = COALESCE(${nextHour}, tg_reminder_hour),
         consecutive_missed_reminders = CASE
           WHEN ${nextEnabled === true} THEN 0
           ELSE consecutive_missed_reminders
+        END,
+        consecutive_idle_weekly_reports = CASE
+          WHEN ${nextWeeklyEnabled === true} THEN 0
+          ELSE consecutive_idle_weekly_reports
         END,
         updated_at = NOW()
       WHERE id = ${userId}
@@ -288,6 +305,7 @@ async function handleSettings(request: Request): Promise<Response> {
         telegramLinked: Boolean(user.telegram_chat_id || user.telegram_id),
         telegramUsername: user.telegram_username ? `@${user.telegram_username}` : null,
         reminderEnabled: Boolean(user.tg_reminder_enabled),
+        weeklyReportEnabled: Boolean(user.tg_weekly_report_enabled),
         reminderHour: Number.isFinite(user.tg_reminder_hour) ? user.tg_reminder_hour : 19,
         botBlocked: Boolean(user.tg_bot_blocked),
         botUsername,
@@ -406,6 +424,7 @@ async function handleTelegramUnlink(request: Request): Promise<Response> {
       UPDATE users
       SET
         tg_reminder_enabled = FALSE,
+        tg_weekly_report_enabled = FALSE,
         telegram_chat_id = CASE WHEN provider = 'telegram' THEN telegram_chat_id ELSE NULL END,
         telegram_id = CASE WHEN provider = 'telegram' THEN telegram_id ELSE NULL END,
         updated_at = NOW()
@@ -530,6 +549,7 @@ export async function handleCronDailyReminder(request: Request): Promise<Respons
   const respectHour = url.searchParams.get('respectHour') === '1';
   const todayUz = getTashkentDateString();
   const hourUz = getTashkentHour();
+  const isSundayUz = getTashkentWeekday() === 0;
   const appOrigin = resolvePublicAppOrigin(request);
   const hasPublicUrl = isPublicHttpsOrigin(appOrigin);
 
@@ -546,6 +566,7 @@ export async function handleCronDailyReminder(request: Request): Promise<Respons
               AND tg_bot_blocked = FALSE
               AND telegram_chat_id IS NOT NULL
               AND tg_reminder_hour = ${hourUz}
+              AND (NOT ${isSundayUz} OR tg_weekly_report_enabled = FALSE)
               AND (last_practice_date IS NULL OR last_practice_date < ${todayUz})
               AND (last_reminded_date IS NULL OR last_reminded_date < ${todayUz})
             LIMIT 500
@@ -556,6 +577,7 @@ export async function handleCronDailyReminder(request: Request): Promise<Respons
             WHERE tg_reminder_enabled = TRUE
               AND tg_bot_blocked = FALSE
               AND telegram_chat_id IS NOT NULL
+              AND (NOT ${isSundayUz} OR tg_weekly_report_enabled = FALSE)
               AND (last_practice_date IS NULL OR last_practice_date < ${todayUz})
               AND (last_reminded_date IS NULL OR last_reminded_date < ${todayUz})
             LIMIT 500
@@ -1250,6 +1272,9 @@ export async function GET(request: Request): Promise<Response> {
   if (action === 'cron-daily-reminder') {
     return handleCronDailyReminder(request);
   }
+  if (action === 'cron-weekly-report') {
+    return handleCronWeeklyReport(request);
+  }
   return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." }, 400);
 }
 
@@ -1263,6 +1288,9 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (action === 'telegram-unlink') {
     return handleTelegramUnlink(request);
+  }
+  if (action === 'weekly-report-test') {
+    return handleWeeklyReportTest(request);
   }
   if (action === 'admin-alert') {
     return handleAdminAlert(request);
@@ -1278,6 +1306,9 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (action === 'cron-daily-reminder') {
     return handleCronDailyReminder(request);
+  }
+  if (action === 'cron-weekly-report') {
+    return handleCronWeeklyReport(request);
   }
   return jsonResponse({ ok: false, code: 'invalid_action', errorUz: "Noto‘g‘ri action parametri." }, 400);
 }
