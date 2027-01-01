@@ -15,7 +15,7 @@ import {
 import { playSfx, type SfxKind } from './soundEffects';
 
 const TARGET_SAMPLE_RATE = 16_000;
-export const STATIC_AUDIO_VERSION = '235';
+export const STATIC_AUDIO_VERSION = '236';
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeAbortController: AbortController | null = null;
