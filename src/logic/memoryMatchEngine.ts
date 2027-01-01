@@ -10,10 +10,11 @@ import {
 } from '../utils/uzbekScript';
 import type { WordProgress } from './pedagogy';
 
-export type MemoryMatchDifficulty = 'easy' | 'medium';
+export type MemoryMatchDifficulty = 'mini' | 'easy' | 'medium';
 export type MemoryCardKind = 'word' | 'picture';
 
-export const MEMORY_PAIR_COUNT: Record<MemoryMatchDifficulty, 4 | 6> = {
+export const MEMORY_PAIR_COUNT: Record<MemoryMatchDifficulty, 3 | 4 | 6> = {
+  mini: 3,
   easy: 4,
   medium: 6,
 };
@@ -47,7 +48,7 @@ export interface MemoryCard {
 export interface MemoryMatchBoard {
   worldId: 1 | 2 | 3 | 4;
   difficulty: MemoryMatchDifficulty;
-  pairCount: 4 | 6;
+  pairCount: 3 | 4 | 6;
   showSyllableHyphens: boolean;
   pairs: readonly WordPoolItem[];
   cards: readonly MemoryCard[];
@@ -230,6 +231,7 @@ export function buildMemoryMatchBoard(params: {
   worldId: number;
   difficulty: MemoryMatchDifficulty;
   pool: readonly WordPoolItem[];
+  seedItems?: readonly WordPoolItem[];
   wordProgressMap?: Record<string, WordProgress>;
   seenWordIds?: readonly string[];
   seed: string;
@@ -246,12 +248,16 @@ export function buildMemoryMatchBoard(params: {
 
   const rng = mulberry32(fnv1a32(`memory:${safeWorldId}:${params.difficulty}:${params.seed}`));
 
+  const seededWords = (params.seedItems ?? []).filter((item) => canRenderInMemoryMatch(item));
+  const seededIds = new Set(seededWords.map((item) => item.id));
+
   const seenSameWorld: WordPoolItem[] = [];
   const unseenSameWorld: WordPoolItem[] = [];
   const seenEarlier: WordPoolItem[] = [];
   const unseenEarlier: WordPoolItem[] = [];
 
   for (const item of eligible) {
+    if (seededIds.has(item.id)) continue;
     const progress = progressMap[item.id];
     const isSeen = seenSet.has(item.id) || Boolean(progress && progress.attemptCount > 0);
     if (item.worldId === safeWorldId) {
@@ -265,6 +271,7 @@ export function buildMemoryMatchBoard(params: {
   }
 
   const orderedCandidates = [
+    ...deterministicShuffle(seededWords, rng),
     ...deterministicShuffle(seenSameWorld, rng),
     ...deterministicShuffle(unseenSameWorld, rng),
     ...deterministicShuffle(seenEarlier, rng),

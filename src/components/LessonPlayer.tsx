@@ -94,7 +94,11 @@ import {
   shouldAutoPlayTrainInstruction,
 } from '../logic/letterTrainLayout';
 import { canRenderInTrainRace } from '../logic/trainRaceEngine';
-import { pickZukkoMistakeStage1Index } from '../logic/gameModeRouter';
+import {
+  pickPostLessonBonusGame,
+  pickWorldStage1MistakeIndex,
+  type PostLessonBonusPlan,
+} from '../logic/worldMiniGameDirector';
 import { AnimatedCharacter } from './AnimatedCharacter';
 import { AlhamdulillahHabitBlock } from './BismillahAlhamdulillah';
 import { GameShellHud } from './games/GameShellHud';
@@ -124,9 +128,12 @@ interface LessonPlayerProps {
   aiOnline: boolean;
   bismillahAlhamdulillahEnabled?: boolean;
   scriptMode?: UzbekScriptMode;
+  completedSessionsCount?: number;
+  letterHintCounts?: Record<string, number>;
   onLetterHintTap: (letter: string) => void;
   onWordCompleted: (report: WordAttemptReport) => void;
   onRoundFinished?: () => void;
+  onStartPostLessonBonus?: (plan: PostLessonBonusPlan) => void;
   onStartBonusRace?: (words: WordPoolItem[]) => void;
   onPlayAnotherRound: () => void;
   onBack: () => void;
@@ -302,9 +309,12 @@ export function LessonPlayer({
   aiOnline,
   bismillahAlhamdulillahEnabled = true,
   scriptMode = DEFAULT_UZBEK_SCRIPT_MODE,
+  completedSessionsCount = 0,
+  letterHintCounts,
   onLetterHintTap,
   onWordCompleted,
   onRoundFinished,
+  onStartPostLessonBonus,
   onStartBonusRace,
   onPlayAnotherRound,
   onBack,
@@ -325,6 +335,7 @@ export function LessonPlayer({
   >({});
 
   const roundReportedRef = useRef(false);
+  const initialSessionCountRef = useRef(completedSessionsCount);
   const lessonStartedTrackedRef = useRef(false);
   const lessonStartMsRef = useRef<number>(Date.now());
   const roundStarsRef = useRef<number>(0);
@@ -591,6 +602,7 @@ export function LessonPlayer({
     prevSessionItemsRef.current = sessionItems;
     recordedIdsRef.current.clear();
     roundReportedRef.current = false;
+    initialSessionCountRef.current = completedSessionsCount;
     lessonStartedTrackedRef.current = false;
     lessonStartMsRef.current = Date.now();
     roundStarsRef.current = 0;
@@ -748,13 +760,29 @@ export function LessonPlayer({
     wordPhase === 'exam' && Boolean(currentItem && canRenderInLetterTrain(currentItem));
 
   const zukkoMistakeStage1Index = useMemo(
-    () => pickZukkoMistakeStage1Index(sessionQueue),
-    [sessionQueue],
+    () =>
+      pickWorldStage1MistakeIndex(sessionQueue, {
+        worldId,
+        sessionNonce: initialSessionCountRef.current + retryIndex,
+      }),
+    [sessionQueue, worldId, retryIndex],
   );
   const isZukkoMistakeStage1 =
     wordPhase === 'stage1_build' &&
     zukkoMistakeStage1Index !== null &&
     currentStep?.stage1OrderIndex === zukkoMistakeStage1Index;
+
+  const postLessonBonus = useMemo(
+    () =>
+      pickPostLessonBonusGame({
+        worldId,
+        completedSessionsCount: initialSessionCountRef.current,
+        sessionItems,
+        letterHintCounts,
+        scriptMode,
+      }),
+    [worldId, sessionItems, letterHintCounts, scriptMode],
+  );
 
   const trainWordIndex = useMemo(() => {
     if (!isLetterTrainExam) return 0;
@@ -898,6 +926,7 @@ export function LessonPlayer({
   };
 
   const advanceAfterStage1 = () => {
+    stopActiveAudio();
     playFeedbackChime('chime');
     if (stepIdx + 1 < sessionQueue.length) {
       setStepIdx((prev) => prev + 1);
@@ -976,7 +1005,7 @@ export function LessonPlayer({
       } else {
         trackEvent('voice_attempt', { result: 'fail' });
         setHunterFeedback({
-          text: `«${currentItem.text}» so‘zini bo‘g‘inlarga qarab yana bir bor o‘qi!`,
+          text: `«${formatReadingText(currentItem.text, scriptMode)}» so‘zini bo‘g‘inlarga qarab yana bir bor o‘qi!`,
           audioKey: 'fb_louder_clearer',
         });
         void playFeedbackAudio('fb_louder_clearer');
@@ -1308,7 +1337,7 @@ export function LessonPlayer({
       } else {
         trackEvent('voice_attempt', { result: 'fail' });
         setBubbleFeedback({
-          text: `«${targetSpoken}» ni aniqroq aytib ko‘r-chi!`,
+          text: `«${formatReadingText(targetSpoken, scriptMode)}» ni aniqroq aytib ko‘r-chi!`,
           audioKey: 'fb_bubble_try_again',
         });
         void playFeedbackAudio('fb_bubble_try_again');
@@ -1451,7 +1480,7 @@ export function LessonPlayer({
     const myGen = bubbleGenRef.current;
     setBubbleAssistBusy(true);
     setBubbleFeedback({
-      text: `Tingla va birga ayt: «${targetSpoken}»!`,
+      text: `Tingla va birga ayt: «${formatReadingText(targetSpoken, scriptMode)}»!`,
       audioKey: 'fb_bubble_listen_repeat',
     });
 
@@ -1583,7 +1612,7 @@ export function LessonPlayer({
         setShowAudioHint(true);
         setExamFeedback({
           kind: 'gentle',
-          text: `«${resp.transcript}» boshqa so‘zga o‘xshadi. Harflarga diqqat bilan qarab yana bir bor o‘qi!`,
+          text: `«${formatReadingText(resp.transcript, scriptMode)}» boshqa so‘zga o‘xshadi. Harflarga diqqat bilan qarab yana bir bor o‘qi!`,
           audioKey: 'fb_other_word',
         });
         void playFeedbackAudio('fb_other_word');
@@ -2036,6 +2065,7 @@ export function LessonPlayer({
                     lessonStartedTrackedRef.current = false;
                     lessonStartMsRef.current = Date.now();
                     roundStarsRef.current = 0;
+                    trainIntroPlayedRef.current = false;
                     prevConstructorCorrectIdxRef.current = null;
                     prevBubbleCorrectIdxRef.current = null;
                     prevSpotlightCorrectIdxRef.current = null;
@@ -2055,28 +2085,35 @@ export function LessonPlayer({
                   <ArrowRight size={20} />
                 </motion.button>
 
-                {onStartBonusRace &&
-                  worldId <= 4 &&
-                  sessionItems.some((entry) => canRenderInTrainRace(entry.item)) && (
-                    <motion.button
-                      type="button"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.97 }}
-                      className="btn-3d-gold victory-race-btn btn-with-icon"
-                      onClick={() => {
-                        stopActiveAudio();
-                        playFeedbackChime('pop');
-                        onStartBonusRace(
-                          sessionItems
-                            .map((entry) => entry.item)
-                            .filter(canRenderInTrainRace),
-                        );
-                      }}
-                    >
-                      <Sparkles size={19} />
-                      <span>Poyezd poygasi!</span>
-                    </motion.button>
-                  )}
+                {(onStartPostLessonBonus ||
+                  (onStartBonusRace &&
+                    worldId <= 4 &&
+                    sessionItems.some((entry) => canRenderInTrainRace(entry.item)))) && (
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.97 }}
+                    className="btn-3d-gold victory-race-btn btn-with-icon"
+                    data-testid="victory-bonus-game-btn"
+                    data-bonus-kind={postLessonBonus.kind}
+                    onClick={() => {
+                      stopActiveAudio();
+                      playFeedbackChime('pop');
+                      if (onStartPostLessonBonus) {
+                        onStartPostLessonBonus(postLessonBonus);
+                        return;
+                      }
+                      onStartBonusRace?.(
+                        sessionItems
+                          .map((entry) => entry.item)
+                          .filter(canRenderInTrainRace),
+                      );
+                    }}
+                  >
+                    <Sparkles size={19} />
+                    <span>{postLessonBonus.labelUz}</span>
+                  </motion.button>
+                )}
 
                 <button
                   type="button"
@@ -3221,7 +3258,16 @@ export function LessonPlayer({
                     trainIntroPlayedRef.current = true;
                     recordWordCompletion(report);
                     setShowingWordDone(true);
-                    void playPraiseAudio();
+                    // Defer praise audio past LetterTrainGame unmount cleanup (`stopActiveAudio`)
+                    if (praiseTimerRef.current !== null) {
+                      window.clearTimeout(praiseTimerRef.current);
+                    }
+                    praiseTimerRef.current = window.setTimeout(() => {
+                      praiseTimerRef.current = null;
+                      if (isMountedRef.current) {
+                        void playPraiseAudio();
+                      }
+                    }, 240);
                   }}
                 />
               ) : isOfflineFallbackActive ? (

@@ -47,6 +47,13 @@ export const RACE_TRACK_SCROLL_PCT_PER_SEC = Number(
 );
 export const RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT = -25;
 export const RACE_FINISH_GATE_TARGET_RIGHT_PCT = 2;
+export const RACE_FINISH_CATCHUP_DURATION_MS = 850;
+export const RACE_FINISH_GATE_CATCHUP_PCT_PER_SEC = Number(
+  (
+    (RACE_FINISH_GATE_TARGET_RIGHT_PCT - RACE_FINISH_GATE_OFFSCREEN_RIGHT_PCT) /
+    (RACE_FINISH_CATCHUP_DURATION_MS / 1000)
+  ).toFixed(4),
+);
 export const RACE_ASSET_VERSION = '25a6';
 
 /** Append cache-busting version query string so browsers drop stale 24h `/images/*` cache. */
@@ -280,11 +287,62 @@ export function computeFinishArchRightPct(params: {
 }
 
 /**
- * Step the 2-layer finish gate linearly at the exact same horizontal speed as the
- * scrolling railway tracks (`100% / 22s = 4.5455% / sec`), as if bolted to the rails.
- * Stays hidden off-screen right until the child clears the FINAL word (`childFinished`),
- * then rolls in with the rails (never jumps) and stops exactly at the target.
- * Once `raceFinished`, it holds its position (no extra slide).
+ * Cubic ease-out curve for the synchronized ~850ms cooperative finish catch-up.
+ */
+function easeOutCubic(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - clamped, 3);
+}
+
+/**
+ * Compute synchronized smooth `ease-out` catch-up positions for both Zukko Bot
+ * and the 2-layer finish gate once the child crosses station 5/5:
+ * - Completes smoothly in `~850ms` (`750–1000ms` window) regardless of how far back Zukko was.
+ * - Snaps immediately (`0ms`) when `prefersReducedMotion` is true.
+ */
+export function computeFinishCatchUpProgress(params: {
+  startBotStation: number;
+  startGateRightPct: number;
+  totalStations: number;
+  elapsedMs: number;
+  durationMs?: number;
+  prefersReducedMotion: boolean;
+}): {
+  zukkoBotStation: number;
+  finishGateRightPct: number;
+  isComplete: boolean;
+} {
+  const safeTotal = Math.max(1, params.totalStations);
+  const safeDuration = Math.max(1, params.durationMs ?? RACE_FINISH_CATCHUP_DURATION_MS);
+  if (params.prefersReducedMotion || params.elapsedMs >= safeDuration) {
+    return {
+      zukkoBotStation: safeTotal,
+      finishGateRightPct: RACE_FINISH_GATE_TARGET_RIGHT_PCT,
+      isComplete: true,
+    };
+  }
+  const eased = easeOutCubic(Math.max(0, params.elapsedMs) / safeDuration);
+  const zukkoBotStation = Number(
+    (params.startBotStation + (safeTotal - params.startBotStation) * eased).toFixed(4),
+  );
+  const finishGateRightPct = Number(
+    (
+      params.startGateRightPct +
+      (RACE_FINISH_GATE_TARGET_RIGHT_PCT - params.startGateRightPct) * eased
+    ).toFixed(4),
+  );
+  return {
+    zukkoBotStation,
+    finishGateRightPct,
+    isComplete: false,
+  };
+}
+
+/**
+ * Step the 2-layer finish gate smoothly into view synchronized with Zukko Bot's
+ * ~850ms cooperative catch-up once the child clears the FINAL word (`childFinished`).
+ * Stays hidden off-screen right during stations 1..N-1, snaps immediately under
+ * `prefersReducedMotion`, and holds position once `raceFinished`.
  */
 export function stepFinishGateRightPct(params: {
   currentRightPct: number;
@@ -303,7 +361,7 @@ export function stepFinishGateRightPct(params: {
   if (params.raceFinished || params.deltaMs <= 0) {
     return params.currentRightPct;
   }
-  const step = (params.deltaMs / 1000) * RACE_TRACK_SCROLL_PCT_PER_SEC;
+  const step = (params.deltaMs / 1000) * RACE_FINISH_GATE_CATCHUP_PCT_PER_SEC;
   return Number(
     Math.min(RACE_FINISH_GATE_TARGET_RIGHT_PCT, params.currentRightPct + step).toFixed(4),
   );
@@ -311,10 +369,13 @@ export function stepFinishGateRightPct(params: {
 
 /**
  * Advance Zukko Bot deterministically:
- * - Stays parked during the 1-time race intro (`introPending`) or `prefersReducedMotion`.
+ * - Stays parked during the 1-time race intro (`introPending`) or `prefersReducedMotion`
+ *   (snaps to finish when child finishes under `prefersReducedMotion`).
  * - Keeps cruising smoothly during both `isRecording` and `isChecking` so trains never stall
  *   while waiting for the child's voice answer!
  * - Smoothly decelerates into the ~88–90% wait zone before the finish marker.
+ * - Once the child finishes (`childCompletedStations >= safeTotal`), catches up smoothly
+ *   within `RACE_FINISH_CATCHUP_DURATION_MS` (~850ms) so the child never waits on a slow bot.
  */
 export function stepZukkoRaceBot(params: {
   currentBotStation: number;
@@ -332,17 +393,25 @@ export function stepZukkoRaceBot(params: {
   if (params.raceFinished) {
     return safeTotal;
   }
+  const childFinished = params.childCompletedStations >= safeTotal;
+  if (childFinished && params.prefersReducedMotion) {
+    return safeTotal;
+  }
   if (params.introPending || params.prefersReducedMotion || params.deltaMs <= 0) {
     return params.currentBotStation;
   }
 
-  // After the child crosses first, Zukko keeps rolling at normal pace to arrive second.
-  const childFinished = params.childCompletedStations >= safeTotal;
-  const waitCap = childFinished ? safeTotal : computeZukkoWaitCap(safeTotal);
+  if (childFinished) {
+    const catchUpRatePerSec = safeTotal / (RACE_FINISH_CATCHUP_DURATION_MS / 1000);
+    const step = (params.deltaMs / 1000) * catchUpRatePerSec;
+    return Number(Math.min(safeTotal, params.currentBotStation + step).toFixed(4));
+  }
+
+  const waitCap = computeZukkoWaitCap(safeTotal);
   const rubberBandCap = Math.min(waitCap, params.childCompletedStations + RACE_MAX_BOT_LEAD_STATIONS);
   const slowZoneStart = safeTotal * 0.78;
   const decelFactor =
-    !childFinished && params.currentBotStation >= slowZoneStart && waitCap > slowZoneStart
+    params.currentBotStation >= slowZoneStart && waitCap > slowZoneStart
       ? Math.max(0.22, (waitCap - params.currentBotStation) / (waitCap - slowZoneStart))
       : 1;
   const step = (params.deltaMs / 1000 / Math.max(1, params.zukkoSecondsPerStation)) * decelFactor;

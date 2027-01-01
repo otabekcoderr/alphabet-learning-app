@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
-import { DYNAMIC_WORD_POOL } from '../../data/curriculum';
+import { DYNAMIC_WORD_POOL, type WordPoolItem } from '../../data/curriculum';
 import {
   MEMORY_MATCH_ASSETS,
   MEMORY_MISMATCH_FLIP_DELAY_MS,
@@ -24,19 +24,24 @@ import {
 import { triggerCelebrationBurst } from '../../utils/soundEffects';
 import { formatReadingText, type UzbekScriptMode } from '../../utils/uzbekScript';
 import { GameVisual } from '../GameVisual';
-import { Home, RotateCcw, Sparkles, Star, Volume2 } from '../Icons';
+import { ArrowRight, Home, RotateCcw, Sparkles, Star, Volume2 } from '../Icons';
 import { GameShellHud } from './GameShellHud';
 
 export interface MemoryMatchGameProps {
   worldId: 1 | 2 | 3 | 4;
   worldTitle: string;
   difficulty: MemoryMatchDifficulty;
+  /** 'standalone' = Hub game with difficulty switch; 'lesson_bonus' = 3-pair post-lesson relief round. */
+  variant?: 'standalone' | 'lesson_bonus';
+  /** Optional lesson words to prioritize on the board (backfills safely to guarantee exact pairCount). */
+  seedItems?: readonly WordPoolItem[];
   seed: string;
   scriptMode: UzbekScriptMode;
   wordProgressMap: Record<string, WordProgress>;
   seenWordIds: readonly string[];
   onChangeDifficulty: (next: MemoryMatchDifficulty) => void;
   onPlayAgain: (nextDifficulty?: MemoryMatchDifficulty) => void;
+  onContinueNextLesson?: () => void;
   onExit: () => void;
 }
 
@@ -46,15 +51,19 @@ export function MemoryMatchGame({
   worldId,
   worldTitle,
   difficulty,
+  variant = 'standalone',
+  seedItems,
   seed,
   scriptMode,
   wordProgressMap,
   seenWordIds,
   onChangeDifficulty,
   onPlayAgain,
+  onContinueNextLesson,
   onExit,
 }: MemoryMatchGameProps) {
   const prefersReducedMotion = useReducedMotion() ?? false;
+  const isLessonBonus = variant === 'lesson_bonus';
 
   const board = useMemo(
     () =>
@@ -62,11 +71,12 @@ export function MemoryMatchGame({
         worldId,
         difficulty,
         pool: DYNAMIC_WORD_POOL,
+        seedItems,
         wordProgressMap,
         seenWordIds,
         seed,
       }),
-    [worldId, difficulty, wordProgressMap, seenWordIds, seed],
+    [worldId, difficulty, seedItems, wordProgressMap, seenWordIds, seed],
   );
 
   const [gameState, setGameState] = useState<MemoryMatchGameState>(() =>
@@ -279,35 +289,53 @@ export function MemoryMatchGame({
               <span>{totalPairs} / {totalPairs} juftlik</span>
             </div>
             <div className="memory-match-victory-actions">
-              <button
-                type="button"
-                className="btn-3d-emerald memory-match-action-btn"
-                onClick={() => {
-                  clearPendingTimers();
-                  stopActiveAudio();
-                  playFeedbackChime('pop');
-                  onPlayAgain(difficulty);
-                }}
-              >
-                <RotateCcw size={20} aria-hidden="true" />
-                <span>Yana o‘ynash!</span>
-              </button>
+              {isLessonBonus && onContinueNextLesson ? (
+                <button
+                  type="button"
+                  className="btn-3d-emerald memory-match-action-btn"
+                  onClick={() => {
+                    clearPendingTimers();
+                    stopActiveAudio();
+                    playFeedbackChime('pop');
+                    onContinueNextLesson();
+                  }}
+                >
+                  <span>Keyingi dars!</span>
+                  <ArrowRight size={20} aria-hidden="true" />
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn-3d-emerald memory-match-action-btn"
+                    onClick={() => {
+                      clearPendingTimers();
+                      stopActiveAudio();
+                      playFeedbackChime('pop');
+                      onPlayAgain(difficulty);
+                    }}
+                  >
+                    <RotateCcw size={20} aria-hidden="true" />
+                    <span>Yana o‘ynash!</span>
+                  </button>
 
-              <button
-                type="button"
-                className="btn-3d-gold memory-match-action-btn"
-                onClick={() => {
-                  clearPendingTimers();
-                  stopActiveAudio();
-                  playFeedbackChime('pop');
-                  onPlayAgain(otherDifficulty);
-                }}
-              >
-                <Sparkles size={20} aria-hidden="true" />
-                <span>
-                  {otherDifficulty === 'medium' ? 'O‘rta (6 juft)' : 'Oson (4 juft)'}
-                </span>
-              </button>
+                  <button
+                    type="button"
+                    className="btn-3d-gold memory-match-action-btn"
+                    onClick={() => {
+                      clearPendingTimers();
+                      stopActiveAudio();
+                      playFeedbackChime('pop');
+                      onPlayAgain(otherDifficulty);
+                    }}
+                  >
+                    <Sparkles size={20} aria-hidden="true" />
+                    <span>
+                      {otherDifficulty === 'medium' ? 'O‘rta (6 juft)' : 'Oson (4 juft)'}
+                    </span>
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
@@ -327,37 +355,39 @@ export function MemoryMatchGame({
         </main>
       ) : (
         <main className="memory-match-stage">
-          <div className="memory-match-toolbar">
-            <div
-              className="memory-difficulty-switch"
-              role="group"
-              aria-label="Qiyinlik darajasi"
-            >
-              <button
-                type="button"
-                className={`memory-diff-btn ${difficulty === 'easy' ? 'is-active' : ''}`}
-                aria-pressed={difficulty === 'easy'}
-                onClick={() => {
-                  if (difficulty === 'easy') return;
-                  playFeedbackChime('pop');
-                  onChangeDifficulty('easy');
-                }}
+          <div className={`memory-match-toolbar ${isLessonBonus ? 'is-centered' : ''}`}>
+            {!isLessonBonus && (
+              <div
+                className="memory-difficulty-switch"
+                role="group"
+                aria-label="Qiyinlik darajasi"
               >
-                Oson (4)
-              </button>
-              <button
-                type="button"
-                className={`memory-diff-btn ${difficulty === 'medium' ? 'is-active' : ''}`}
-                aria-pressed={difficulty === 'medium'}
-                onClick={() => {
-                  if (difficulty === 'medium') return;
-                  playFeedbackChime('pop');
-                  onChangeDifficulty('medium');
-                }}
-              >
-                O‘rta (6)
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className={`memory-diff-btn ${difficulty === 'easy' ? 'is-active' : ''}`}
+                  aria-pressed={difficulty === 'easy'}
+                  onClick={() => {
+                    if (difficulty === 'easy') return;
+                    playFeedbackChime('pop');
+                    onChangeDifficulty('easy');
+                  }}
+                >
+                  Oson (4)
+                </button>
+                <button
+                  type="button"
+                  className={`memory-diff-btn ${difficulty === 'medium' ? 'is-active' : ''}`}
+                  aria-pressed={difficulty === 'medium'}
+                  onClick={() => {
+                    if (difficulty === 'medium') return;
+                    playFeedbackChime('pop');
+                    onChangeDifficulty('medium');
+                  }}
+                >
+                  O‘rta (6)
+                </button>
+              </div>
+            )}
 
             <span
               className={`memory-status-pill ${gameState.hintPairId ? 'is-hint-active' : ''}`}
@@ -370,7 +400,11 @@ export function MemoryMatchGame({
 
           <div
             className={`memory-board-grid ${
-              difficulty === 'easy' ? 'is-easy' : 'is-medium'
+              difficulty === 'mini'
+                ? 'is-mini'
+                : difficulty === 'easy'
+                  ? 'is-easy'
+                  : 'is-medium'
             }`}
             role="grid"
             aria-label="Xotira juftligi kartalari"
