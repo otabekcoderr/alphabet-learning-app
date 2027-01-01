@@ -78,15 +78,10 @@ export const MISTAKE_EXCLUDED_WORD_IDS: ReadonlySet<string> = new Set([
 
 /**
  * Syllables flagged in `docs/AUDIO_RECORDING_QUEUE.md` for VoiceLab re-recording.
- * Deprioritized as distractors until re-recorded.
+ * All 5 Wave 1+2 phonetic debt syllables (`mon`, `qo`, `qo_ap`, `r`, `l`) have been
+ * re-recorded and verified in `public/audio/`.
  */
-export const PENDING_RERECORD_SYLLABLE_SLUGS: ReadonlySet<string> = new Set([
-  'mon',
-  'qo',
-  'qo_ap',
-  'r',
-  'l',
-]);
+export const PENDING_RERECORD_SYLLABLE_SLUGS: ReadonlySet<string> = new Set();
 
 /**
  * 1-syllable words that have `/audio/word_*.mp3` or `/audio/sound_*.mp3`
