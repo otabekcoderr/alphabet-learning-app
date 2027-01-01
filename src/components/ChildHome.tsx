@@ -262,6 +262,47 @@ export function ChildHome({
     );
   };
 
+  const renderTrailConnector = (direction: 'ltr' | 'rtl', key: string) => {
+    const pathD =
+      direction === 'ltr'
+        ? 'M 90 2 C 98 44, 262 28, 270 70'
+        : 'M 270 2 C 262 44, 98 28, 90 70';
+    return (
+      <div key={key} className="adventure-trail-connector" aria-hidden="true">
+        <svg
+          className="adventure-trail-connector-svg"
+          viewBox="0 0 360 72"
+          preserveAspectRatio="none"
+        >
+          <path
+            d={pathD}
+            fill="none"
+            stroke="#F3CE68"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            strokeDasharray="8 10"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <svg
+          className="adventure-trail-star"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path
+            d="M12 2.2L14.9 8.1L21.4 9L16.7 13.6L17.8 20.1L12 17L6.2 20.1L7.3 13.6L2.6 9L9.1 8.1L12 2.2Z"
+            fill="#FBBF24"
+            stroke="#C87D14"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+    );
+  };
+
   if (screenTime.isLimitReached) {
     const sleepGreeting =
       childName.trim() && childName.trim().toLowerCase() !== 'zukko'
@@ -347,65 +388,27 @@ export function ChildHome({
       <section className="child-home-map-stage" aria-label="O‘qish olamlari xaritasi">
         <div className="home-map-stack">
           <div className="adventure-map-board adventure-map-vertical">
-            {/* Winding golden dotted vertical Duolingo S-trail connecting 0 -> 1 -> 2 -> 3 -> 4 -> 5 */}
-            <svg
-              className="adventure-trail-svg"
-              viewBox="0 0 460 1000"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M 120 108 C 120 185, 340 195, 340 272 C 340 349, 120 359, 120 436 C 120 513, 340 523, 340 600 C 340 677, 120 687, 120 764 C 120 841, 340 851, 340 928"
-                fill="none"
-                stroke="#FDE68A"
-                strokeWidth="12"
-                strokeLinecap="round"
-                strokeDasharray="16 18"
-              />
-              <path
-                d="M 120 108 C 120 185, 340 195, 340 272 C 340 349, 120 359, 120 436 C 120 513, 340 523, 340 600 C 340 677, 120 687, 120 764 C 120 841, 340 851, 340 928"
-                fill="none"
-                stroke="#F59E0B"
-                strokeOpacity="0.45"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray="16 18"
-              />
-              {[
-                { cx: 230, cy: 190 },
-                { cx: 230, cy: 354 },
-                { cx: 230, cy: 518 },
-                { cx: 230, cy: 682 },
-                { cx: 230, cy: 846 },
-              ].map((pt, i) => (
-                <g key={i} className="adventure-trail-star" transform={`translate(${pt.cx - 10}, ${pt.cy - 10})`}>
-                  <path
-                    d="M10 1.4L12.4 6.5L18 7.3L14 11.2L14.9 16.7L10 14.1L5.1 16.7L6 11.2L2 7.3L7.6 6.5L10 1.4Z"
-                    fill="#FBBF24"
-                    stroke="#D97706"
-                    strokeWidth="1.6"
-                    strokeLinejoin="round"
-                  />
-                </g>
-              ))}
-            </svg>
-
             <div className="adventure-islands-grid adventure-vertical-path">
               <div className="adventure-path-row path-row-left">
                 {renderWorld0Node()}
               </div>
+              {renderTrailConnector('ltr', 'trail-0-1')}
               <div className="adventure-path-row path-row-right">
                 {READING_WORLDS[0] && renderIslandNode(READING_WORLDS[0], 1, 'island-pos-1')}
               </div>
+              {renderTrailConnector('rtl', 'trail-1-2')}
               <div className="adventure-path-row path-row-left">
                 {READING_WORLDS[1] && renderIslandNode(READING_WORLDS[1], 2, 'island-pos-2')}
               </div>
+              {renderTrailConnector('ltr', 'trail-2-3')}
               <div className="adventure-path-row path-row-right">
                 {READING_WORLDS[2] && renderIslandNode(READING_WORLDS[2], 3, 'island-pos-3')}
               </div>
+              {renderTrailConnector('rtl', 'trail-3-4')}
               <div className="adventure-path-row path-row-left">
                 {READING_WORLDS[3] && renderIslandNode(READING_WORLDS[3], 4, 'island-pos-4')}
               </div>
+              {renderTrailConnector('ltr', 'trail-4-5')}
               <div className="adventure-path-row path-row-right">
                 {READING_WORLDS[4] && renderIslandNode(READING_WORLDS[4], 5, 'island-pos-5')}
               </div>
